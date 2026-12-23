@@ -27,7 +27,7 @@ export class Game {
     this.A = [me, opp]; this.score = new Score({ mode, first: first ?? (random() < .5 ? 0 : 1) })
     this.ball = makeBall(); this.show = false; this.t = 0; this.acc = 0; this.scale = 1; this.challenges = [3, 3]; this.tally = { fh: [0, 0], bh: [0, 0] }; this.habit = 0
     this.stats = [{ aces: 0, df: 0, win: 0, fast: 0, pts: 0 }, { aces: 0, df: 0, win: 0, fast: 0, pts: 0 }]
-    this.trail = []; this.timers = []; this.aim = 0; this.lean = 0; this.phase = 'intro'; this.early = this.lead = 0; this.drag = 1; this.step = 0; this.up = [false, false]
+    this.plan = [null, null]; this.trail = []; this.timers = []; this.aim = 0; this.lean = 0; this.phase = 'intro'; this.early = this.lead = 0; this.drag = 1; this.step = 0; this.up = [false, false]
     this.A[0].max = level === 'easy' ? 8.5 : level === 'normal' ? 7.5 : 6.8; this.A[1].max = this.L.run; this.run0 = this.A[0].max
     this.A[0].place(0, 12.6); this.A[1].place(0, -12.6)
     const srv = names[this.score.server], fr = slam.lang === 'fr'
