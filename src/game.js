@@ -237,7 +237,7 @@ export class Game {
     const first = S.find(p => p.n === 1), short = first && first.z * s < 5.6 && first.z * s > 0, long = first && margin(first.x, first.z, s, this.serveLive ? this.box : 0).m < -.25
     for (const p of S) {
       if (p.n !== 1 || p.y < (short ? .22 : .4) || p.y > 1.9 || p.z * s < (short ? .9 : 5) || p.z * s > 17.5) continue
-      const right = p.x * s * a.m, side = right > a.x * s * a.m - .2 ? 'fh' : 'bh', ax = p.x - (side === 'fh' ? 1.02 : a.one ? -.92 : -.86) * s * a.m, az = p.z + (side === 'bh' && a.one ? .62 : .42) * s
+      const right = p.x * s * a.m, side = right > a.x * s * a.m - .2 ? 'fh' : 'bh', ax = p.x - (side === 'fh' ? 1.1 : a.one ? -.92 : -.86) * s * a.m, az = p.z + (side === 'bh' && a.one ? .62 : .42) * s
       const need = hypot(ax - a.x, az - a.z), can = a.max * max(0, p.t - (i ? .22 + (this.heat || 0) * .3 : .05)) * .93
       const c = abs(p.y - 1) * 1.1 + max(0, need - can) * 4 + (short ? 0 : abs(p.z * s - 12.4) * .12) + p.t * .25 + (p.vy > 0 ? .25 : 0)
       if (!best || c < best.c) best = { c, x: p.x, y: p.y, z: p.z, dt: p.t, t: this.t + p.t, side, ax, az, short: need - can }

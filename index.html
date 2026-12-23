@@ -44,6 +44,7 @@
   <button class="quiet" id="hear">Hear the crowd when you win a point</button>
   <fieldset><legend>Umpire</legend><div class="seg" id="o-ump"><button data-v="f">Woman</button><button data-v="m">Man</button></div></fieldset>
   <label class="check"><input type="checkbox" id="o-voice"> Umpire speaks out loud</label>
+  <label class="check"><input type="checkbox" id="o-win"> Replay your winners in slow motion</label>
   <label class="check"><input type="checkbox" id="o-box"> Commentator reacts to big points</label>
   <footer><button class="quiet" data-go="player">Back</button><button class="go" id="useCam">Play with my camera</button></footer>
   <button class="link" id="useMouse">Play with mouse and keyboard instead</button>
@@ -65,6 +66,7 @@
   <div id="ump"><span>Umpire</span><p></p></div>
   <div id="com" aria-live="polite"></div>
   <div id="verdict"></div>
+  <div id="hl"><span>Replay</span><b id="hlWho"></b><em id="hlWhat"></em><i id="hlKmh"></i></div><button id="hlSkip" class="quiet">Skip replay</button><div id="wipe" aria-hidden="true"></div>
   <canvas id="mini" width="320" height="240"></canvas>
   <div id="power"><i></i></div>
   <button id="quit" class="quiet">Leave match</button>

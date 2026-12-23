@@ -20,11 +20,12 @@ import { Ceremony } from './ceremony.js'
 import { Commentary } from './commentary.js'
 import { COURT, R } from './physics.js'
 import { Marks } from './marks.js'
+import { Recorder, Highlight } from './highlight.js'
 
 const $ = s => document.querySelector(s), body = document.body
 const params = new URLSearchParams(location.search)
 // ---- saved choices ---------------------------------------------------------------------------
-const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#e4572e' }, opp: { name: 'Nadal', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, umpire: 'f' }
+const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#e4572e' }, opp: { name: 'Nadal', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, winners: true, umpire: 'f' }
 try { const s = JSON.parse(localStorage.getItem('centre-stage')); if (s) Object.assign(store, s, { look: { ...store.look, ...s.look } }) } catch {}
 const save = () => { try { localStorage.setItem('centre-stage', JSON.stringify(store, (k, v) => k === 'mesh' ? undefined : v)) } catch {} }
 
@@ -131,7 +132,7 @@ const tones = () => { sound.voices = [store.look, store.opp].map((o, i) => (o.ti
 for (const k of ['name', 'title']) { const e = $('#o-' + k); e.value = store.opp[k]; e.oninput = () => { store.opp[k] = e.value; save(); board(); sup() } }
 const sup = () => { const v = store.support; sound.support = v / 100; $('#sup-o').textContent = store.opp.name || 'Opponent'; $('#sup-t').textContent = v > 88 ? 'All yours' : v > 60 ? 'Mostly you' : v > 40 ? 'Split' : v > 12 ? 'Mostly them' : 'All theirs' }
 $('#o-support').value = store.support; $('#o-support').oninput = e => { store.support = +e.target.value; sup(); save() }; sup()
-$('#o-voice').checked = store.voice; sound.voice = store.voice; $('#o-voice').onchange = e => { store.voice = sound.voice = e.target.checked; save() }; $('#o-box').checked = sound.box = store.box; $('#o-box').onchange = e => { store.box = sound.box = e.target.checked; save() }
+$('#o-voice').checked = store.voice; sound.voice = store.voice; $('#o-voice').onchange = e => { store.voice = sound.voice = e.target.checked; save() }; $('#o-win').checked = store.winners; $('#o-win').onchange = e => { store.winners = e.target.checked; save() }; $('#o-box').checked = sound.box = store.box; $('#o-box').onchange = e => { store.box = sound.box = e.target.checked; save() }
 $('#hear').onclick = () => { sound.init(); cheerTo(sound.point(0, .9)) }
 // drag to turn the player round
 let spin = 0, drag = null
@@ -192,7 +193,7 @@ const box = new Commentary(), remark = e => { const t = store.box && box.point(e
 const endCeremony = () => { if (cer) { cer.stop(); cer = null; crowdU.waveOn.value = 0; body.classList.remove('cer') } }
 const results = () => { endCeremony(); show('result'); body.classList.remove('cam') }
 const hooks = {
-  point: e => e.match ? 0 : remark({ ...e, title: (e.why === 'winner' || e.why === 'ace' ? [store.look, store.opp][e.w] : {}).title }),
+  point: e => { if (store.winners && e.w === 0 && (e.why === 'winner' || e.why === 'ace')) hlNext = { in: .75, hit: game.hitT, serve: e.why === 'ace', kmh: e.kmh, shot: e.why === 'ace' ? 'Ace' : WON[e.shot] || 'Winner' }; return e.match ? 0 : remark({ ...e, title: (e.why === 'winner' || e.why === 'ace' ? [store.look, store.opp][e.w] : {}).title }) },
   umpire: t => { $('#ump p').textContent = t; $('#ump').classList.add('on'); umpT = 1.6 + t.length * .06 },
   score: () => { const s = game.score; board(); document.querySelectorAll('#bug .r').forEach((r, i) => { r.classList.toggle('sv', s.server === i && s.winner === null); r.querySelector('.n').textContent = [store.look.name, store.opp.name][i]; r.querySelector('.g').textContent = s.games[i]; r.querySelector('.p').textContent = s.winner === null ? s.label(i) : '' }); if (game.cheer) { cheerTo(game.cheer); game.cheer = 0 } },
   prompt: k => { const e = $('#prompt'); e.classList.toggle('on', !!k); if (k) e.innerHTML = PROMPT[k]() },
@@ -210,6 +211,17 @@ const hooks = {
 }
 const esc = s => s.replace(/[<>&"]/g, c => `&#${c.charCodeAt(0)};`)
 let rep = null
+// ---- a second look at your winners -----------------------------------------------------------
+const WON = { drop: 'Drop shot winner', slice: 'Slice winner', topspin: 'Topspin winner', smash: 'Smash winner', lob: 'Lob winner' }
+let snap = false, film = null, hl = null, hlNext = null
+function roll() {
+  const n = hlNext; hlNext = null; if (!film || film.size < 60) return
+  $('#hlWho').textContent = store.look.name.trim() || 'Player'; $('#hlWhat').textContent = n.shot; $('#hlKmh').textContent = n.kmh ? `${n.kmh} km/h` : ''
+  hl = new Highlight(film, { hit: n.hit, serve: n.serve, hooks: { cut: wipe, strike: () => sound.hit?.(.8, 0) } }); past.forEach(p => p.y = -5); hold = 0; body.classList.add('hl'); wipe()
+}
+const wipe = () => { const e = $('#wipe'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on') }
+function endHighlight() { hlNext = null; if (!hl) return; hl.stop(); hl = null; past.forEach(p => p.y = -5); me.h.cloth?.reset(); opp.h.cloth?.reset(); body.classList.remove('hl'); hold = 0; snap = true; wipe() }
+$('#hlSkip').onclick = endHighlight
 // clay dust / grass flecks at the bounce
 const PN = 160, pp = Array.from({ length: PN }, () => ({ l: 0, p: new THREE.Vector3(), v: new THREE.Vector3() })), dustA = new THREE.InstancedBufferAttribute(new Float32Array(PN * 2), 2), dustG = new THREE.PlaneGeometry(2, 2).setAttribute('a', dustA), dust = new THREE.InstancedMesh(dustG, new THREE.ShaderMaterial({ // soft, wispy dust that thins as it spreads
   transparent: true, depthWrite: false, uniforms: { color: { value: new THREE.Color() }, lit: { value: 1 } },
@@ -219,25 +231,26 @@ void main(){ float d=length(v); vec2 q=v*2.4+vA.y*40.; float k=n(q)*.6+n(q*2.3)*
 }), PN); dust.frustumCulled = false; scene.add(dust); let pi = 0
 const puff = (x, z, n = 8, s = 1, vx = 0, vz = 0) => { if (slam.kind === 0) return; for (let i = 0; i < n; i++) { const q = pp[pi++ % PN]; q.l = 1; q.s = s * (.5 + Math.random()); dustA.array[(pi - 1) % PN * 2 + 1] = Math.random(); q.p.set(x + (Math.random() - .5) * .05, .012, z + (Math.random() - .5) * .05); q.v.set((Math.random() - .5) * .9 * s + vx * .3, Math.random() * .75 * s, (Math.random() - .5) * .9 * s + vz * .3) } dust.material.uniforms.color.value.set(slam.kind === 1 ? '#cf8259' : '#a3a06c'); dust.material.uniforms.lit.value = slam.sky.night ? .75 : 1.05 }
 function begin(c) {
-  endCeremony(); tones(); useCam = c; body.classList.toggle('cam', c); game?.end(); marks.reset(slam.kind); past.forEach(p => p.y = -5)
+  endHighlight(); film = new Recorder([me, opp]); endCeremony(); tones(); useCam = c; body.classList.toggle('cam', c); game?.end(); marks.reset(slam.kind); past.forEach(p => p.y = -5)
   tracker.canvas = mini; tracker.want = null
   const nm = o => ({ say: o.name.trim() || 'Player', call: `${o.title ? o.title + ' ' : ''}${o.name.trim() || 'Player'}` })
   ;['call', 'verdict', 'prompt', 'banner'].forEach(i => $('#' + i).className = '')
   show('play'); game = new Game({ slam, me, opp, names: [nm(store.look), nm(store.opp)], level: store.level, mode: store.mode, sound, hooks, camera: c }); hooks.score(); cheerTo(.5); if (sound.ctx) sound.play(sound.S.clap?.[1] || sound.dense, .6, { dur: 5 })
 }
-$('#quit').onclick = () => { if (cer) return results(); game?.end(); game = null; tracker.stop(); body.classList.remove('cam'); sound.hush(false); hooks.replay(null); board(); show('menu') }
+$('#quit').onclick = () => { endHighlight(); if (cer) return results(); game?.end(); game = null; tracker.stop(); body.classList.remove('cam'); sound.hush(false); hooks.replay(null); board(); show('menu') }
 $('#again').onclick = () => useCam ? startCam() : begin(false); $('#resMenu').onclick = () => { game = null; board(); show('menu') }
 let mouseX = 0
-function press(side = 'fh') { if (!game) return; if (cer) { if (cer.t > 1) results(); return } if (game.phase === 'await') return game.raise(); const w = game.want(); if (game.overhead && game.ball.y > 1.9 && !keys.KeyE) { game.under(); return game.swing({ hands: 1, type: 'fh', power: keys.ShiftLeft || keys.ShiftRight ? .92 : .65, shot: 'smash' }) } if (w) game.swing({ hands: 0, type: w === 'serve' ? w : side, power: keys.ShiftLeft || keys.ShiftRight ? .92 : .55, shot: keys.KeyE ? 'drop' : keys.KeyS ? 'slice' : keys.KeyW ? 'topspin' : keys.KeyQ ? 'lob' : 'drive' }) }
+function press(side = 'fh') { if (!game) return; if (hl) return endHighlight(); if (cer) { if (cer.t > 1) results(); return } if (game.phase === 'await') return game.raise(); const w = game.want(); if (game.overhead && game.ball.y > 1.9 && !keys.KeyE) { game.under(); return game.swing({ hands: 1, type: 'fh', power: keys.ShiftLeft || keys.ShiftRight ? .92 : .65, shot: 'smash' }) } if (w) game.swing({ hands: 0, type: w === 'serve' ? w : side, power: keys.ShiftLeft || keys.ShiftRight ? .92 : .55, shot: keys.KeyE ? 'drop' : keys.KeyS ? 'slice' : keys.KeyW ? 'topspin' : keys.KeyQ ? 'lob' : 'drive' }) }
 const keys = {}; let hopL = null, pushL = null
-addEventListener('keydown', e => { if (e.target.matches?.('input,select')) return; keys[e.code] = true; if (screen !== 'play' || e.repeat) return; if (e.code === 'Space') { e.preventDefault(); if (!useCam) press() } if (e.code === 'KeyB' && !useCam) press('bh'); if (e.code === 'KeyF' && !useCam && game?.server === 0) game.dribble(.4); if (e.code === 'KeyC') game?.both(); if (e.code === 'Escape') $('#quit').click() }); addEventListener('keyup', e => keys[e.code] = false)
-tracker.onSwing = ev => game?.swing(ev)
+addEventListener('keydown', e => { if (e.target.matches?.('input,select')) return; keys[e.code] = true; if (screen !== 'play' || e.repeat) return; if (e.code === 'Space') { e.preventDefault(); if (!useCam) press() } if (e.code === 'Space' && useCam && hl) endHighlight(); if (e.code === 'KeyB' && !useCam) press('bh'); if (e.code === 'KeyF' && !useCam && game?.server === 0) game.dribble(.4); if (e.code === 'KeyC') game?.both(); if (e.code === 'Escape') $('#quit').click() }); addEventListener('keyup', e => keys[e.code] = false)
+tracker.onSwing = ev => hl || game?.swing(ev)
 
 // ---- frame -----------------------------------------------------------------------------------
 let T = 0, last = performance.now(), fpsN = 0, fpsT = 0, warm = 0; const cp = new THREE.Vector3(0, 3, 18), cl = new THREE.Vector3(), wantP = new THREE.Vector3(), wantL = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q0 = new THREE.Quaternion(), S3 = new THREE.Vector3(), V3 = new THREE.Vector3(), idle = { x: 0, y: 1.4, z: 0 }
 function cameraRig(dt) {
   let k = 1 - Math.exp(-dt * 5), fov = 46
-  if (cer) { k = cer.camera(wantP, wantL, cam.aspect < 1) || 1 - Math.exp(-dt * 3); fov = cam.aspect < 1 ? 48 : 34 }
+  if (hl) { fov = hl.camera(wantP, wantL, cam.aspect < 1); k = hl.cut ? 1 : 1 - Math.exp(-dt * 9) }
+  else if (cer) { k = cer.camera(wantP, wantL, cam.aspect < 1) || 1 - Math.exp(-dt * 3); fov = cam.aspect < 1 ? 48 : 34 }
   else if (screen === 'player') { const o = cam.aspect > 1 ? .62 : 0; wantP.set(-o, 1.5, -3.2); wantL.set(-o, 1.0, -7); fov = 36 }
   else if (screen === 'play' && rep && game.phase === 'replay') { const a = Math.min(1, game.rt / 3.2), s = Math.sign(rep.x) || 1; wantP.set(rep.x + s * (1.5 - a * .9), 1.5 - a * 1.0, rep.z + (rep.z > 0 ? -1 : 1) * -(1.7 - a * 1.15)); wantL.set(rep.x, .02, rep.z); fov = 36; k = game.rt < .1 ? 1 : 1 - Math.exp(-dt * 7) }
   else if (screen === 'play' && game.phase === 'await' && game.server === 0) { // step in behind the server's shoulder and follow the bouncing ball
@@ -246,6 +259,7 @@ function cameraRig(dt) {
   else if (screen === 'result') { wantP.set(-1.4, 1.7, 7.4); wantL.set(-1.2, 1.3, 13); fov = 44 }
   else { // your player waiting to receive, seen from inside the court, on the open side of the menu
     const a = Math.sin(T * .09) * .2 - .3, w = cam.aspect > 1 ? 1.05 : 0, d = cam.aspect > 1 ? 5.6 : 7.4; wantP.set(-Math.sin(a) * d, 1.35 + Math.sin(T * .13) * .15, Math.cos(a) * d - 12.6); wantL.set(-w * Math.cos(a), cam.aspect > 1 ? 1.02 : .7, -12.6 - w * Math.sin(a)); fov = 36; k = warm < 3 ? 1 : 1 - Math.exp(-dt * 2.2) }
+  if (snap && !hl) { snap = false; k = 1 }
   cp.lerp(wantP, k); cl.lerp(wantL, k); cam.position.copy(cp); cam.lookAt(cl); if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * k; cam.updateProjectionMatrix() }
 }
 // The day goes by four times faster than it should: the sun and its shadows creep round, and clouds pass in front of it.
@@ -269,7 +283,11 @@ export function frame(dt) {
   T += dt; warm++; wind.step(T)
   if (screen === 'setup') setupTick(dt)
   let bp = idle
-  if (game && screen === 'play') {
+  if (hlNext && (hlNext.in -= dt) <= 0) roll()
+  if (hl) { // the match holds still while the winner is shown again
+    const l = useCam ? tracker.live : null; hold = l?.bothUp ? hold + dt : 0; hl.step(dt); if (hl.done || hold > .35) endHighlight(); else bp = hl.ball
+  }
+  if (!hl && game && screen === 'play') {
     if (useCam) { const l = tracker.live; if (l?.hop && l !== hopL) { hopL = l; game.hop() } tracker.chip = game.returning && !game.second; game.lean = l ? THREE.MathUtils.clamp(l.lean, -.5, .5) : 0; tracker.want = game.want(); tracker.reader.over = game.overhead; if (l?.under) game.under(); if (l?.air > .28) game.hopT = -9; if (l?.push && l !== pushL) { pushL = l; game.dribble(l.push) } if (l?.raised) game.raise(); hold = l?.bothUp ? hold + dt : 0; if (hold > .35) game.both() } else game.aim = mouseX
     if (params.has('auto')) auto()
     if (cer) { cer.step(dt); if (cer.done) results() } else game.update(dt)
@@ -278,15 +296,15 @@ export function frame(dt) {
   const tr = useCam && screen === 'play' ? tracker.track : null
   if (venue) {
     me.spin = screen === 'player' ? spin : 0; me.rest = opp.rest = screen === 'result' || !!cer; me.calm = screen !== 'play' && screen !== 'result'; if (me.calm) me.ready(dt, screen !== 'player'); else if (!(me.showT > 0)) me.h.pose.twirl = 0
-    me.update(dt, screen === 'player' ? { x: 0, y: 1.5, z: 5 } : bp, tr); opp.update(dt, bp); suns()
+    if (hl) { me.h.billow(dt * hl.rate()); opp.h.billow(dt * hl.rate()) } else { me.update(dt, screen === 'player' ? { x: 0, y: 1.5, z: 5 } : bp, tr); opp.update(dt, bp); if (film && game && screen === 'play' && !cer) film.take(game.t, bp) } suns()
     const on = game && screen === 'play' && game.show && !cer; ball.visible = !!on && !hawk.visible; blob.visible = !!on && !rep; trail.visible = !!on && game.phase !== "replay" && Math.hypot(bp.vx, bp.vz) > 5
     if (on) {
-      ball.position.set(bp.x, Math.max(R, bp.y), bp.z); const w = Math.hypot(bp.wx, bp.wy, bp.wz); if (w > 1) ball.quaternion.premultiply(Q0.setFromAxisAngle(V3.set(bp.wx / w, bp.wy / w, bp.wz / w), w * dt))
+      ball.position.set(bp.x, Math.max(R, bp.y), bp.z); const w = Math.hypot(bp.wx, bp.wy, bp.wz); if (w > 1 && !hl) ball.quaternion.premultiply(Q0.setFromAxisAngle(V3.set(bp.wx / w, bp.wy / w, bp.wz / w), w * dt))
       const sd = venue.sun?.[1].userData.dir, by = Math.max(R, bp.y); if (sd) { blob.position.set(bp.x - sd.x / sd.y * by, .006, bp.z - sd.z / sd.y * by); blob.rotation.y = Math.atan2(sd.x, sd.z); blob.scale.set(.4 + by * .02, 1, (.4 + by * .02) / sd.y); blob.material.opacity = .55 / (1 + by * .25) } else { blob.position.set(bp.x, .005, bp.z); blob.material.opacity = .42 * Math.exp(-bp.y * .8); blob.scale.setScalar(1 + bp.y * .5) }
       if (dt > 0) { past.pop(); past.unshift(ball.position.clone()) }
       trU.a.value.copy(past[0]); trU.b.value.copy(past[1]); trU.c.value.copy(past[2])
     }
-    const p = on && game.phase === 'rally' && game.last === 1 && game.plan[0], left = p ? p.t - game.t : 9
+    const p = on && !hl && game.phase === 'rally' && game.last === 1 && game.plan[0], left = p ? p.t - game.t : 9
     ring.visible = !!p && left < .95 && left > -.05 && store.level !== 'hard'
     if (ring.visible) { ring.position.set(p.x, p.y, p.z); ring.quaternion.copy(cam.quaternion); ring.scale.setScalar(.13 + Math.max(0, left) * .85); ring.material.opacity = Math.min(1, (.95 - left) * 3); ring.material.color.set(left < .16 ? '#ffffff' : '#d8f24a') }
     pp.forEach((q, i) => { if (q.l > 0) { q.l -= dt * 1.7; q.v.y -= 2.4 * dt; q.v.multiplyScalar(1 - 2.5 * dt); q.v.x += wind.x * 1.1 * dt; q.v.z += wind.z * 1.1 * dt; q.p.addScaledVector(q.v, dt) } dust.setMatrixAt(i, M4.compose(q.p, Q0.identity(), S3.setScalar(q.l > 0 ? (.025 + (1 - q.l) * .13) * q.s : 0))) }); pp.forEach((q, i) => dustA.array[i * 2] = Math.max(0, q.l) ** 1.6 * .3); dustA.needsUpdate = dust.instanceMatrix.needsUpdate = true
