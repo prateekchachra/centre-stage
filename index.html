@@ -15,7 +15,7 @@
 <main id="menu" class="screen">
   <header><h1>Centre Stage</h1><p>Stand up. Your body is the controller.</p></header>
   <nav id="slams" aria-label="Choose a Grand Slam"></nav>
-  <footer><button class="go" id="toPlayer">Play here</button><button class="quiet" id="toFriend">Two players</button><button class="quiet" data-go="train">Training</button><p id="venue"></p></footer>
+  <footer><button class="go" id="toPlayer">Play here</button><button class="quiet" id="toDraw">Grand Slam</button><button class="quiet" id="toFriend">Two players</button><button class="quiet" data-go="train">Training</button><p id="venue"></p></footer>
   <p class="by">Created by <a href="https://x.com/Darziniserves" target="_blank" rel="noopener">@Darziniserves</a> <a href="https://www.linkedin.com/in/prateekchachra" target="_blank" rel="noopener">Prateek on LinkedIn</a></p>
 </main>
 
@@ -52,7 +52,7 @@
   <label class="check"><input type="checkbox" id="o-box"> Commentator reacts to big points</label>
   <footer><button class="quiet" data-go="player">Back</button><button class="go" id="useCam">Play with my camera</button></footer>
   <button class="link" id="useMouse">Play with mouse and keyboard instead</button>
-  <p class="keys">Mouse aims. Left click or Space hits a forehand, right click or B a backhand. Hold Shift for power, W topspin, S slice, E drop shot, Q lob. Hold F to come to the net./p>
+  <p class="keys">Mouse aims. Left click or Space hits a forehand, right click or B a backhand. Hold Shift for power, W topspin, S slice, E drop shot, Q lob. Hold F to come to the net.</p>
 </section>
 
 <section id="train" class="screen panel" aria-label="Training">
@@ -90,6 +90,21 @@
   <button class="quiet" id="setupBack">Back</button></div>
 </section>
 
+<section id="draw" class="screen panel" aria-label="Grand Slam">
+  <h2 id="dr-title"></h2>
+  <p id="dr-note"></p>
+  <div class="next"><span id="dr-round"></span><b id="dr-foe"></b><p id="dr-about"></p></div>
+  <ol id="dr-path"></ol>
+  <button class="quiet" id="dr-sheet">See the whole draw</button>
+  <div class="entry">
+    <fieldset><legend>Level in the first round. It gets harder every round</legend><div class="seg" id="dr-level"><button data-v="easy">Club</button><button data-v="normal">Tour</button><button data-v="hard">Champion</button></div></fieldset>
+    <fieldset><legend>Length of each match</legend><div class="seg" id="dr-mode"><button data-v="tiebreak">Tie-break</button><button data-v="short">First to 3</button><button data-v="full">Full set</button></div></fieldset>
+  </div>
+  <p id="dr-cups"></p>
+  <footer><button class="quiet" id="dr-back">Back</button><button class="go" id="dr-enter"></button><button class="go" id="dr-cam">Play with my camera</button></footer>
+  <div class="more"><button class="link" id="dr-mouse">Play with mouse and keyboard instead</button><button class="link" id="dr-player">Change my player</button><button class="link" id="dr-quit">Withdraw</button></div>
+</section>
+
 <section id="hud" class="screen" aria-label="Match">
   <div id="bug"><div class="r"><i></i><span class="n"></span><b class="g"></b><b class="p"></b></div><div class="r"><i></i><span class="n"></span><b class="g"></b><b class="p"></b></div></div>
   <div id="speed"><b></b><span>km/h</span><em></em></div>
@@ -116,6 +131,8 @@
 
 <section id="result" class="screen panel"><h2 id="resTitle"></h2><p id="resScore"></p><table id="resStats"></table><footer><button class="quiet" id="resMenu">Choose another Slam</button><button class="go" id="again">Play again</button></footer></section>
 
+<dialog id="sheetDlg"><h2 id="sheetTitle"></h2><div id="sheet" tabindex="0"></div><footer><span></span><button class="go" id="sheetClose">Close</button></footer></dialog>
+<dialog id="quitDlg"><h2>Withdraw?</h2><p>This ends your run and clears this draw. Trophies you have won are kept.</p><footer><button class="quiet" id="quitNo">Keep playing</button><button class="go" id="quitYes">Withdraw</button></footer></dialog>
 <dialog id="faceDlg"><h2>Your face</h2><div class="mirror oval"><canvas id="faceCam" width="640" height="480"></canvas></div><p id="faceMsg">Look straight at the camera in even light, with hair off your forehead.</p><footer><button class="quiet" id="faceCancel">Cancel</button><button class="go" id="faceSnap" disabled>Take photo</button></footer></dialog>
 <script type="module" src="/src/main.js"></script>
 </body></html>

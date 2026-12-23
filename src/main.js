@@ -15,6 +15,8 @@ import { Actor } from './actor.js'
 import { DEFAULT_LOOK } from './human.js'
 import { loadPeople, loadWomen } from './people.js'
 import { Game } from './game.js'
+import { ROUNDS, ME, enter, mend, bracket, rival as rivalOf, form, played, champion, sessionOf } from './draw.js'
+import { makeTrophy, Confetti } from './trophy.js'
 import { Practice } from './practice.js'
 import { Duel, Rally } from './duel.js'
 import { Link, pack, unpack, guest, mine } from './link.js'
@@ -65,7 +67,8 @@ function tune() {
 
 // ---- world -----------------------------------------------------------------------------------
 let venue = null, slam = null, game = null, useCam = false, link = null, friend = null // friend: whoever is across the net in a game for two
-const foe = () => friend || store.opp
+let rival = null // in a Grand Slam, whoever the draw has put there
+const foe = () => friend || rival || store.opp
 const THEM = { m: { skin: '#b98258', person: 2, hair: 'long', hairColor: '#1a110c' }, f: { skin: '#e0ac8a', person: 5, hair: 'ponytail', hairColor: '#8a5a2c' } } // who is across the net on each tour
 const sound = new Sound(), me = new Actor(store.look, false), opp = new Actor({ ...THEM.m, shirt: '#f6f6f2', shorts: '#26303c', top: 'band', topColor: '#ffffff', racquet: '#f0e02a', frame: 'viento' }, true)
 const mini = $('#mini'), tracker = new Tracker($('#cam'))
@@ -93,6 +96,7 @@ const ring = new THREE.Mesh(new THREE.RingGeometry(.94, 1, 64), new THREE.MeshBa
 const hawk = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1b1f10', transparent: true, opacity: .9, polygonOffset: true, polygonOffsetFactor: -4 })); hawk.visible = false; scene.add(hawk)
 
 function free(o) { o.traverse(k => { if (k.userData.part !== undefined) return k.material.dispose(); if (k.geometry && !k.isSkinnedMesh && k.name !== 'keep') k.geometry.dispose?.(); if (k.material) { k.material.map?.dispose(); k.material.dispose?.() } k.shadow?.map?.dispose() }) }
+const kit = () => slam.white ? { shirt: '#f7f7f4', shorts: '#f3f3ef' } : { shirt: { ao: '#f0463a', rg: '#1fa39a', uso: '#e9ff4d' }[slam.id], shorts: '#1c2530' }
 async function loadSlam(id, session = store.session) {
   if (slam?.id === id && slam.session === session) return
   body.classList.add('busy'); $('#loadmsg').textContent = `Walking into ${SLAMS.find(s => s.id === id).arena}…`
@@ -103,20 +107,20 @@ async function loadSlam(id, session = store.session) {
   bloom.strength = slam.sky.night ? .3 : .12; bloom.threshold = slam.sky.night ? 1.4 : 1.5; grade.uniforms.tint.value.set(...slam.grade); grade.uniforms.split.value = slam.split || 0; glow.u.air.value = slam.air || 0; glow.u.glare.value = slam.glare || 0
   document.documentElement.style.setProperty('--a', slam.accent)
   me.slides = opp.slides = slam.kind === 1; me.setLook(soil(store.look))
-  if (slam.white) { opp.setLook({ ...soil(opp.h.look), shirt: '#f7f7f4', shorts: '#f3f3ef' }) } else opp.setLook({ ...soil(opp.h.look), shirt: { ao: '#f0463a', rg: '#1fa39a', uso: '#e9ff4d' }[id], shorts: '#1c2530' })
+  opp.setLook({ ...soil(opp.h.look), ...kit() })
   ball.castShadow = !venue.sun; if (venue.sun) { // the stadium's shadow never changes: draw it once, then leave the shadow maps to the players
     const dyn = [me.group, opp.group, ball], was = dyn.map(o => o.visible), L = venue.sun[0].shadow; dyn.forEach(o => o.visible = false); L.autoUpdate = false; L.needsUpdate = true; gl.shadowMap.needsUpdate = true; suns(); comp.render(); dyn.forEach((o, i) => o.visible = was[i]); casters = []; day = drawn = 0; venue.root.traverse(o => { if (o.isMesh && o.castShadow) { casters.push(o); o.castShadow = false } })
   }
   wind.base = { ao: 2.6, rg: 2.2, wim: 1.7, uso: 3.1 }[id]; wind.dir = { ao: .5, rg: 2.4, wim: 4.1, uso: 5.3 }[id]
-  if (['menu', 'player', 'match', 'train', 'friend'].includes(screen)) { const f = me.showT; show(screen); me.showT = f; snap = true }
+  if (['menu', 'player', 'match', 'train', 'friend', 'draw'].includes(screen)) { const f = me.showT; show(screen); me.showT = f; snap = true }
   cam.position.set(0, 2.4, 17); cam.lookAt(0, .4, -3); cam.updateMatrixWorld(); suns(); tune()
-  if (friend) dressFriend(); marks.reset(slam.kind); board(); store.slam = id; save(); menuState()
+  if (friend || rival) dress(foe().look); marks.reset(slam.kind); board(); store.slam = id; save(); menuState()
   body.classList.remove('busy')
 }
 const suns = () => { if (venue?.sun) [me, opp].forEach((a, i) => { const p = a.group.position; follow(venue.sun[i + 1], p.x, p.y + 1.12, p.z) }); const F = venue?.court?.userData.feet; if (F) [me, opp].forEach((a, i) => { const f = a.gait.f, s = a.s, m = s * a.m, up = a.group.position.y; F[i * 3].set(f.R.x * m, f.R.y + up, f.R.z * s, 1); F[i * 3 + 1].set(f.L.x * m, f.L.y + up, f.L.z * s, 1); F[i * 3 + 2].set(a.x, 1, a.z, 2) }) }
 function board() {
   venue?.screen.redraw((c, w, h) => {
-    c.fillStyle = '#060d1a'; c.fillRect(0, 0, w, h); c.fillStyle = slam.accent; c.fillRect(0, 0, w, 92); c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.font = '700 56px "Avenir Next Condensed",Arial'; c.fillText(slam.name, 36, 48)
+    c.fillStyle = '#060d1a'; c.fillRect(0, 0, w, h); c.fillStyle = slam.accent; c.fillRect(0, 0, w, 92); c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.font = '700 56px "Avenir Next Condensed",Arial'; c.fillText(slam.name + (rival ? ` · ${ROUNDS[store.run.log.length - (cer || screen === 'result' ? 1 : 0)] ?? 'Final'}` : ''), 36, 48, w - 60)
     const s = game?.score, n = [store.look.name, foe().name]
     ;[0, 1].forEach(i => { const y = 190 + i * 160; c.font = '700 96px "Avenir Next Condensed",Arial'; c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText(n[i], 70, y, 560); if (s) { if (s.server === i && s.winner === null) { c.fillStyle = '#d8f24a'; c.beginPath(); c.arc(38, y, 13, 0, 7); c.fill() } c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(s.games[i], 740, y); c.fillStyle = '#d8f24a'; c.fillText(s.winner === null ? s.label(i) : '', 900, y) } c.textAlign = 'left' })
   })
@@ -125,7 +129,7 @@ function board() {
 // ---- menus -----------------------------------------------------------------------------------
 let screen = 'load'
 const home = () => slam?.session === 'evening' ? (screen === 'player' ? 8.6 : 11.3) : screen === 'player' ? -7 : -12.6 // where your player waits in the menus: in the evening the light only reaches the near half, and comes from behind
-function show(s) { screen = s; me.showT = 0; body.dataset.screen = s; const e = s === 'play' || s === 'result' ? 1 : -1; me.s = e; opp.s = -e; if (s === 'player') { me.place(0, 7 * e); opp.place(0, -12.6 * e); spin = 0 } if (s === 'menu' || s === 'match' || s === 'train' || s === 'friend') { me.place(0, 12.6 * e); opp.place(0, -12.6 * e) } if (s === 'play' || s === 'result') { me.place(0, 12.6); opp.place(0, -12.6) } else if (slam?.session === 'evening') { me.s = s === 'player' ? -1 : 1; me.place(0, home()); opp.s = -1; opp.place(0, -12.6) } } // away from play, stand at the end where the sun is on your face
+function show(s) { screen = s; me.showT = 0; body.dataset.screen = s; const e = s === 'play' || s === 'result' ? 1 : -1; me.s = e; opp.s = -e; if (s === 'player') { me.place(0, 7 * e); opp.place(0, -12.6 * e); spin = 0 } if (s === 'menu' || s === 'match' || s === 'train' || s === 'friend' || s === 'draw') { me.place(0, 12.6 * e); opp.place(0, -12.6 * e) } if (s === 'play' || s === 'result') { me.place(0, 12.6); opp.place(0, -12.6) } else if (slam?.session === 'evening') { me.s = s === 'player' ? -1 : 1; me.place(0, home()); opp.s = -1; opp.place(0, -12.6) } } // away from play, stand at the end where the sun is on your face
 SLAMS.forEach(s => { const b = document.createElement('button'); b.dataset.id = s.id; b.innerHTML = `${s.name}<span>${s.city}, ${s.surface.toLowerCase()}</span>`; b.onclick = () => loadSlam(s.id); $('#slams').append(b) })
 const menuState = () => { document.querySelectorAll('#slams button').forEach(b => b.setAttribute('aria-current', b.dataset.id === slam.id)); $('#venue').textContent = `${slam.arena}, ${slam.city}, ${slam.session} session. ${venue.people.toLocaleString('en')} in their seats.` }
 $('#toPlayer').onclick = () => { sound.init(); show('player') }
@@ -181,10 +185,10 @@ $('#faceSnap').onclick = async () => {
 
 // ---- camera check ----------------------------------------------------------------------------
 let training = params.has('train')
-$('#useCam').onclick = () => { training = false; if (link) leave(false); sound.init(); startCam() }
-$('#useMouse').onclick = () => { training = false; if (link) leave(false); sound.init(); begin(false) }
-$('#setupBack').onclick = () => { tracker.stop(); show(duo() ? 'friend' : training ? 'train' : 'match') }
-$('#trainCam').onclick = () => { training = true; sound.init(); startCam() }; $('#trainMouse').onclick = () => { training = true; sound.init(); begin(false) }
+$('#useCam').onclick = () => { training = false; goHome(); if (link) leave(false); sound.init(); startCam() }
+$('#useMouse').onclick = () => { training = false; goHome(); if (link) leave(false); sound.init(); begin(false) }
+$('#setupBack').onclick = () => { tracker.stop(); show(duo() ? 'friend' : training ? 'train' : rival ? 'draw' : 'match') }
+$('#trainCam').onclick = () => { training = true; goHome(); sound.init(); startCam() }; $('#trainMouse').onclick = () => { training = true; goHome(); sound.init(); begin(false) }
 // free practice: which ball, how fast, and what the camera has learned about you
 const learnedUi = () => { const ms = Math.round(store.bias * 1000); $('#t-learned').hidden = Math.abs(ms) < 5; $('#t-ms').textContent = `The game has learned that you swing about ${Math.abs(ms)} ms ${ms > 0 ? 'early' : 'late'} on camera, and allows for it in matches too.` }
 const drillUi = () => { $('#drill').dataset.drill = store.drill; for (const [k, v] of [['drill', store.drill], ['pace', String(store.pace)]]) document.querySelectorAll(`[data-set=${k}] button`).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); learnedUi() }
@@ -234,7 +238,7 @@ const PROMPT = {
 }
 const box = new Commentary(), remark = e => { const t = store.box && box.point(e); if (!t) return 0; $('#com').textContent = `“${t}”`; $('#com').classList.add('on'); comT = 1.8 + t.length * .05; return sound.comment(t) }
 const endCeremony = () => { if (cer) { cer.stop(); cer = null; crowdU.waveOn.value = 0; body.classList.remove('cer') } }
-const results = () => { endCeremony(); show('result'); body.classList.remove('cam') }
+const results = () => { endCeremony(); if (rival) advance(); show('result'); body.classList.remove('cam') }
 const hooks = {
   point: e => { if (!duo() && store.winners && e.w === 0 && (e.why === 'winner' || e.why === 'ace')) hlNext = { in: .75, hit: game.hitT, serve: e.why === 'ace', kmh: e.kmh, shot: e.why === 'ace' ? 'Ace' : WON[e.shot] || 'Winner' }; return e.match ? 0 : remark({ ...e, title: (e.why === 'winner' || e.why === 'ace' ? [store.look, foe()][e.w] : {}).title || (store.tour === 'f' ? 'Ms' : '') }) },
   umpire: t => { $('#ump p').textContent = t; $('#ump').classList.add('on'); umpT = 1.6 + t.length * .06 },
@@ -249,9 +253,9 @@ const hooks = {
   incoming: () => {}, split: () => { $('#speed em').textContent = 'Split step'; $('#speed b').textContent = ''; $('#speed').classList.add('on'); spdT = .8 }, timing: e => { if (!training && !game?.shared && Math.abs(e) > .62) { $('#call').textContent = e > 0 ? 'Early' : 'Late'; flash($('#call'), 'soft') } },
   replay: c => { hawk.visible = false; ball.scale.setScalar(1); $('#verdict').className = ''; if (c) { rep = c; hawk.position.set(c.x, .006, c.z) } else rep = null },
   verdict: c => { hawk.visible = true; hawk.scale.set(.032, 1, .055); const v = $('#verdict'); v.innerHTML = `${c.truth ? 'IN' : 'OUT'}<small>by ${Math.max(1, Math.round(Math.abs(c.m) * 1000))} mm, ${c.line}</small>`; v.className = 'on ' + (c.truth ? 'in' : 'out') },
-  done: w => { const s = game.score; $('#resTitle').textContent = w === 0 ? `${store.look.name} wins` : `${foe().name} wins`; $('#resScore').textContent = s.mode === 'tiebreak' ? s.final.join(' to ') : s.games.join(' to '); const [a, b] = game.stats; $('#resStats').innerHTML = `<tr><td></td><th>${esc(store.look.name)}</th><th>${esc(foe().name)}</th></tr>` + [['Points won', 'pts'], ['Winners', 'win'], ['Aces', 'aces'], ['Double faults', 'df'], ['Fastest shot (km/h)', 'fast']].map(([l, k]) => `<tr><td>${l}</td><td>${a[k]}</td><td>${b[k]}</td></tr>`).join(''); tracker.stop(); body.classList.add('cer'); ['call', 'verdict', 'prompt', 'banner'].forEach(i => $('#' + i).className = ''); const love = w === 0 ? store.support / 100 : 1 - store.support / 100
+  done: w => { const s = game.score; $('#resTitle').textContent = w === 0 ? `${store.look.name} wins` : `${foe().name} wins`; $('#resScore').textContent = s.mode === 'tiebreak' ? s.final.join(' to ') : s.games.join(' to '); const [a, b] = game.stats; $('#resStats').innerHTML = `<tr><td></td><th>${esc(store.look.name)}</th><th>${esc(foe().name)}</th></tr>` + [['Points won', 'pts'], ['Winners', 'win'], ['Aces', 'aces'], ['Double faults', 'df'], ['Fastest shot (km/h)', 'fast']].map(([l, k]) => `<tr><td>${l}</td><td>${a[k]}</td><td>${b[k]}</td></tr>`).join(''); tracker.stop(); body.classList.add('cer'); if (rival) finishRound(w, s.mode === 'tiebreak' ? s.final.join('-') : s.games.join('-')); const last = !!rival && champion(store.run); ['call', 'verdict', 'prompt', 'banner'].forEach(i => $('#' + i).className = ''); const love = w === 0 ? store.support / 100 : 1 - store.support / 100
     const ovation = k => { sound.point(w, k); cheerTo(k) }
-    cer = new Ceremony(me, opp, w, { shake: () => { remark({ match: true }); ovation(.75) }, applaud: () => { sound.point(0, .9); sound.point(1, .9); cheerTo(1); crowdU.waveOn.value = love > .3 ? 1 : 0 } }) },
+    cer = new Ceremony(me, opp, w, { shake: () => { remark({ match: true }); ovation(.75) }, applaud: () => { sound.point(0, .9); sound.point(1, .9); cheerTo(1); crowdU.waveOn.value = love > .3 ? 1 : 0 }, cut: () => { wipe(); past.forEach(p => p.y = -5) }, lift: () => { sound.point(0, 1); cheerTo(1); crowdU.waveOn.value = 1 } }, last ? prize() : null) },
 }
 const esc = s => s.replace(/[<>&"]/g, c => `&#${c.charCodeAt(0)};`)
 let rep = null
@@ -280,10 +284,10 @@ function begin(c) {
   const nm = o => ({ say: o.name.trim() || 'Player', call: `${o.title ? (slam.lang === 'fr' ? { Mr: 'Monsieur', Ms: 'Madame' }[o.title] : o.title) + ' ' : ''}${o.name.trim() || 'Player'}` })
   ;['call', 'verdict', 'prompt', 'banner'].forEach(i => $('#' + i).className = '')
   const panel = training || duo() && deal.kind === 'rally'; body.classList.toggle('drill', panel); body.classList.toggle('duo', duo()); body.classList.toggle('shared', panel && duo()); talkUi(); $('#quit').textContent = panel ? 'Finish practice' : 'Leave match'; $('#d-dots').replaceChildren(); for (const [k, v] of [['word', c ? 'Swing as the ring closes' : 'Click as the ring closes'], ['ms', ''], ['tip', ''], ['timed', '0'], ['in', '0'], ['run', '0'], ['best', '0'], ['pace', '']]) $('#d-' + k).textContent = v; $('#drill').dataset.good = false
-  show('play'); game = new (duo() ? (deal.kind === 'rally' ? Rally : Duel) : training ? Practice : Game)({ first: duo() ? deal.first : undefined, send: m => link?.send(m), slam, me, opp, names: [nm(store.look), nm(foe())], level: store.level, mode: duo() ? deal.mode : store.mode, sound, hooks, camera: c, drill: store.drill, pace: store.pace }); game.bias = c ? store.bias : 0; syncLag(); if (panel) { hooks.score(); return } hooks.score(); cheerTo(.5); if (sound.ctx) sound.play(sound.S.clap?.[1] || sound.dense, .6, { dur: 5 })
+  show('play'); game = new (duo() ? (deal.kind === 'rally' ? Rally : Duel) : training ? Practice : Game)({ first: duo() ? deal.first : undefined, send: m => link?.send(m), slam, me, opp, names: [nm(store.look), nm(foe())], level: rival ? store.run.level : store.level, form: rival && !training && !duo() ? form(store.run) : undefined, mode: duo() ? deal.mode : rival ? store.run.mode : store.mode, sound, hooks, camera: c, drill: store.drill, pace: store.pace }); game.bias = c ? store.bias : 0; syncLag(); if (panel) { hooks.score(); return } hooks.score(); if (rival) hooks.banner(ROUNDS[store.run.round]); cheerTo(.5); if (sound.ctx) sound.play(sound.S.clap?.[1] || sound.dense, .6, { dur: 5 })
 }
-$('#quit').onclick = () => { endHighlight(); if (cer) return results(); game?.end(); game = null; tracker.stop(); body.classList.remove('cam'); sound.hush(false); hooks.replay(null); if (duo() || friend) return leave(); board(); body.classList.remove('drill'); learnedUi(); show(training ? 'train' : 'menu') }
-$('#again').onclick = () => { if (duo()) { link.send({ k: 'again' }); game = null; board(); lobby('met'); return show('friend') } useCam ? startCam() : begin(false) }; $('#resMenu').onclick = () => { game = null; if (duo() || friend) return leave(); board(); show('menu') }
+$('#quit').onclick = () => { endHighlight(); if (cer) return results(); game?.end(); game = null; tracker.stop(); body.classList.remove('cam'); sound.hush(false); hooks.replay(null); if (duo() || friend) return leave(); board(); body.classList.remove('drill'); learnedUi(); if (rival) drawUi(); show(training ? 'train' : rival ? 'draw' : 'menu') }
+$('#again').onclick = () => { if (duo()) { link.send({ k: 'again' }); game = null; board(); lobby('met'); return show('friend') } if (rival) { game = null; board(); return openDraw() } useCam ? startCam() : begin(false) }; $('#resMenu').onclick = () => { game = null; if (duo() || friend) return leave(); goHome(); board(); show('menu') }
 // ---- a game for two --------------------------------------------------------------------------
 // deal: what you are playing. here: who is ready to walk on, you and them.
 const deal = { kind: 'match', mode: 'short', first: 0, host: false }; let here = [false, false], step = 'new', walk = null, walkT = 0, sentT = 0, sentPose = null, before = null
@@ -293,7 +297,7 @@ function report(tr) { // your feet twenty times a second, your body when the cam
   if (!game?.where || T - sentT < .033) return; const fresh = tr && tr !== sentPose; if (!fresh && T - sentT < .05) return
   sentT = T; sentPose = tr; game.rtt = Math.max(.02, Math.min(.5, link.rtt)); link.sendBody({ p: game.where, t: fresh ? pack(tr) : undefined })
 }
-function dressFriend() { const l = { ...opp.h.look, ...friend.look }; if (slam.white) Object.assign(l, { shirt: '#f7f7f4', shorts: '#f3f3ef' }); else { const a = new THREE.Color(l.shirt), b = new THREE.Color(store.look.shirt); if (Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b) < .35) l.shirt = ['#2f7fe0', '#f2c230', '#f4f4f1'].find(c => { const q = new THREE.Color(c); return Math.hypot(q.r - b.r, q.g - b.g, q.b - b.b) > .5 }) } /* two players in the same colour: the far one changes */ opp.setLook(soil(l)) }
+function dress(look) { const l = { ...opp.h.look, ...look }; if (slam.white) Object.assign(l, { shirt: '#f7f7f4', shorts: '#f3f3ef' }); else { const a = new THREE.Color(l.shirt), b = new THREE.Color(store.look.shirt); if (Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b) < .35) l.shirt = ['#2f7fe0', '#f2c230', '#f4f4f1'].find(c => { const q = new THREE.Color(c); return Math.hypot(q.r - b.r, q.g - b.g, q.b - b.b) > .5 }) } /* two players in the same colour: the far one changes */ opp.setLook(soil(l)) }
 const about = () => `${deal.kind === 'rally' ? 'Practice together' : { tiebreak: 'A tie-break', short: 'A match, first to 3 games', full: 'A full set' }[deal.mode]} at ${slam?.name}`
 function lobby(s, note) {
   step = s; $('#friend').dataset.step = s; const n = friend?.name || 'your friend', t = (id, v) => $(id).textContent = v
@@ -312,10 +316,10 @@ const signals = {
   message: async m => {
     if (m.k === 'hello') {
       if (m.v !== 1) return link.lose('One of you has an older version of the game. Both refresh the page, then try again.')
-      const f = guest(m); if (f.look.person >= 5) try { await loadWomen() } catch { f.look.person = 0 }
+      goHome(); const f = guest(m); if (f.look.person >= 5) try { await loadWomen() } catch { f.look.person = 0 }
       if (!link) return; before ??= { ...opp.h.look }; friend = f
       if (!deal.host) { deal.kind = m.kind === 'rally' ? 'rally' : 'match'; deal.mode = ['tiebreak', 'short', 'full'].includes(m.mode) ? m.mode : 'short'; const id = SLAMS.some(s => s.id === m.slam) ? m.slam : 'rg', se = ['morning', 'evening', 'night'].includes(m.session) ? m.session : 'evening'; await loadSlam(id, se) }
-      if (!link) return; dressFriend(); tones(); board(); lobby('met'); if (store.talk) talk(true); return
+      if (!link) return; dress(friend.look); tones(); board(); lobby('met'); if (store.talk) talk(true); return
     }
     if (!friend) return
     if (m.k === 'here') { here[1] = true; if (screen === 'friend' && !here[0]) $('#f-note').textContent = `${friend.name} is ready. How do you want to play?`; return together() }
@@ -332,7 +336,44 @@ function parted() { link = null; friend = null; walk = null; here = [false, fals
 function leave(go = true) { link?.close(); parted(); if (go) show('menu') }
 const named = () => { const v = $('#f-name').value.trim(); if (v) { store.look.name = $('#p-name').value = v; relook() } store.talk = $('#f-talk').checked; save() }
 async function connect(work) { sound.init(); training = false; link?.close(); const l = link = new Link(signals); try { await work(l) } catch (e) { if (link === l) { l.close(false); parted(); lobby('lost', e.message) } } }
-$('#toFriend').onclick = () => { sound.init(); if (!link) lobby('new'); show('friend') }
+// ---- a whole Grand Slam ----------------------------------------------------------------------
+store.run = mend(store.run); store.cups = Array.isArray(store.cups) ? store.cups.filter(c => SLAMS.some(s => s.id === c?.slam)).slice(-99) : []
+/** Puts this round's opponent across the net, or the usual one back. */
+function meet(r) { if (!rival) before ??= { ...opp.h.look }; rival = r; dress(r.look); tones(); board(); $('#again').hidden = false }
+function goHome() { if (!rival) return; rival = null; if (before) { opp.setLook({ ...before, ...kit() }); before = null } $('#again').textContent = 'Play again'; tones(); board() }
+async function openDraw() {
+  const r = store.run; training = false; if (r && !champion(r) && !r.lost) {
+    if (store.tour !== r.tour) { await setTour(r.tour); if (store.tour !== r.tour) return; document.querySelectorAll('#p-tour button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === store.tour)) }
+    drawUi(); show('draw'); await loadSlam(r.slam, sessionOf(r)); if (screen === 'draw' && store.run === r) meet(rivalOf(r))
+  } else { goHome(); drawUi(); show('draw') }
+}
+const nameOf = p => p.me ? store.look.name.trim() || 'Player' : p.name, where = id => SLAMS.find(s => s.id === id).name
+function drawUi() {
+  const r = store.run, on = r && !r.lost && !champion(r), put = (i, v) => $(i).textContent = v; $('#draw').dataset.state = !r ? 'new' : on ? 'on' : champion(r) ? 'won' : 'lost'
+  put('#dr-title', !r ? where(slam.id) : where(r.slam)); $('#dr-cups').textContent = store.cups.length ? `Trophies: ${SLAMS.map(s => [s.name, store.cups.filter(c => c.slam === s.id).length]).filter(c => c[1]).map(([n, k]) => k > 1 ? `${n} (${k})` : n).join(', ')}` : ''
+  put('#dr-note', !r ? `128 players, seven rounds. Win every match to lift the trophy in ${slam.city}. Your place is saved after each round, so you can play it over days.` : on ? '' : champion(r) ? 'Champion. Seven matches, seven wins.' : `Out in the ${ROUNDS[r.round].toLowerCase()}. ${rivalOf(r).name} won ${r.log.at(-1).split('-').reverse().join('-')}.`)
+  put('#dr-enter', r ? `Enter ${where(slam.id)}` : 'Enter the draw'); if (!r) return
+  if (on) { const o = rivalOf(r); put('#dr-round', ROUNDS[r.round]); put('#dr-foe', o.name); put('#dr-about', `${o.from}. ${o.note}.`) }
+  $('#dr-path').replaceChildren(...ROUNDS.map((n, i) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'), done = i < r.round, out = r.lost && i === r.round, now = on && i === r.round; li.className = done ? 'won' : out ? 'out' : now ? 'now' : ''; a.textContent = n; b.textContent = done || out ? `${rivalOf(r, i).name} ${out ? r.log[i].split('-').reverse().join('-') : r.log[i]}` : now ? 'Next' : ''; li.append(a, b); return li }))
+}
+function sheet() {
+  const r = store.run, B = bracket(r), cell = (id, win, s) => { const d = document.createElement('div'), p = id == null ? null : B.P[id]; d.className = (win ? 'w' : '') + (id === ME ? ' me' : ''); d.textContent = p ? nameOf(p) : ''; if (p?.seed) { const i = document.createElement('i'); i.textContent = p.seed; d.append(i) } if (win && s) { const b = document.createElement('b'); b.textContent = s; d.append(b) } return d }
+  $('#sheetTitle').textContent = `${where(r.slam)}, the draw`; $('#sheet').replaceChildren(...B.rounds.map((M, k) => { const c = document.createElement('section'), h = document.createElement('h3'); h.textContent = ROUNDS[k]; const l = document.createElement('ol'); l.append(...M.map(m => { const li = document.createElement('li'); if (m.a === ME || m.b === ME) li.className = 'mine'; const s = m.s && r.lost && k === r.round && li.className ? m.s.split('-').reverse().join('-') : m.s; li.append(cell(m.a, m.w !== null && m.w === m.a, s), cell(m.b, m.w !== null && m.w === m.b, s)); return li })); c.append(h, l); return c }))
+  $('#sheetDlg').showModal(); const m = [...$('#sheet').querySelectorAll('.mine')].at(-1), box = $('#sheet'); if (m) { const a = m.getBoundingClientRect(), b = box.getBoundingClientRect(); box.scrollTop += a.top - b.top - box.clientHeight / 2; box.scrollLeft += a.left - b.left - box.clientWidth / 2 + a.width / 2 }
+}
+/** The match is decided: write it down at once, so closing the page during the handshake loses nothing. */
+function finishRound(w, score) { store.run = played(store.run, w === 0, score); if (champion(store.run)) store.cups.push({ slam: store.run.slam, tour: store.run.tour, level: store.run.level }); save() }
+function advance() {
+  const r = store.run, n = r.round; $('#again').textContent = 'See the draw'; if (champion(r)) { $('#resTitle').textContent = `${nameOf({ me: true })}, champion`; $('#resScore').textContent += `. ${where(r.slam)} is yours.` } else if (!r.lost) $('#resScore').textContent += `. Into the ${ROUNDS[n].toLowerCase()}.`; else $('#resScore').textContent += `. Out in the ${ROUNDS[n].toLowerCase()}.`
+}
+function prize() { const trophy = makeTrophy(store.run.slam), paper = new Confetti(); trophy.visible = paper.mesh.visible = false; scene.add(trophy, paper.mesh); return { trophy, paper } }
+$('#toDraw').onclick = () => { sound.init(); if (link) leave(false); openDraw() }
+$('#dr-enter').onclick = () => { store.run = enter({ slam: slam.id, tour: store.tour, level: store.level, mode: store.mode }); save(); openDraw() }
+$('#dr-cam').onclick = () => { sound.init(); if (rival) startCam() }; $('#dr-mouse').onclick = () => { sound.init(); if (rival) begin(false) }; $('#dr-sheet').onclick = sheet; $('#sheetClose').onclick = () => $('#sheetDlg').close()
+$('#dr-back').onclick = () => { goHome(); show('menu') }; $('#dr-player').onclick = () => { goHome(); show('player') }
+$('#dr-quit').onclick = () => $('#quitDlg').showModal(); $('#quitNo').onclick = () => $('#quitDlg').close(); $('#quitYes').onclick = () => { $('#quitDlg').close(); goHome(); store.run = null; save(); drawUi() }
+seg('#dr-level', () => store.level, v => store.level = v); seg('#dr-mode', () => store.mode, v => store.mode = v)
+$('#toFriend').onclick = () => { goHome(); sound.init(); if (!link) lobby('new'); show('friend') }
 $('#f-make').onclick = () => { deal.host = true; named(); deal.kind = store.duo; deal.mode = store.mode; $('#f-make').disabled = true; connect(async l => { const code = await l.host(); if (!code) return; $('#f-link').value = `${location.origin}${location.pathname}?join=${code}`; lobby('wait') }).finally(() => $('#f-make').disabled = false) }
 $('#f-join').onclick = () => { deal.host = false; const code = params.get('join'); named(); lobby('joining'); connect(l => l.join(code)) }
 $('#f-copy').onclick = async () => { const b = $('#f-copy'); try { await navigator.clipboard.writeText($('#f-link').value) } catch { $('#f-link').select(); document.execCommand('copy') } b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy link', 1600) }
@@ -359,7 +400,7 @@ function cameraRig(dt) {
   else if (screen === 'play' && game.phase === 'await' && game.server === 0) { // step in behind the server's shoulder and follow the bouncing ball
     const m = me.m, y = game.ball.y; wantP.set(me.x - 1.25 * m, 1.72, me.z + 2.5); wantL.set(me.x - .05 * m, .72 + y * .3, me.z - 2.2); fov = cam.aspect < 1 ? 58 : 45; k = 1 - Math.exp(-dt * 3.2) }
   else if (screen === 'play') { const nar = cam.aspect < 1 ? 1.5 : 0; wantP.set(me.x * .78, 2.45 + nar * .5, Math.min(me.z + 4.6 + nar, slam.hz - .4)); wantL.set(me.x * .34 + game.ball.x * .06, .38, -3.2); fov = cam.aspect < 1 ? 62 : 47 }
-  else if (screen === 'result') { wantP.set(-1.4, 1.7, 7.4); wantL.set(-1.2, 1.3, 13); fov = 44 }
+  else if (screen === 'result') { const o = cam.aspect > 1 ? 1.25 : 0; wantP.set(o + .2, 1.5, 7.6); wantL.set(o, 1.05, 13); fov = 38 }
   else { // your player waiting to receive, seen from inside the court, on the open side of the menu
     const low = slam?.session === 'evening', a = low ? Math.sin(T * .09) * .1 - .62 : Math.sin(T * .09) * .2 - .3, w = cam.aspect > 1 ? 1.05 : 0, d = low ? (cam.aspect > 1 ? 4.7 : 6) : cam.aspect > 1 ? 5.6 : 7.4; wantP.set(-Math.sin(a) * d, (low ? .82 : 1.35) + Math.sin(T * .13) * (low ? .07 : .15), Math.cos(a) * d + home()); wantL.set(-w * Math.cos(a), cam.aspect > 1 ? (low ? 1.42 : 1.02) : low ? 1.2 : .7, home() - w * Math.sin(a)); fov = low ? 48 : 36; // in the evening the camera sits low over the player's shoulder, looking past them at the net, the opponent and the sun
       k = warm < 3 ? 1 : 1 - Math.exp(-dt * 2.2) }
@@ -430,7 +471,7 @@ function loop(now) {
   if (!dbg.freeze) frame(dt)
   requestAnimationFrame(loop)
 }
-export const dbg = window.centreStage = { glow, grade, setTour, loadWomen, comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get cer() { return cer }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, get link() { return link }, get friend() { return friend }, get step() { return step }, arrive, leave, loadSlam, wearFace, captureFace, cam, scene, gl, frame, daylight, draw: () => { suns(); comp.render() }, get screen() { return screen } }
+export const dbg = window.centreStage = { glow, grade, setTour, loadWomen, comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get cer() { return cer }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, get link() { return link }, get friend() { return friend }, get step() { return step }, arrive, leave, openDraw, get rival() { return rival }, get slam() { return slam }, loadSlam, wearFace, captureFace, cam, scene, gl, frame, daylight, draw: () => { suns(); comp.render() }, get screen() { return screen } }
 ;(async () => {
   // the opening screen hands over once the tracker has a ball and a number to show, and the court has finished drawing
   const rest = ms => new Promise(r => setTimeout(r, ms)), ball = $('#load img').decode().catch(() => {}), drawn = rest(params.has('auto') ? 0 : Math.max(0, 1700 - performance.now()))

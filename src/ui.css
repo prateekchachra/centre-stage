@@ -8,7 +8,7 @@ button{cursor:pointer;border:0;background:none}
 :focus-visible{outline:3px solid var(--ball);outline-offset:3px}
 .screen{position:fixed;inset:0;display:none;z-index:2}
 body[data-screen=menu] #menu,body[data-screen=setup] #setup{display:grid}
-body[data-screen=player] #player,body[data-screen=match] #match,body[data-screen=train] #train,body[data-screen=friend] #friend,body[data-screen=result] #result{display:flex}
+body[data-screen=player] #player,body[data-screen=match] #match,body[data-screen=train] #train,body[data-screen=friend] #friend,body[data-screen=draw] #draw,body[data-screen=result] #result{display:flex}
 body[data-screen=play] #hud{display:block}
 #load{position:fixed;inset:0;z-index:9;background:#0a0e12;display:grid;place-content:center;gap:6px;font:700 40px/1 var(--f);transition:opacity .6s;pointer-events:none;opacity:0}
 #load .drop{position:relative;width:104px;height:260px;margin:0 0 18px;justify-self:center}
@@ -48,7 +48,7 @@ body.busy #load,body[data-screen=load] #load{opacity:1;transition:none}
 #slams button span{font:500 15px var(--b);opacity:0}
 #slams button:hover{opacity:.95}#slams button[aria-current=true]{opacity:1;transform:translateX(14px)}#slams button[aria-current=true] span{opacity:.9}
 #menu footer{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
-#menu .by{margin-top:18px;font-size:14px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;text-shadow:0 1px 6px #000a}.by a{color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;padding:5px 0}.by a:hover{color:var(--ball)}
+#venue{flex-basis:100%;font-size:15px}#menu .by{margin-top:18px;font-size:14px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;text-shadow:0 1px 6px #000a}.by a{color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;padding:5px 0}.by a:hover{color:var(--ball)}
 
 .panel{inset:0 auto 0 0;width:min(440px,100%);flex-direction:column;gap:18px;padding:34px 32px;background:rgba(9,13,18,.9);overflow:auto}
 .panel h2{font-size:52px}.panel footer{display:flex;justify-content:space-between;gap:12px;margin-top:auto;padding-top:10px}
@@ -111,3 +111,12 @@ dialog{margin:auto;border:0;border-radius:8px;background:#0d1319;color:var(--pa)
 .shared #drill .seg,.shared #d-pace{display:none}
 #menu footer{gap:12px 14px}
 @media(max-width:760px){#mic{right:12px;top:138px}.drill #mic{top:auto;bottom:12px;right:auto;left:150px}#menu footer .quiet,#menu footer .go{padding-inline:16px}}
+
+/* a Grand Slam: your path, and the whole draw */
+#draw:not([data-state=on]) :is(.next,#dr-cam,.more),#draw[data-state=on] :is(#dr-note,.entry,#dr-enter),#draw[data-state=new] :is(#dr-path,#dr-sheet){display:none}#dr-cups:empty{display:none}
+.next{display:grid;gap:2px}.next span{font-weight:650;color:var(--ball)}.next b{font:700 40px/1.05 var(--f)}
+#dr-path{list-style:none;padding:0}#dr-path li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #fff2}#dr-path b{font-weight:600;font-variant-numeric:tabular-nums}#dr-path .now{font-weight:650;color:var(--ball)}#dr-path .out b{color:#ff8a6b}
+.more{display:flex;flex-wrap:wrap;gap:0 14px;font-size:14px}
+#sheetDlg{width:min(1240px,96vw);height:92vh}#sheetDlg[open]{display:flex;flex-direction:column}#sheet{flex:1;overflow:auto;display:flex;gap:14px;font-size:14px;min-height:0}#sheet section{flex:0 0 196px;display:flex;flex-direction:column;min-height:max-content}#sheet h3{position:sticky;top:0;background:#0d1319;font:700 19px/1 var(--f);padding:4px 0 10px;z-index:1}
+#sheet ol{list-style:none;padding:0;flex:1;display:flex;flex-direction:column;justify-content:space-around}#sheet li{margin:4px 0;background:#ffffff12;border-radius:3px;overflow:hidden}#sheet li div{display:flex;gap:6px;align-items:baseline;min-height:26px;padding:3px 9px;color:#f6f5efb8}#sheet .w{color:var(--pa);font-weight:650}#sheet i{font-style:normal;font-size:12px;opacity:.75}#sheet b{margin-left:auto;font-variant-numeric:tabular-nums}#sheet .mine{background:#d8f24a24;box-shadow:inset 0 0 0 1.5px var(--ball)}#sheet .me{color:var(--ball)}
+@media(max-width:760px){#menu{background:linear-gradient(180deg,rgba(6,9,12,.66),rgba(6,9,12,.34) 34%,rgba(6,9,12,.42) 62%,rgba(6,9,12,.78))}#sheet section{flex-basis:min(196px,70vw)}}

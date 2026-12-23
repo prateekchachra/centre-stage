@@ -22,8 +22,8 @@ export function margin(x, z, side, box) {
   return { m: m[0] + pad, line: m[1] }
 }
 export class Game {
-  constructor({ slam, me, opp, names, level, mode, sound, hooks, camera, first }) {
-    Object.assign(this, { slam, names, sound, hooks, camera, L: LEVELS[level], surf: slam.surf })
+  constructor({ slam, me, opp, names, level, mode, sound, hooks, camera, first, form }) {
+    Object.assign(this, { slam, names, sound, hooks, camera, L: { ...LEVELS[level], ...form }, surf: slam.surf })
     this.A = [me, opp]; this.score = new Score({ mode, first: first ?? (random() < .5 ? 0 : 1) })
     this.ball = makeBall(); this.show = false; this.t = 0; this.acc = 0; this.scale = 1; this.challenges = [3, 3]; this.tally = { fh: [0, 0], bh: [0, 0] }; this.habit = 0
     this.stats = [{ aces: 0, df: 0, win: 0, fast: 0, pts: 0 }, { aces: 0, df: 0, win: 0, fast: 0, pts: 0 }]
@@ -321,7 +321,7 @@ export class Game {
     const err = random() < L.miss * (.6 + st * 1.6 + P.risk) + min(.1, this.rally * .003) * (1.1 - L.iq) + max(0, speedOf(b) - 17) * .009 * (1.3 - L.iq * .6), how = random(), sd = L.err * (.45 + st * .7)
     const to = { x: clamp(P.x, -3.75, 3.75) + gauss() * sd, z: P.z + gauss() * sd * (P.kind === 'drop' ? .4 : .8) }
     if (err && how < .4) to.z = 11.9 + random() ** 1.5 * 1.3; else if (err && how < .7) to.x = sign(P.x || 1) * (4.13 + random() ** 1.5 * .9)
-    this.heat = 0; this.oppShot = P.kind; this.charge = P.kind === 'attack' && random() < .5 * L.iq // a good approach shot is followed in
+    this.heat = 0; this.oppShot = P.kind; this.charge = P.kind === 'attack' && random() < .5 * L.iq * (L.net ?? 1) // a good approach shot is followed in
     if (P.kind === 'drop') this.strike(1, p.volley ? { x: to.x, z: 1.9 + random() * .8 } : to, 0, -280, { drop: true, margin: err ? null : .15, pow: .12 })
     else if (P.kind === 'lob') this.strike(1, to, 17, 150, { margin: .2, lob: true, pow: .4 })
     else this.strike(1, to, max(err ? 25 : 0, lerp(...L.pace, random()) * P.pace), P.spin, { margin: err && how >= .7 ? null : .16, pow: clamp(.55 * P.pace, .3, .9) })
@@ -338,7 +338,7 @@ export class Game {
     }
     if (st > .72) add('defend', sign(-mx || 1) * 1.2, 10.3, .95 + st * .3, .74, st > .88 ? -170 : 300)
     if (st > .72) add('lob', wing * 1.8, 9.9, .82 + st * .34) // out of position: throw it up and recover
-    if (me.z > 13 && inside > 0 && st < .55) add('drop', sign(-mx || 1) * 2.6, 2.3, .5 + (me.z - 13) * .28 + inside * .07 + abs(mx) * .06, 1, 0, 1)
+    if (me.z > 13 && inside > 0 && st < .55) add('drop', sign(-mx || 1) * 2.6, 2.3, .5 + (L.touch || 0) + (me.z - 13) * .28 + inside * .07 + abs(mx) * .06, 1, 0, 1)
     if (me.z < 8.6) add('lob', wing * 2, 10.2, 1.15 + (8.6 - me.z) * .1); if (me.z < 8.6) add('pass', sign(-mx || 1) * 3.5, 7.8, 1.2 + abs(mx) * .1, 1.15, 330, .8)
     // lesser players see less of this, and nobody plays the same pattern every time
     for (const q of o) q.v = q.v * L.iq + random() * (1.15 - L.iq) + random() * .22
