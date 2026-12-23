@@ -84,6 +84,18 @@ function fly(b0) {
   return { x: b.x, z: b.z, clear, t: 5 }
 }
 
+/** The drop shot: the flattest gentle arc that clears the net, lands on `to` and bounces twice inside the service box, whatever pace that takes. Slick courts ask for a higher one. */
+export function solveDrop(from, to, top, margin = .15, surf = null) {
+  const want = Math.hypot(to.x - from.x, to.z - from.z), yaw = Math.atan2(to.x - from.x, -(to.z - from.z)); let b = null
+  for (let p = .12; p < 1; p += .04) {
+    let lo = 5, hi = 24
+    for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2, l = fly(launch(from, yaw, p, m, top)); Math.hypot(l.x - from.x, l.z - from.z) < want ? (lo = m) : (hi = m) }
+    b = launch(from, yaw, p, (lo + hi) / 2, top); const l = fly(b); b.clear = l.clear; b.flight = l.t
+    if (l.clear > margin && (!surf || Math.abs(predict(b, surf, 5).at(-1).z) < 5.9)) break
+  }
+  return b
+}
+
 /** Launch that lands on `to`. Slows the shot until it clears the net by `margin`. */
 export function solve(from, to, speed, top, { margin = 0.12, side = 0, lob = false } = {}) {
   const want = Math.hypot(to.x - from.x, to.z - from.z)

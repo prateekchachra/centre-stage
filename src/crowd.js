@@ -38,7 +38,13 @@ const vert = `#include <common>
 varying vec3 vN,vP; varying vec2 vU;
 void main(){ vP=position; vU=uv; vec3 objectNormal=normal; vec3 transformed=position;
 #ifdef LONGS
- if(position.y<.97&&abs(position.x)<.3) transformed+=normal*LEGW*smoothstep(.07,.14,position.y); if(SLEEVE>.5&&position.y>1.&&abs(position.x)>.2) transformed+=normal*.011;
+ if(position.y<.97&&abs(position.x)<.3) transformed+=normal*LEGW*smoothstep(.07,.14,position.y); if(SLEEVE>.5&&position.y>1.&&abs(position.x)>.2) transformed+=normal*.016;
+#endif
+#ifdef TAPER
+ transformed-=normal*.016*smoothstep(.86,.72,position.y); // shorts narrowing into trouser legs
+#endif
+#ifdef SOFT
+ { float t=smoothstep(.2,.14,abs(position.x))*step(position.z,.02); objectNormal=normalize(mix(normal,normalize(vec3(position.x*1.1,.02,position.z-.02)),t*.75)); if(abs(position.x)>.2) transformed+=normal*.006; } // a loose shirt hangs over the chest, it does not follow it
 #endif
 #ifdef USE_SKINNING
 #include <skinbase_vertex>
@@ -53,11 +59,11 @@ float ln(float d,float w){ return smoothstep(w,w*.45,abs(d)); }
 void main(){ float pt=part, d=1., alt=0.; vec3 n=normalize(vN), q=vP+seedv.xyx; vec4 tx=hasMap>.5?texture2D(map,vU):vec4(1.); float lum=dot(tx.rgb,vec3(.3,.59,.11));
  if(part==3.&&hasMap>.5&&tx.a<.4) discard;
  if(part==4.&&tx.a<.6) discard;
- if(part==2.&&bare<.5&&vP.y<.78) discard;
+ if(part==2.&&bare<.5&&vP.y<.7) discard;
  bool sleeve=part==1.&&abs(vP.x)>.2&&abs(vP.x)<.5&&vP.y>1.&&lng>.5, leg=part==1.&&vP.y<.97&&abs(vP.x)<.3&&bare<.5; if(sleeve) pt=0.; if(leg) pt=2.;
  if(pt==0.){ // garments, drawn in the body's own space so stripes bend round it
   float along=abs(vP.x)>.2&&vP.y>1.05?abs(vP.x)*.72-vP.y*.7:vP.y, arc=atan(vP.x,-vP.z)*.13; bool front=vP.z<0.&&abs(vP.x)<.19&&part==0.; float weave=.94+.12*n3(q*vec3(420.,300.,420.)); d=weave;
-  float f=abs(n3(q*vec3(15.,9.,15.)+n3(q*7.)*3.)-.5)*2.; d*=.86+.2*f; n=normalize(n+vec3(n3(q*14.+3.)-.5,n3(q*11.+9.)-.5,0.)*(sleeve?.8:.35));
+  float f=abs(n3(q*vec3(15.,9.,15.)+n3(q*7.)*3.)-.5)*2.; d*=.86+.2*f; n=normalize(n+vec3(n3(q*14.+3.)-.5,n3(q*11.+9.)-.5,0.)*(sleeve?.45:.3));
   float rib=part==0.?vU.x:0., collar=smoothstep(.4,.6,rib)*smoothstep(1.6,1.4,rib), hem=smoothstep(2.4,2.8,rib)*.6, cuff=smoothstep(1.4,1.6,rib)*smoothstep(2.6,2.4,rib);
   if(garment==1.){ alt=max(collar,cuff); if(front&&vP.y>1.33){ d*=1.-.4*ln(abs(vP.x)-.016,.0035); d*=1.-.6*step(length(vec2(vP.x,mod(vP.y,.045)-.02)),.006); } }
   if(garment==2.){ if(front){ d*=1.-.35*ln(abs(vP.x)-.018,.0035); alt=step(length(vec2(vP.x,mod(vP.y,.075)-.03)),.0065); vec2 pk=abs(vec2(vP.x+.085,vP.y-1.335))-vec2(.042,.05); float b=max(pk.x,pk.y); d*=1.-.35*ln(b,.004); } d*=1.+.12*collar;  }
@@ -74,7 +80,7 @@ void main(){ float pt=part, d=1., alt=0.; vec3 n=normalize(vN), q=vP+seedv.xyx; 
  if(part==7.){ if(tx.a<.35) discard; d=.45; }
  if(part==4.) d=.25+lum; if(part==8.) d=.05; if(part==6.){ pt=0.; alt=1.; d=.35+.75*tx.r/.56*.8; } if(part==5.){ pt=0.; alt=1.; d=.9+.12*n3(q*260.); }
  if(pass==0){ vec3 w=pt==0.?vec3(1,0,0):pt==1.?vec3(0,1,0):pt==2.?vec3(0,0,1):vec3(0); gl_FragColor=vec4(w,1.); }
- else { d*=.66+.34*smoothstep(-.8,.5,n.y); gl_FragColor=vec4(n.xy*.5+.5,clamp(d*.62,0.,1.),clamp(alt,0.,1.)); } }`
+ else { d*=.52+.48*smoothstep(-.75,.45,n.y); gl_FragColor=vec4(n.xy*.5+.5,clamp(d*.62,0.,1.),clamp(alt,0.,1.)); } }`
 let atlas = null
 export function crowdAtlas(gl) {
   if (atlas) return atlas
@@ -85,13 +91,14 @@ export function crowdAtlas(gl) {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: tile.texture } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main(){ gl_FragColor=texture2D(t,v); }' })), qs = new THREE.Scene(), qc = new THREE.Camera(); qs.add(quad); quad.frustumCulled = false
   const lens = x => new THREE.SphereGeometry(1, 14, 8).scale(.0235, .0185, .009).translate(x, 0, 0), bar = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), shade = mergeGeometries([lens(-.031), lens(.031), bar(.022, .004, .005, 0, .006, -.002), bar(.004, .006, .1, -.069, .006, .05), bar(.004, .006, .1, .069, .006, .05), bar(.018, .005, .006, -.06, .006, .002), bar(.018, .005, .006, .06, .006, .002)])
   for (let v = 0; v < VARS; v++) {
-    const o = VARIANTS[v], h = new Human({ hair: o.hair, top: o.top, build: o.b || 1, person: o.person, cuff: false }); h.racquet.visible = false; h.root.scale.x *= o.w; h.root.scale.z *= o.w; scene.add(h.group)
+    const o = VARIANTS[v], h = new Human({ hair: o.hair, top: o.top, build: o.b || 1, person: o.person, cuff: false }); h.racquet.visible = false; const bx = o.w * (o.person === 3 ? .8 : .84), bz = o.w * .9; h.root.scale.x *= bx; h.root.scale.z *= bz; h.head.scale.set(.97 / bx, 1, .97 / bz) // ordinary builds, not athletes: narrower everywhere but the head
+    scene.add(h.group)
     if (o.shades) { const e = people.eyeAt(o.person), nk = h.skel.boneInverses[11].elements; const g = new THREE.Mesh(shade, new THREE.MeshBasicMaterial()); g.position.set(0, e.y + nk[13], e.z + nk[14] - .014); g.userData.part = 8; h.head.add(g) }
     const phone = new THREE.Mesh(new THREE.BoxGeometry(.15, .078, .01), new THREE.MeshBasicMaterial()), cup = new THREE.Mesh(new THREE.CylinderGeometry(.036, .029, .12, 12), new THREE.MeshBasicMaterial()); phone.userData.part = 8; phone.position.set(0, 1.25, -.4); cup.userData.part = 5; cup.position.set(.035, 1.2, -.27); h.group.add(phone, cup)
     const mats = []
     h.group.traverse(m => {
       if (!m.isMesh) return; const part = m.userData.part ?? 1, map = m.material.map || null, me = map?.userData.mean, lash = part === 3 && !m.material.alphaTest; m.material.dispose()
-      m.material = new THREE.ShaderMaterial({ defines: part === 1 ? { LONGS: 1, LEGW: o.bare ? '0.' : '.024', SLEEVE: o.long ? '1.' : '0.' } : {}, side: part === 3 ? THREE.DoubleSide : THREE.FrontSide, vertexShader: vert, fragmentShader: frag, uniforms: { pass: { value: 0 }, part: { value: lash ? 7 : part }, lng: { value: o.long || 0 }, garment: { value: o.g }, bare: { value: o.bare || 0 }, map: { value: map }, hasMap: { value: map ? 1 : 0 }, mean: { value: me ? me.r * .3 + me.g * .59 + me.b * .11 : .4 }, seedv: { value: new THREE.Vector2(v * 1.7, v * .9) } } }); mats.push(m.material)
+      m.material = new THREE.ShaderMaterial({ defines: part === 0 ? { SOFT: 1 } : part === 2 && !o.bare ? { TAPER: 1 } : part === 1 ? { LONGS: 1, LEGW: o.bare ? '0.' : '.024', SLEEVE: o.long ? '1.' : '0.' } : {}, side: part === 3 ? THREE.DoubleSide : THREE.FrontSide, vertexShader: vert, fragmentShader: frag, uniforms: { pass: { value: 0 }, part: { value: lash ? 7 : part }, lng: { value: o.long || 0 }, garment: { value: o.g }, bare: { value: o.bare || 0 }, map: { value: map }, hasMap: { value: map ? 1 : 0 }, mean: { value: me ? me.r * .3 + me.g * .59 + me.b * .11 : .4 }, seedv: { value: new THREE.Vector2(v * 1.7, v * .9) } } }); mats.push(m.material)
     })
     for (let pass = 0; pass < 2; pass++) {
       mats.forEach(m => m.uniforms.pass.value = pass); gl.setRenderTarget(tile); tile.scissorTest = false; tile.viewport.set(0, 0, tile.width, tile.height); gl.setRenderTarget(tile); gl.clear()
@@ -141,8 +148,10 @@ if(slot>.62&&slot<.8) lean+=(fract(sd*31.)>.5?.09:-.09)*busy*flip; // leaning in
 float sway=lean*uv.y*uv.y+stand*sin(ph*2.6)*.07*uv.y, bob=stand>.5?abs(sin(uT*(4.5+fract(sd*5.)*2.)+sd*11.))*.075*rise-(1.-rise)*.46:sin(ph*1.3)*.005+clapIn*beat*.006;
 vec3 transformed=rt*((uv.x-.5)*S.x+sway)+vec3(0.,S.z+uv.y*S.y+bob,0.)+toC*(stand<.5?mix(.42,.05+nod*uv.y,smoothstep(.12,.42,uv.y)):uv.y*.05);
 vRt=rt*flip; vFw=toC; vH=S.z+uv.y*S.y; vPat=fract(sd*17.3); cS=cShirt;cK=cSkin;cP=cPants;cH=cHair;cA=cAlt;`)
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec2 vQ; varying vec4 vCell; varying float vMix,vPat,vH; varying vec3 vRt,vFw; varying vec3 cS,cK,cP,cH,cA; uniform sampler2D tM,tN; uniform float uDim; vec4 nT; varying float vFl;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', () => THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `reflectedLight.directDiffuse += irradiance * .86 * mix( .55, 1., gRound ) * BRDF_Lambert( material.diffuseColor );
+ { float into = saturate( dot( - geometryViewDir, directLight.direction ) ); reflectedLight.directDiffuse += directLight.color * into * into * pow( 1. - gRound, 1.5 ) * .5 * mix( material.diffuseColor, vec3( 1. ), .3 ); } // hair and shoulders edged with light when the sun is behind them`))
+      .replace('#include <common>', `#include <common>
+varying vec2 vQ; varying vec4 vCell; varying float vMix,vPat,vH; varying vec3 vRt,vFw; varying vec3 cS,cK,cP,cH,cA; uniform sampler2D tM,tN; uniform float uDim; vec4 nT; float gRound=1.; varying float vFl;
 vec4 cell(sampler2D t,vec2 c,vec2 dx,vec2 dy){ vec2 q=clamp(vQ,.012,.988); return textureGrad(t,(c+q)/vec2(${COLS}.,${ROWS}.),dx,dy); }`)
       .replace('#include <color_fragment>', `
 vec2 sc=vec2(${COLS}.,${ROWS}.); vec2 dx=dFdx(vQ)/sc*.72, dy=dFdy(vQ)/sc*.72;
@@ -150,10 +159,10 @@ vec4 mk=mix(cell(tM,vCell.xy,dx,dy),cell(tM,vCell.zw,dx,dy),vMix); nT=mix(cell(t
 float al=mk.a; if(al<.12) discard; mk/=al; nT/=al; 
 float pat=nT.a;
 vec3 sh=mix(cS,cA,pat); float ot=max(0.,1.-mk.r-mk.g-mk.b);
-vec3 col=(sh*mk.r+cK*mk.g+cP*mk.b+cH*ot)*nT.b*1.62; col*=.5+.5*smoothstep(.3,.95,vH); diffuseColor=vec4(col*uDim,clamp((al-.12)/.7,0.,1.)); if(vFl>.5) totalEmissiveRadiance+=vec3(1.,1.02,1.1)*mix(16.,5.,uDim)*smoothstep(.07,.0,length((vQ-vec2(.5,.835))*vec2(1.,1.63)));`)
+vec3 col=(sh*mk.r+cK*mk.g+cP*mk.b+cH*ot)*nT.b*1.62; { vec2 r=nT.xy*2.-1.; gRound=smoothstep(.12,.8,sqrt(max(0.,1.-dot(r,r)))); } float lap=smoothstep(.3,1.05,vH); col*=mix(vec3(.3,.27,.27),vec3(1.),lap)*mix(.62,1.,gRound); col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.18); diffuseColor=vec4(col*uDim,clamp((al-.12)/.7,0.,1.)); if(vFl>.5) totalEmissiveRadiance+=vec3(1.,1.02,1.1)*mix(16.,5.,uDim)*smoothstep(.07,.0,length((vQ-vec2(.5,.835))*vec2(1.,1.63)));`)
       .replace('#include <normal_fragment_begin>', `vec2 nq=nT.xy*2.-1.; vec3 wn=normalize(vRt*nq.x+vec3(0.,nq.y,0.)+vFw*sqrt(max(.03,1.-dot(nq,nq)))); vec3 normal=normalize((viewMatrix*vec4(wn,0.)).xyz); vec3 nonPerturbedNormal=normal;`)
   }
-  m.customProgramCacheKey = () => 'crowd2' + night
+  m.customProgramCacheKey = () => 'crowd3' + night
   return m
 }
 

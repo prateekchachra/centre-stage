@@ -120,8 +120,8 @@ function board() {
 
 // ---- menus -----------------------------------------------------------------------------------
 let screen = 'load'
-const home = () => slam?.session === 'evening' ? 8.6 : screen === 'player' ? -7 : -12.6 // where your player waits in the menus: in the evening the light only reaches the near half, and comes from behind
-function show(s) { screen = s; me.showT = 0; body.dataset.screen = s; const e = s === 'play' || s === 'result' ? 1 : -1; me.s = e; opp.s = -e; if (s === 'player') { me.place(0, 7 * e); opp.place(0, -12.6 * e); spin = 0 } if (s === 'menu' || s === 'match') { me.place(0, 12.6 * e); opp.place(0, -12.6 * e) } if (s === 'play' || s === 'result') { me.place(0, 12.6); opp.place(0, -12.6) } else if (slam?.session === 'evening') { me.place(0, home()); opp.s = -1; opp.place(0, -12.6) } } // away from play, stand at the end where the sun is on your face
+const home = () => slam?.session === 'evening' ? (screen === 'player' ? 8.6 : 11.3) : screen === 'player' ? -7 : -12.6 // where your player waits in the menus: in the evening the light only reaches the near half, and comes from behind
+function show(s) { screen = s; me.showT = 0; body.dataset.screen = s; const e = s === 'play' || s === 'result' ? 1 : -1; me.s = e; opp.s = -e; if (s === 'player') { me.place(0, 7 * e); opp.place(0, -12.6 * e); spin = 0 } if (s === 'menu' || s === 'match') { me.place(0, 12.6 * e); opp.place(0, -12.6 * e) } if (s === 'play' || s === 'result') { me.place(0, 12.6); opp.place(0, -12.6) } else if (slam?.session === 'evening') { me.s = s === 'player' ? -1 : 1; me.place(0, home()); opp.s = -1; opp.place(0, -12.6) } } // away from play, stand at the end where the sun is on your face
 SLAMS.forEach(s => { const b = document.createElement('button'); b.dataset.id = s.id; b.innerHTML = `${s.name}<span>${s.city}, ${s.surface.toLowerCase()}</span>`; b.onclick = () => loadSlam(s.id); $('#slams').append(b) })
 const menuState = () => { document.querySelectorAll('#slams button').forEach(b => b.setAttribute('aria-current', b.dataset.id === slam.id)); $('#venue').textContent = `${slam.arena}, ${slam.city}, ${slam.session} session. ${venue.people.toLocaleString('en')} in their seats.` }
 $('#toPlayer').onclick = () => { sound.init(); show('player') }
@@ -216,7 +216,7 @@ const hooks = {
   prompt: k => { const e = $('#prompt'); e.classList.toggle('on', !!k); if (k) e.innerHTML = PROMPT[k]() },
   call: (t, c) => { $('#call').textContent = t; flash($('#call'), c) },
   banner: t => { $('#banner').textContent = t; $('#banner').classList.add('on'); banT = 4 },
-  speed: (w, v, serve, shot) => { if (serve || w === 0) { $('#speed b').textContent = v; $('#speed em').textContent = shot ? { drop: 'Drop shot', slice: 'Slice', topspin: 'Topspin', chip: 'Chip', smash: 'Smash', lob: 'Lob', drive: 'Drive', basic: 'No preparation' }[shot] : ''; $('#speed').classList.add('on'); spdT = 2.4 } },
+  speed: (w, v, serve, shot, line) => { if (serve || w === 0) { $('#speed b').textContent = v; $('#speed em').textContent = shot ? { drop: 'Drop shot', slice: 'Slice', topspin: 'Topspin', chip: 'Chip', smash: 'Smash', lob: 'Lob', drive: 'Drive', basic: 'No preparation' }[shot] + (shot === 'basic' || shot === 'smash' || !line ? '' : { mid: ', middle', line: ', down the line', cross: ', cross court' }[line]) : ''; $('#speed').classList.add('on'); spdT = 2.4 } },
   mark: (x, z) => { const b = game.ball, v = Math.hypot(b.vx, b.vz); marks.ball(x, z, Math.atan2(b.vx, b.vz) + Math.PI, 1, .75 + v * .02); puff(x, z, slam.kind === 1 ? 22 : 6, 1, b.vx * .12, b.vz * .12) },
   net: x => venue.netHit(x, T), swing: p => { const i = $('#power i'); i.style.transition = 'none'; i.style.width = p * 100 + '%'; setTimeout(() => { i.style.transition = ''; i.style.width = 0 }, 420) },
   incoming: () => {}, split: () => { $('#speed em').textContent = 'Split step'; $('#speed b').textContent = ''; $('#speed').classList.add('on'); spdT = .8 }, timing: e => { if (Math.abs(e) > .62) { $('#call').textContent = e > 0 ? 'Early' : 'Late'; flash($('#call'), 'soft') } },
@@ -275,7 +275,8 @@ function cameraRig(dt) {
   else if (screen === 'play') { const nar = cam.aspect < 1 ? 1.5 : 0; wantP.set(me.x * .78, 2.45 + nar * .5, Math.min(me.z + 4.6 + nar, slam.hz - .4)); wantL.set(me.x * .34 + game.ball.x * .06, .38, -3.2); fov = cam.aspect < 1 ? 62 : 47 }
   else if (screen === 'result') { wantP.set(-1.4, 1.7, 7.4); wantL.set(-1.2, 1.3, 13); fov = 44 }
   else { // your player waiting to receive, seen from inside the court, on the open side of the menu
-    const a = Math.sin(T * .09) * .2 - .3, w = cam.aspect > 1 ? 1.05 : 0, d = cam.aspect > 1 ? 5.6 : 7.4; wantP.set(-Math.sin(a) * d, 1.35 + Math.sin(T * .13) * .15, Math.cos(a) * d + home()); wantL.set(-w * Math.cos(a), cam.aspect > 1 ? 1.02 : .7, home() - w * Math.sin(a)); fov = 36; k = warm < 3 ? 1 : 1 - Math.exp(-dt * 2.2) }
+    const low = slam?.session === 'evening', a = low ? Math.sin(T * .09) * .1 - .62 : Math.sin(T * .09) * .2 - .3, w = cam.aspect > 1 ? 1.05 : 0, d = low ? (cam.aspect > 1 ? 4.7 : 6) : cam.aspect > 1 ? 5.6 : 7.4; wantP.set(-Math.sin(a) * d, (low ? .82 : 1.35) + Math.sin(T * .13) * (low ? .07 : .15), Math.cos(a) * d + home()); wantL.set(-w * Math.cos(a), cam.aspect > 1 ? (low ? 1.42 : 1.02) : low ? 1.2 : .7, home() - w * Math.sin(a)); fov = low ? 48 : 36; // in the evening the camera sits low over the player's shoulder, looking past them at the net, the opponent and the sun
+      k = warm < 3 ? 1 : 1 - Math.exp(-dt * 2.2) }
   if (snap && !hl) { snap = false; k = 1 }
   cp.lerp(wantP, k); cl.lerp(wantL, k); cam.position.copy(cp); cam.lookAt(cl); if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * k; cam.updateProjectionMatrix() }
 }

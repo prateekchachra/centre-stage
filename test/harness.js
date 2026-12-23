@@ -23,3 +23,11 @@ export function play(slam, level, skill, mode = 'short', size = 1) {
   if (done === null) console.log('STALL', { phase: game.phase, server: game.server, rally: game.rally, tossT: game.tossT, tossAt: game.tossAt, last: game.last, b: game.ball, pts: game.score.pts, games: game.score.games, faults: log.faults, serves: log.serves, bounces: game.bounces, timers: game.timers.length, tail: log.lines.slice(-4) })
   return { ...log, done, score: game.score, min: i / 3600 }
 }
+
+/** One camera stroke inside the real rules: where does the ball land? */
+export function oneShot(slam, { side = 'fh', shot = 'drive', aim = 0, power = .5, x = 1.5, m = 1, z = 11.5, e = 0 }) {
+  const no = () => {}, sound = new Proxy({}, { get: () => no }), hooks = new Proxy({}, { get: () => no })
+  const g = new Game({ slam, me: Object.assign(actor(1), { m }), opp: actor(-1), names: [{ say: 'A', call: 'A' }, { say: 'B', call: 'B' }], level: 'easy', mode: 'short', sound, hooks, camera: true })
+  g.plan = [null, null]; g.phase = 'rally'; g.last = 1; g.rally = 4; g.A[0].place(x - (side === 'fh' ? .8 : -.7) * m, z + .4); Object.assign(g.ball, { x, y: 1, z, vx: 0, vy: 0, vz: 12, wx: 0, wy: 0, wz: 0 })
+  g.pending = { ev: { type: side, shot, aim, power, prep: 1, hands: .1 }, e, side }; g.playerHit(); return { ball: { ...g.ball }, line: g.line, shot: g.shot }
+}

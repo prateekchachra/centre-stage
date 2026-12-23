@@ -28,15 +28,18 @@ def group(o, n):
 
 # ---- the people: same topology, different faces ---------------------------------------------------
 find = lambda kind, name: next(os.path.join(r, f) for r, _, fs in os.walk(os.path.join(PACK, kind, name)) for f in fs if f.endswith('.mhclo'))
-ATHLETE = dict(gender=1.0, age=.5, muscle=1.0, weight=.38, proportions=.8, height=.56)
+ATHLETE = dict(gender=1.0, age=.5, muscle=1.0, weight=.46, proportions=.8, height=.56)
 FACES = [dict(race={'asian': .1, 'caucasian': .8, 'african': .1}), dict(race={'asian': .05, 'caucasian': .15, 'african': .8}), dict(race={'asian': .9, 'caucasian': .1, 'african': .0}), dict(race={'asian': .1, 'caucasian': .8, 'african': .1}, gender=.04, muscle=.5), dict(race={'asian': .1, 'caucasian': .85, 'african': .05}, age=.86, weight=.6)]
 if W_:
-    ATHLETE = dict(gender=.0, age=.46, muscle=.86, weight=.42, proportions=.86, height=.56, cupsize=.36, firmness=.9)
+    ATHLETE = dict(gender=.0, age=.46, muscle=.86, weight=.46, proportions=.86, height=.56, cupsize=.36, firmness=.9)
     soft = dict(muscle=.42, weight=.36, age=.4) # the first is only the body: an athlete's muscle would also thicken the jaw
     FACES = [{}] + [dict(race=r, **soft) for r in ({'asian': .08, 'caucasian': .86, 'african': .06}, {'asian': .05, 'caucasian': .2, 'african': .75}, {'asian': .88, 'caucasian': .12, 'african': .0}, {'asian': .2, 'caucasian': .52, 'african': .28})]
-DETAIL = [{'chin/chin-prominent-incr': .25, 'nose/nose-scale-horiz-decr': .2}, {}, {}, {}, {}]
+BUILD = {'torso-muscle-dorsi': .85, 'torso-muscle-pectoral': .6, 'torso-vshape': .5, 'torso-scale-depth': .3, 'measure-neck-circ': .35, 'buttocks-volume': .45, '-upperarm-shoulder-muscle': .75, '-upperarm-muscle': .65, '-lowerarm-muscle': .8, '-upperleg-muscle': .85, '-lowerleg-muscle': .75} # what years of tennis put on a body
+if W_: BUILD = {'torso-muscle-dorsi': .4, 'buttocks-volume': .3, '-upperarm-shoulder-muscle': .28, '-upperarm-muscle': .18, '-lowerarm-muscle': .28, '-upperleg-muscle': .55, '-lowerleg-muscle': .5}
+BUILD = {f'{s}{n}-incr': v for n, v in BUILD.items() for s in ('lr' if n[0] == '-' else [''])}
+DETAIL = [{'chin/chin-prominent-incr': .25, 'nose/nose-scale-horiz-decr': .2, **BUILD}, {}, {}, {}, {}]
 HEADPARTS = [('eyes', 'eyes', 'high-poly', 'Eyes'), ('brow', 'eyebrows', 'eyebrow001', 'Eyebrows'), ('lash', 'eyelashes', 'eyelashes02', 'Eyelashes'), ('hair_short', 'hair', 'short02', 'Hair'), ('hair_crop', 'hair', 'short04', 'Hair'), ('hair_curly', 'hair', 'afro01', 'Hair'), ('hair_long', 'hair', 'long01', 'Hair'), ('hair_ponytail', 'hair', 'ponytail01', 'Hair'), ('hair_bob', 'hair', 'bob01', 'Hair')]
-if W_: HEADPARTS.append(('hair_braid', 'hair', 'braid01', 'Hair')); DETAIL = [{}] * 5
+if W_: HEADPARTS.append(('hair_braid', 'hair', 'braid01', 'Hair')); DETAIL = [BUILD] + [{}] * 4
 def person(k):
     mac = TS.get_default_macro_info_dict(); mac.update(ATHLETE); mac.update(FACES[k])
     b = HS.create_human(mask_helpers=False, detailed_helpers=True, macro_detail_dict=mac, scale=.1)
@@ -146,14 +149,41 @@ def cut(o, planes): # (point, outward normal, which vertices this scissor may to
         p, n = Vector(p), Vector(n).normalized(); near = [f for f in bm.faces if where(f.calc_center_median())]; g = list({v for f in near for v in f.verts}) + list({e for f in near for e in f.edges}) + near
         bmesh.ops.bisect_plane(bm, geom=g, plane_co=p, plane_no=n, dist=1e-5); bmesh.ops.delete(bm, geom=[v for v in bm.verts if where(v.co) and (v.co - p).dot(n) > 1e-4], context='VERTS')
     bm.to_mesh(o.data); bm.free()
-def drape(o, pin, frames, bend=.25):
+def drape(o, pin, frames, bend=.25, slack=0.): # slack: how much more cloth there is than body to cover, which is what makes folds
     vg = o.vertex_groups.new(name='pin'); co = coords(o)
     for i, w in enumerate(pin(co)):
         if w > .01: vg.add([i], float(min(1, w)), 'REPLACE')
-    c = o.modifiers.new('cloth', 'CLOTH'); s = c.settings; s.quality = 8; s.mass = .14; s.tension_stiffness = 30; s.compression_stiffness = 18; s.shear_stiffness = 8; s.bending_stiffness = bend; s.air_damping = 2
+    c = o.modifiers.new('cloth', 'CLOTH'); s = c.settings; s.quality = 8; s.mass = .14; s.tension_stiffness = 30; s.compression_stiffness = 18; s.shear_stiffness = 8; s.bending_stiffness = bend; s.air_damping = 2; s.shrink_min = -slack
     s.vertex_group_mass = 'pin'; s.pin_stiffness = 1; k = c.collision_settings; k.collision_quality = 3; k.distance_min = .003; k.use_self_collision = False; c.point_cache.frame_end = frames + 2
     for f in range(1, frames + 1): C.scene.frame_set(f)
     apply_mods(o); C.scene.frame_set(1)
+def relax(o, limit=24, rounds=30): # opens folds pinched so tight that they would read as dark cracks; broad folds stay
+    bm = bmesh.new(); bm.from_mesh(o.data); moved = 0
+    for r in range(rounds):
+        bm.normal_update(); hot = {}
+        for e in bm.edges:
+            if len(e.link_faces) == 2:
+                w = min(1., max(0., (math.degrees(e.link_faces[0].normal.angle(e.link_faces[1].normal, 0.)) - limit) / 30))
+                if w > 0:
+                    for v in e.verts: hot[v] = max(hot.get(v, 0), w)
+        for v in list(hot):
+            for e in v.link_edges: q = e.other_vert(v); hot[q] = max(hot.get(q, 0), hot[v] * .5)
+        new = {v: v.co.lerp(sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges), .55 * w) for v, w in hot.items() if v.link_edges and not v.is_boundary}
+        for v, c in new.items(): v.co = c
+        if r in (0, rounds - 1): print('RELAX', o.name, 'round', r, 'pinched points', len(hot))
+    bm.to_mesh(o.data); bm.free()
+def even(o, rounds=26, tight=.32): # irons out pleats thinner than a finger without shrinking the shirt
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table(); co = np.array([v.co[:] for v in bm.verts]); free = np.array([not v.is_boundary for v in bm.verts]); I, J = np.array([(e.verts[a].index, e.verts[1 - a].index) for e in bm.edges for a in (0, 1)]).T; n = np.maximum(np.bincount(I, minlength=len(co)), 1)[:, None]
+    for r in range(rounds):
+        for k in (.6, -.61): d = np.stack([np.bincount(I, co[J, a], len(co)) for a in range(3)], 1) / n - co; co += d * k * free[:, None]
+    bm.free(); setco(o, co)
+def hang(o, top=(1.27, 1.36), low=1.2): # from the widest part of the back and chest a shirt falls straight; it does not follow the waist in
+    co = coords(o); cy = float(np.median(co[(co[:, 2] > 1.1) & (co[:, 2] < 1.3) & (np.abs(co[:, 0]) < .1), 1])); dy = co[:, 1] - cy; th = np.arctan2(dy, co[:, 0]); r = np.hypot(co[:, 0], dy); trunk = (np.abs(co[:, 0]) < .215); B = 48
+    ref = trunk & (co[:, 2] > top[0]) & (co[:, 2] < top[1]) & (np.abs(co[:, 0]) < .19); b = ((th + math.pi) / (2 * math.pi) * B).astype(int) % B; R = np.array([np.percentile(r[ref & (b == i)], 70) if (ref & (b == i)).sum() > 3 else np.nan for i in range(B)])
+    ok = ~np.isnan(R); R = np.interp(np.arange(B), np.where(ok)[0], R[ok], period=B); 
+    for _ in range(4): R = (np.roll(R, 1) + R * 2 + np.roll(R, -1)) / 4
+    want = np.interp((th + math.pi) / (2 * math.pi) * B - .5, np.arange(B), R, period=B) * (.93 + .03 * ss(1.2, .95, co[:, 2])); k = np.maximum(0, want - r) * ss(top[0] + .03, low, co[:, 2]) * trunk; k = np.minimum(k, .055)
+    co[:, 0] += np.cos(th) * k; co[:, 1] += np.sin(th) * k; setco(o, co); print('HANG', o.name, 'let out, mm: mean', round(float(k[k > 0].mean() * 1000), 1), 'most', round(float(k.max() * 1000), 1))
 def finish(o, bands): # turned edges: extrude each opening a little, so hems and the collar have body
     bm = bmesh.new(); bm.from_mesh(o.data); bm.normal_update(); lay = bm.verts.layers.float.new('edge')
     for kind, where, steps in bands:
@@ -197,16 +227,16 @@ if not W_:
     shorts = solid('shorts', [tube(.86, 1.06, lambda z: .009, hip)] + [tube(.54, .82, lambda z: .012 + .012 * float(ss(.84, .66, z)), leg(s)) for s in (1, -1)], lambda c: .52 < c.z < 1.09 and abs(c.x) < .36 and not (c.z > .8 and abs(c.x) > .3), .011, .0095)
     cut(shorts, [((0, 0, 1.03), (0, 0, 1), lambda c: True), ((0, 0, .66), (0, -.05, -1), lambda c: True)])
     largest(shorts); tidy(shorts)
-    drape(shorts, lambda co: ss(.965, 1.0, co[:, 2]), 34)
-    tidy(shorts, .003, 4)
+    drape(shorts, lambda co: ss(.965, 1.0, co[:, 2]), 44, .6, .03)
+    relax(shorts); even(shorts, 14); tidy(shorts, .003, 4)
     finish(shorts, [('hem', lambda c: c.z < .75, [(.0, .0022), (-.014, .0004)])])
     shorts.modifiers.new('c', 'COLLISION'); shorts.collision.thickness_outer = .003
     trunk = lambda p: (np.abs(p[:, 0]) < .19 + .05 * ss(1.0, .9, p[:, 2]))
-    shirt = solid('shirt', [tube(.80, 1.30, lambda z: .024 + .004 * float(ss(1.2, .98, z)), trunk)], lambda c: c.z > .78 and c.z < NK[2] + .015 and (abs(c.x) < .2 or c.z > 1.0 and armT(np.array([c[:]]))[0] < .98), .0125, .0105)
+    shirt = solid('shirt', [tube(.80, 1.30, lambda z: .021 + .006 * float(ss(1.2, .98, z)), trunk)], lambda c: c.z > .78 and c.z < NK[2] + .015 and (abs(c.x) < .2 or c.z > 1.0 and armT(np.array([c[:]]))[0] < 1.02), .0135, .0078)
     co = coords(shirt); t = armT(co) # let the sleeves out
-    nn = np.array([v.normal[:] for v in shirt.data.vertices]); setco(shirt, co + nn * (.012 * ss(.3, .8, t) * (np.abs(co[:, 0]) > .22))[:, None])
-    P = SH + AD * AL * .7; q = lambda s: Vector((P.x * s, P.y, P.z))
-    cut(shirt, [((0, 0, .892), (0, 0, -1), lambda c: abs(c.x) < .3), (q(1), (AD.x, AD.y, AD.z), lambda c: c.x > .25), (q(-1), (-AD.x, AD.y, AD.z), lambda c: c.x < -.25)])
+    nn = np.array([v.normal[:] for v in shirt.data.vertices]); setco(shirt, co + nn * (.014 * ss(.25, .8, t) * (np.abs(co[:, 0]) > .22))[:, None])
+    P = SH + AD * AL * .76; q = lambda s: Vector((P.x * s, P.y, P.z))
+    cut(shirt, [((0, 0, .898), (0, 0, -1), lambda c: abs(c.x) < .3), (q(1), (AD.x, AD.y, AD.z), lambda c: c.x > .25), (q(-1), (-AD.x, AD.y, AD.z), lambda c: c.x < -.25)])
     def collar(o, rx=.08, ry=.076): # a round neck opening, trimmed exactly to an ellipse leaning with the neck
         bm = bmesh.new(); bm.from_mesh(o.data); cy = lambda z: NK[1] - .006; f = lambda c: math.hypot(c.x / rx, (c.y - cy(c.z)) / ry)
         bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co.z > 1.36 and f(v.co) < 1.05) or (abs(v.co.x) < .17 and v.co.z > 1.545)], context='VERTS')
@@ -216,8 +246,8 @@ if not W_:
     collar(shirt)
     neck = lambda co: co[:, 2] - (NK[2] - .028) + (co[:, 1] - NK[1]) * -.5
     largest(shirt); tidy(shirt)
-    drape(shirt, lambda co: np.maximum(ss(-.05, -.02, np.asarray(-np.maximum(0, np.hypot(co[:, 0], co[:, 1] - NK[1] + .006) - .079))) * (co[:, 2] > 1.36), .75 * ss(1.455, 1.475, co[:, 2])), 40)
-    tidy(shirt, .003, 4)
+    drape(shirt, lambda co: np.maximum(ss(-.05, -.02, np.asarray(-np.maximum(0, np.hypot(co[:, 0], co[:, 1] - NK[1] + .006) - .079))) * (co[:, 2] > 1.36), .75 * ss(1.455, 1.475, co[:, 2])), 60, 3., .02)
+    relax(shirt); hang(shirt); even(shirt, 90); tidy(shirt, .003, 4)
     finish(shirt, [('neck', lambda c: c.z > 1.36 and abs(c.x) < .17, [(.002, -.0022), (.015, .001), (.002, .0025), (-.012, .001)]), ('sleeve', lambda c: abs(c.x) > .24 and c.z > 1.05, [(0, .0022), (-.013, .0004)]), ('hem', lambda c: c.z < .95, [(0, .0022), (-.014, .0004)])])
 else:
     # a pleated skirt over close shorts, and a tank top with a scooped neck
@@ -248,7 +278,7 @@ else:
             if v.is_boundary and v.co.z > 1.36 and abs(v.co.x) < .1 and f(v.co) < 1.4: k = f(v.co); v.co.x /= k; v.co.y = cy + (v.co.y - cy) / k
         bm.to_mesh(o.data); bm.free()
     scoop(shirt); largest(shirt); tidy(shirt)
-    drape(shirt, lambda co: np.maximum(.9 * ss(1.40, 1.45, co[:, 2]), np.maximum(.35 * ss(1.24, 1.32, co[:, 2]), .9 * ss(1.03, .985, co[:, 2]))), 40); tidy(shirt, .003, 4)
+    drape(shirt, lambda co: np.maximum(.9 * ss(1.40, 1.45, co[:, 2]), np.maximum(.35 * ss(1.24, 1.32, co[:, 2]), .9 * ss(1.03, .985, co[:, 2]))), 44, 1.5, .012); relax(shirt); even(shirt, 14); tidy(shirt, .003, 4)
     finish(shirt, [('neck', lambda c: c.z > 1.33 and abs(c.x) < .115 and math.hypot(c.x / .1, (c.y - NK[1]) / .125) < 1.12, [(.001, -.0012), (.009, .0008), (-.008, .001)]), ('sleeve', lambda c: abs(c.x) > .115 and c.z > 1.2, [(.001, .0010), (.007, .0006), (-.007, .0012)]), ('hem', lambda c: c.z < .96, [(0, .0018), (-.012, .0004)])])
 
 # ---- skinning ------------------------------------------------------------------------------------
@@ -328,6 +358,9 @@ shoeco = coords(parts['shoes']) if 'shoes' in parts else np.zeros((1, 3)); foot 
 WT = borrow(shirt, {'pelvis', 'spine', 'chest', 'uaR', 'uaL'} | (set() if W_ else {'thR', 'thL'}), 26)
 if W_: k_ = ss(1.09, 1.0, coords(shirt)[:, 2])[:, None]; WT *= 1 - k_; WT[:, BONES.index('pelvis')] += k_[:, 0] # tucked in: the waist moves with the skirt
 if W_: k_ = ss(1.36, 1.43, coords(shirt)[:, 2])[:, None]; WT = WT * (1 - k_) + borrow(shirt, None, 4, 2) * k_ # the straps ride on the shoulder exactly as the skin does
+if not W_: # the tail follows a lifted thigh in front, so no knee comes through, but hangs from the hips behind
+    c_ = coords(shirt); keep_ = .75 - .7 * ss(-.03, .05, c_[:, 1])
+    for b_ in ('thR', 'thL'): i_ = BONES.index(b_); WT[:, BONES.index('pelvis')] += WT[:, i_] * (1 - keep_); WT[:, i_] *= keep_
 export('shirt', shirt, WT, drop=coords(shirt)[:, 2] < .95 if W_ else None); sc = coords(shorts)
 if not W_: export('shorts', shorts, borrow(shorts, {'pelvis', 'spine', 'thR', 'thL', 'shR', 'shL'}, 26), drop=sc[:, 2] > .955) # the shirt hides the waist
 else:

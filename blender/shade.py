@@ -102,7 +102,7 @@ def plug(F):
                 if w in up and v < w and up[v] != w and up[w] != v:
                     P, Q = path(v), path(w)
                     if len(P) + len(Q) - 1 <= 10 and len(set(P) & set(Q)) == 1: r = P + Q[-2::-1]; rings.setdefault(frozenset(r), r)
-    for r in sorted(rings.values(), key=lambda r: sum(np.linalg.norm(p[r[i]] - p[r[i - 1]]) for i in range(len(r)))):
+    for r in sorted(rings.values(), key=lambda r: sum(np.linalg.norm(p[r[i]] - p[r[i - 1]]) for i in range(len(r))))[:300]: # a tunnel's ring is among the shortest; a clean seam has none
         if len(r) > 3 or frozenset(r) not in face: cap(r)
         if caps: break
     if len(caps) > 12: raise SystemExit(f'too many caps: {len(caps)}')
@@ -113,7 +113,7 @@ def carve(F):
     the relief already goes, and keeps how sunken each point is for the shading below."""
     raw = gzip.open(F).read(); n = int.from_bytes(raw[:4], 'little'); H = json.loads(raw[4:4 + n]); blob = bytearray(raw[4 + n:])
     if H.get('carved'): return
-    for k, rounds, gain in [('body', 40, 1.3), ('shirt', 60, .8), ('shorts', 60, .0 if H.get('women') else .9)] + [(k, 14, .7) for k in H['meshes'] if k.startswith('head')]:
+    for k, rounds, gain in [('body', 40, 1.5), ('shirt', 90, .8), ('shorts', 60, .0 if H.get('women') else .9)] + [(k, 14, .7) for k in H['meshes'] if k.startswith('head')]:
         m = H['meshes'][k]; g = lambda q, t: np.frombuffer(bytes(blob), t, q[1], q[0]); P = g(m['pos'], '<u2').reshape(-1, 3) / 65535 * m['span'] + m['lo']; old = g(m['nor'], '<i2').reshape(-1, 3) / 32767; f0 = g(m['idx'], '<u2').reshape(-1, 3).astype(int)
         _, first, w = np.unique(np.round(P, 4), axis=0, return_index=True, return_inverse=True); w = w.ravel(); p = P[first]; f = w[f0]; N = len(p); E = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); E = np.concatenate([E, E[:, ::-1]]); I, J = E.T; cnt = np.maximum(np.bincount(I, minlength=N), 1)
         und, c1 = np.unique(np.sort(E[:len(E) // 2], 1), axis=0, return_counts=True); rim = np.zeros(N, bool); rim[und[c1 == 1].ravel()] = True; near = rim.astype(float)
@@ -173,5 +173,6 @@ else:
         a = np.load(f'{F}.{k}.npy'); os.remove(f'{F}.{k}.npy')
         while len(blob) % 4: blob.append(0)
         if 'cav' in M[k]: c = np.frombuffer(bytes(blob), 'u1', M[k]['cav'][1], M[k]['cav'][0]) / 255; a = a * (1 - .42 * np.clip(1 - 2 * c, 0, 1)) # hollows sit darker
+        if k in ('shirt', 'shorts'): a = .28 + .72 * a # cloth is thin: some light always finds its way into a fold
         M[k]['ao'] = [len(blob), len(a)]; blob.extend(np.round(np.clip(a, 0, 1) * 255).astype('u1').tobytes()); print('SHADE', k, round(float(a.mean()), 3), round(float(a.min()), 3))
     hj = json.dumps(H).encode(); hj += b' ' * (-(len(hj) + 4) % 4); open(F, 'wb').write(gzip.compress(len(hj).to_bytes(4, 'little') + hj + bytes(blob), 9))
