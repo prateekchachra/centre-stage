@@ -15,7 +15,7 @@
 <main id="menu" class="screen">
   <header><h1>Centre Stage</h1><p>Stand up. Your body is the controller.</p></header>
   <nav id="slams" aria-label="Choose a Grand Slam"></nav>
-  <footer><button class="go" id="toPlayer">Play here</button><button class="quiet" data-go="train">Training</button><p id="venue"></p></footer>
+  <footer><button class="go" id="toPlayer">Play here</button><button class="quiet" id="toFriend">Two players</button><button class="quiet" data-go="train">Training</button><p id="venue"></p></footer>
   <p class="by">Created by <a href="https://x.com/Darziniserves" target="_blank" rel="noopener">@Darziniserves</a> <a href="https://www.linkedin.com/in/prateekchachra" target="_blank" rel="noopener">Prateek on LinkedIn</a></p>
 </main>
 
@@ -66,6 +66,23 @@
   <button class="link" id="trainMouse">Train with mouse and keyboard instead</button>
 </section>
 
+<section id="friend" class="screen panel" data-step="new" aria-label="Two players">
+  <h2 id="f-title">Two players</h2>
+  <p id="f-note" role="status"></p>
+  <fieldset class="s-new"><legend>What to play</legend><div class="seg" id="f-kind"><button data-v="match">Match</button><button data-v="rally">Practice together</button></div></fieldset>
+  <p class="s-new f-rally">No score. Keep the ball going between you, and see how early or late you each swing.</p>
+  <fieldset class="s-new f-match"><legend>Length</legend><div class="seg" id="f-mode"><button data-v="tiebreak">Tie-break</button><button data-v="short">First to 3</button><button data-v="full">Full set</button></div></fieldset>
+  <label class="s-new s-invite">Your name<input id="f-name" maxlength="16" autocomplete="off"></label>
+  <fieldset class="s-new s-invite"><legend>Your level</legend><div class="seg" id="f-level"><button data-v="easy">Club</button><button data-v="normal">Tour</button><button data-v="hard">Champion</button></div></fieldset>
+  <p class="s-new s-invite fine">Each of you picks your own level. Club forgives the most, so a child and a parent can have an even game.</p>
+  <label class="check s-new s-invite"><input type="checkbox" id="f-talk"> Talk to each other while you play</label>
+  <label class="s-wait">Invite link<input id="f-link" readonly></label>
+  <div class="s-wait f-row"><button class="go" id="f-copy">Copy link</button><button class="quiet" id="f-share">Share</button></div>
+  <p class="s-new s-invite fine">Your camera’s picture is never sent, only how your body moves. PeerJS, a free public service, introduces your two browsers and sees both internet addresses.</p>
+  <footer><button class="quiet" id="f-back">Back</button><button class="go s-new" id="f-make">Create invite link</button><button class="go s-invite" id="f-join">Join</button><button class="go s-met" id="f-cam">Play with my camera</button></footer>
+  <button class="link s-met" id="f-mouse">Play with mouse and keyboard instead</button>
+</section>
+
 <section id="setup" class="screen" aria-label="Camera check">
   <div class="mirror"><canvas id="cam" width="640" height="480"></canvas></div>
   <div class="check-text"><h2 id="setupTitle">Starting your camera</h2><p id="setupText">Allow camera access when your browser asks. Video is read on this computer and is never uploaded.</p>
@@ -86,13 +103,14 @@
     <div class="d-top"><b id="d-word" role="status"></b><span id="d-ms"></span></div>
     <div class="d-bar" aria-hidden="true"><u></u><div id="d-dots"></div></div><div class="d-ends"><span>Early</span><span>On time</span><span>Late</span></div>
     <p id="d-tip"></p>
-    <dl><div><dt>Well timed</dt><dd id="d-timed"></dd></div><div><dt>In</dt><dd id="d-in"></dd></div><div><dt>In a row</dt><dd id="d-run"></dd></div><div><dt>Best</dt><dd id="d-best"></dd></div></dl>
+    <dl><div><dt>Well timed</dt><dd id="d-timed"></dd></div><div><dt id="d-inT">In</dt><dd id="d-in"></dd></div><div><dt>In a row</dt><dd id="d-run"></dd></div><div><dt>Best</dt><dd id="d-best"></dd></div></dl>
     <div class="seg" data-set="drill"><button data-v="fh">Forehand</button><button data-v="bh">Backhand</button><button data-v="both">Mix</button><button data-v="serve">Serve</button></div>
     <div class="seg" data-set="pace"><button data-v="auto">Auto</button><button data-v="0">Slow</button><button data-v="2">Medium</button><button data-v="4">Match</button></div>
     <span id="d-pace"></span>
   </div>
   <canvas id="mini" width="320" height="240"></canvas>
   <div id="power"><i></i></div>
+  <button id="mic" class="quiet" aria-pressed="false">Turn on my mic</button>
   <button id="quit" class="quiet">Leave match</button>
 </section>
 

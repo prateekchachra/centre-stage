@@ -22,12 +22,12 @@ export function margin(x, z, side, box) {
   return { m: m[0] + pad, line: m[1] }
 }
 export class Game {
-  constructor({ slam, me, opp, names, level, mode, sound, hooks, camera }) {
+  constructor({ slam, me, opp, names, level, mode, sound, hooks, camera, first }) {
     Object.assign(this, { slam, names, sound, hooks, camera, L: LEVELS[level], surf: slam.surf })
-    this.A = [me, opp]; this.score = new Score({ mode, first: random() < .5 ? 0 : 1 })
+    this.A = [me, opp]; this.score = new Score({ mode, first: first ?? (random() < .5 ? 0 : 1) })
     this.ball = makeBall(); this.show = false; this.t = 0; this.acc = 0; this.scale = 1; this.challenges = [3, 3]; this.tally = { fh: [0, 0], bh: [0, 0] }; this.habit = 0
     this.stats = [{ aces: 0, df: 0, win: 0, fast: 0, pts: 0 }, { aces: 0, df: 0, win: 0, fast: 0, pts: 0 }]
-    this.trail = []; this.timers = []; this.aim = 0; this.lean = 0; this.phase = 'intro'; this.early = this.lead = 0
+    this.trail = []; this.timers = []; this.aim = 0; this.lean = 0; this.phase = 'intro'; this.early = this.lead = 0; this.drag = 1
     this.A[0].max = level === 'easy' ? 8.5 : level === 'normal' ? 7.5 : 6.8; this.A[1].max = this.L.run; this.run0 = this.A[0].max
     this.A[0].place(0, 12.6); this.A[1].place(0, -12.6)
     const srv = names[this.score.server], fr = slam.lang === 'fr'
@@ -241,6 +241,10 @@ export class Game {
     if (drop) speed = 12; Object.assign(this.ball, drop ? solveDrop(f, to, top, margin ?? 0, this.surf) : solve(f, to, speed, top, { margin: margin ?? -9, lob }))
     { const hs = this.A[who].m * (who ? -1 : 1) * (this.plan0 === 'bh' ? -1 : 1), from = abs(f.x) < .5 ? hs : sign(f.x); this.line = abs(to.x) < 1.25 ? 'mid' : sign(to.x) === from ? 'line' : 'cross' }
     if (margin === null) this.ball.vy -= speed * .075 // into the tape
+    this.struck(who, serve, pow)
+  }
+  /** The ball has just left a racquet, with its flight already decided. */
+  struck(who, serve, pow) {
     this.phase = 'rally'; this.last = who; this.bounces = 0; this.serveLive = serve; this.netTouch = false; this.rally++; this.hitT = this.t
     this.trail = []; this.hooks.prompt(null)
     const kmh = Math.round(speedOf(this.ball) * 3.6); this.lastKmh = kmh; this.lastShot = serve ? 'serve' : who === 0 ? this.shot : this.oppShot; this.hooks.speed(who, kmh, serve, who === 0 && !serve ? this.shot : null, this.line); if (serve) this.serveKmh = kmh; this.stats[who].fast = max(this.stats[who].fast, kmh)
@@ -316,10 +320,10 @@ export class Game {
     if (this.bounces === 1) {
       const own = z * side < 0, m = margin(x, z, side, this.serveLive ? this.box : 0), truth = !own && m.m >= 0
       // officials are human: a call inside three centimetres can be wrong
-      const called = abs(m.m) < .03 && random() < .4 ? !truth : truth
+      const called = !this.duel && abs(m.m) < .03 && random() < .4 ? !truth : truth
       this.closeCall = { x, z, m: m.m, line: m.line, truth, called, by: w, serve: this.serveLive, own, path: this.trail.slice() }
       if (this.serveLive) {
-        if (called && this.netTouch) { this.over(); this.hooks.call('LET', 'soft'); return this.speak(this.second ? this.tr('Let. Second service.', 'Let. Deuxième service.') : this.tr('Let. First service.', 'Let. Premier service.'), () => this.ready(this.second)) }
+        if (called && this.netTouch) { if (this.duel) return this.let(); this.over(); this.hooks.call('LET', 'soft'); return this.speak(this.second ? this.tr('Let. Second service.', 'Let. Deuxième service.') : this.tr('Let. First service.', 'Let. Premier service.'), () => this.ready(this.second)) }
         if (!called) return this.fault()
         this.serveLive = false; this.wasServe = true
       } else this.wasServe = false
@@ -409,6 +413,7 @@ export class Game {
     const o = this.plan[1]; if (o?.ok && !o.P && this.last === 0 && this.rally > 1 && o.t - this.t < .3) { const v = this.A[1]; o.P = this.pick(clamp(hypot(v.vx, v.vz) / v.max, 0, 1), this.ball); if (o.P.kind === 'drop') v.soften?.() } // decided late, so the take-back gives nothing away
     if (o && this.t >= o.t && this.last === 0) this.oppHit()
     this.acc += dt; const h = 1 / 240
+    this.acc -= dt * (1 - this.drag) // the far half of a friend's court runs a hair slow, to hide the distance between you
     while (this.acc >= h) {
       this.acc -= h; const z0 = b.z
       const vy = b.vy, hit = step(b, h, this.surf)
