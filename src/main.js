@@ -17,6 +17,8 @@ import { loadPeople, loadWomen } from './people.js'
 import { Game } from './game.js'
 import { ROUNDS, ME, enter, mend, bracket, rival as rivalOf, form, played, champion, sessionOf } from './draw.js'
 import { makeTrophy, Confetti } from './trophy.js'
+import { Framing } from './framing.js'
+import { makeBall } from './ball.js'
 import { grade as gradeOf, Practice } from './practice.js'
 import { Duel, Rally } from './duel.js'
 import { Link, pack, unpack, guest, mine } from './link.js'
@@ -74,8 +76,7 @@ const sound = new Sound(), me = new Actor(store.look, false), opp = new Actor({ 
 const mini = $('#mini'), tracker = new Tracker($('#cam'))
 scene.add(me.group, opp.group)
 // ball with felt and seam
-const ballTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#d4ea3c'; g.fillRect(0, 0, 256, 128); for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? '255,255,190' : '120,140,10'},.16)`; g.fillRect(Math.random() * 256, Math.random() * 128, 1.5, 1.5) } g.strokeStyle = '#f5f7e6'; g.lineWidth = 5; g.beginPath(); for (let x = 0; x <= 256; x += 2) g.lineTo(x, 64 + Math.sin(x / 256 * Math.PI * 4) * 34); g.stroke(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t })()
-const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 28, 20), new THREE.MeshStandardMaterial({ map: ballTex, roughness: .95, emissive: '#c6e02a', emissiveIntensity: .1 })); { const f = surf('felt_n'), mt = ball.material; mt.onBeforeCompile = sh => { sh.uniforms.fN = f; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO; uniform sampler2D fN; vec3 fS; float fA;').replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 w=pow(abs(normalize(vO)),vec3(4.)); w/=w.x+w.y+w.z; vec3 a=texture2D(fN,vO.xy/.02).xyz,b=texture2D(fN,vO.zy/.02).xyz,c=texture2D(fN,vO.xz/.02).xyz; fS=w.z*vec3(a.xy*2.-1.,0.)+w.x*vec3(0.,b.y*2.-1.,b.x*2.-1.)+w.y*vec3(c.x*2.-1.,0.,c.y*2.-1.); fA=w.z*a.z+w.x*b.z+w.y*c.z; diffuseColor.rgb*=.45+1.15*fA; }`).replace('#include <normal_fragment_maps>', `{ vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition), r1=cross(sy,normal), r2=cross(normal,sx); float dt=dot(sx,r1); vec2 dh=-vec2(dot(dFdx(vO),fS),dot(dFdy(vO),fS)); normal=normalize(abs(dt)*normal-sign(dt)*(dh.x*r1+dh.y*r2)); }`) } }; ball.castShadow = true; scene.add(ball)
+const ball = makeBall(); scene.add(ball)
 const blob = new THREE.Mesh(new THREE.CircleGeometry(.09, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .4, depthWrite: false })); scene.add(blob)
 // motion blur behind a fast ball: one soft streak, brightest at the ball
 const trU = { a: { value: new THREE.Vector3() }, b: { value: new THREE.Vector3() }, c: { value: new THREE.Vector3() } }, trail = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 24, 1), new THREE.ShaderMaterial({
@@ -108,7 +109,7 @@ async function loadSlam(id, session = store.session) {
   document.documentElement.style.setProperty('--a', slam.accent)
   me.slides = opp.slides = slam.kind === 1; me.setLook(soil(store.look))
   opp.setLook({ ...soil(opp.h.look), ...kit() })
-  ball.castShadow = !venue.sun; if (venue.sun) { // the stadium's shadow never changes: draw it once, then leave the shadow maps to the players
+  ball.court(slam.kind); ball.castShadow = !venue.sun; if (venue.sun) { // the stadium's shadow never changes: draw it once, then leave the shadow maps to the players
     const dyn = [me.group, opp.group, ball], was = dyn.map(o => o.visible), L = venue.sun[0].shadow; dyn.forEach(o => o.visible = false); L.autoUpdate = false; L.needsUpdate = true; gl.shadowMap.needsUpdate = true; suns(); comp.render(); dyn.forEach((o, i) => o.visible = was[i]); casters = []; day = drawn = 0; venue.root.traverse(o => { if (o.isMesh && o.castShadow) { casters.push(o); o.castShadow = false } })
   }
   wind.base = { ao: 2.6, rg: 2.2, wim: 1.7, uso: 3.1 }[id]; wind.dir = { ao: .5, rg: 2.4, wim: 4.1, uso: 5.3 }[id]
@@ -400,6 +401,7 @@ tracker.onSwing = ev => hl || game?.swing(ev)
 
 // ---- frame -----------------------------------------------------------------------------------
 let T = 0, last = performance.now(), fpsN = 0, fpsT = 0, warm = 0; const cp = new THREE.Vector3(0, 3, 18), cl = new THREE.Vector3(), wantP = new THREE.Vector3(), wantL = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q0 = new THREE.Quaternion(), S3 = new THREE.Vector3(), V3 = new THREE.Vector3(), idle = { x: 0, y: 1.4, z: 0 }
+const framing = new Framing()
 function cameraRig(dt) {
   let k = 1 - Math.exp(-dt * 5), fov = 46
   if (hl) { fov = hl.camera(wantP, wantL, cam.aspect < 1); k = hl.cut ? 1 : 1 - Math.exp(-dt * 9) }
@@ -408,7 +410,7 @@ function cameraRig(dt) {
   else if (screen === 'play' && rep && game.phase === 'replay') { const a = Math.min(1, game.rt / 3.2), s = Math.sign(rep.x) || 1; wantP.set(rep.x + s * (1.5 - a * .9), 1.5 - a * 1.0, rep.z + (rep.z > 0 ? -1 : 1) * -(1.7 - a * 1.15)); wantL.set(rep.x, .02, rep.z); fov = 36; k = game.rt < .1 ? 1 : 1 - Math.exp(-dt * 7) }
   else if (screen === 'play' && game.phase === 'await' && game.server === 0) { // step in behind the server's shoulder and follow the bouncing ball
     const m = me.m, y = game.ball.y; wantP.set(me.x - 1.25 * m, 1.72, me.z + 2.5); wantL.set(me.x - .05 * m, .72 + y * .3, me.z - 2.2); fov = cam.aspect < 1 ? 58 : 45; k = 1 - Math.exp(-dt * 3.2) }
-  else if (screen === 'play') { const nar = cam.aspect < 1 ? 1.5 : 0; wantP.set(me.x * .78, 2.45 + nar * .5, Math.min(me.z + 4.6 + nar, slam.hz - .4)); wantL.set(me.x * .34 + game.ball.x * .06, .38, -3.2); fov = cam.aspect < 1 ? 62 : 47 }
+  else if (screen === 'play') { const f = framing.aim(dt, { me, ball: game.view, next: game.soon(.22), live: game.show && ['rally', 'toss'].includes(game.phase), aspect: cam.aspect, back: slam.hz - .4 }); wantP.copy(f.P); wantL.copy(f.L); fov = f.fov; k = 1 - Math.exp(-dt * (5 + 7 * f.quick)); $('#tm').classList.toggle('dim', f.quick > .5) }
   else if (screen === 'result') { const o = cam.aspect > 1 ? 1.25 : 0; wantP.set(o + .2, 1.5, 7.6); wantL.set(o, 1.05, 13); fov = 38 }
   else { // your player waiting to receive, seen from inside the court, on the open side of the menu
     const low = slam?.session === 'evening', a = low ? Math.sin(T * .09) * .1 - .62 : Math.sin(T * .09) * .2 - .3, w = cam.aspect > 1 ? 1.05 : 0, d = low ? (cam.aspect > 1 ? 4.7 : 6) : cam.aspect > 1 ? 5.6 : 7.4; wantP.set(-Math.sin(a) * d, (low ? .82 : 1.35) + Math.sin(T * .13) * (low ? .07 : .15), Math.cos(a) * d + home()); wantL.set(-w * Math.cos(a), cam.aspect > 1 ? (low ? 1.42 : 1.02) : low ? 1.2 : .7, home() - w * Math.sin(a)); fov = low ? 48 : 36; // in the evening the camera sits low over the player's shoulder, looking past them at the net, the opponent and the sun
@@ -454,7 +456,7 @@ export function frame(dt) {
     if (hl) { me.h.billow(dt * hl.rate()); opp.h.billow(dt * hl.rate()) } else { me.update(dt, screen === 'player' ? { x: 0, y: 1.5, z: 5 } : bp, tr); opp.update(dt, bp, duo() && screen === 'play' ? theirs() : null); if (duo()) report(tr); if (film && game && screen === 'play' && !cer) film.take(game.t, bp) } suns()
     const on = game && screen === 'play' && game.show && !cer; ball.visible = !!on && !hawk.visible; blob.visible = !!on && !rep; trail.visible = !!on && game.phase !== "replay" && Math.hypot(bp.vx, bp.vz) > 5
     if (on) {
-      ball.position.set(bp.x, Math.max(R, bp.y), bp.z); const w = Math.hypot(bp.wx, bp.wy, bp.wz); if (w > 1 && !hl) ball.quaternion.premultiply(Q0.setFromAxisAngle(V3.set(bp.wx / w, bp.wy / w, bp.wz / w), w * dt))
+      ball.position.set(bp.x, Math.max(R, bp.y), bp.z); { const px = R * 2 / Math.max(.2, cam.position.distanceTo(ball.position)) / (2 * Math.tan(cam.fov * Math.PI / 360)), w = hl ? 0 : 1; ball.turn(bp.wx * w, bp.wy * w, bp.wz * w, dt * (game.scale ?? 1), px * innerHeight * dpr, rep || hl ? 1 : Math.min(2.7, Math.max(1, (.0135 + .006 * framing.high) / px))) }
       const sd = venue.sun?.[1].userData.dir, by = Math.max(R, bp.y); if (sd) { blob.position.set(bp.x - sd.x / sd.y * by, .006, bp.z - sd.z / sd.y * by); blob.rotation.y = Math.atan2(sd.x, sd.z); blob.scale.set(.4 + by * .02, 1, (.4 + by * .02) / sd.y); blob.material.opacity = .55 / (1 + by * .25) } else { blob.position.set(bp.x, .005, bp.z); blob.material.opacity = .42 * Math.exp(-bp.y * .8); blob.scale.setScalar(1 + bp.y * .5) }
       if (dt > 0) { past.pop(); past.unshift(ball.position.clone()) }
       trU.a.value.copy(past[0]); trU.b.value.copy(past[1]); trU.c.value.copy(past[2])

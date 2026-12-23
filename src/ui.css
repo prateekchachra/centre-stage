@@ -133,7 +133,7 @@ body.slow[data-screen=load] #load{pointer-events:auto}
 body.stuck #load .again,body.slow[data-screen=load] #load .again{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:20px;font-size:16px}
 
 /* the same meter, small, in a match */
-#tm{position:absolute;left:50%;top:26px;width:320px;margin-left:-160px;padding:10px 14px 8px;background:rgba(9,14,20,.86);border-radius:4px;opacity:0;transition:opacity .25s;pointer-events:none}#tm.on{opacity:1}
+#tm{position:absolute;left:50%;top:26px;width:320px;margin-left:-160px;padding:10px 14px 8px;background:rgba(9,14,20,.86);border-radius:4px;opacity:0;transition:opacity .25s;pointer-events:none}#tm.on{opacity:1}#tm.on.dim{opacity:0}
 #tm p{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0}#tm b{font:700 24px/1.2 var(--f)}#tm[data-good=true] b{color:var(--ball)}#tm p>span{font-size:14px;opacity:.85}#tm .d-bar{height:24px;margin:5px 0 3px}#tm .d-bar::before{content:"";position:absolute;inset:0 33%;background:rgba(216,242,74,.3)}#tm .d-bar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ball)}#tm .d-bar i{top:6px}#tm .d-bar .now{top:2px;z-index:1}#tm .d-ends{font-size:12px}
 .hl #tm,.cer #tm{display:none}
 @media(max-width:760px){#tm{width:250px;margin-left:-125px;top:136px}}

@@ -4,7 +4,7 @@ import { SwingReader } from '../src/swing.js'
 import { actor } from './harness.js'
 import { pose, shoot, seeded } from './person.js'
 const CAN = { drive: ['fh', 'bh'], topspin: ['fhTop', 'bhOne'], slice: ['fhSlice', 'bhSlice'], drop: ['fhDrop', 'bhDrop'], lob: ['fhLob', 'bh'] }
-export function camMatch({ slam, level = 'easy', fps = 30, infer = .075, off = .04, bias = 0, big = 1, tempo = 1, dist = 2.3, lefty = false, minutes = 12, seed = 1, mix = ['drive', 'drive', 'topspin', 'slice'] }) {
+export function camMatch({ slam, level = 'easy', fps = 30, infer = .075, off = .04, bias = 0, big = 1, tempo = 1, dist = 2.3, lefty = false, minutes = 12, seed = 1, each, mix = ['drive', 'drive', 'topspin', 'slice'] }) {
   const no = () => {}, q = [], rnd = seeded(seed * 7919 + 3), norm = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.73, tries = [], calls = {}; let done = null, now = null
   const sound = new Proxy({}, { get: (_, k) => k === 'say' ? (t, l, f) => { if (f) q.push(f) } : k === 'point' ? () => .5 : no })
   const hooks = new Proxy({}, { get: (_, k) => k === 'done' ? w => { done = w } : k === 'timed' ? ms => { if (now) now.ms = ms } : k === 'call' ? t => { calls[t] = (calls[t] || 0) + 1; if (now && /Too|Mist|That was/.test(t)) now.call = t } : no })
@@ -26,7 +26,7 @@ export function camMatch({ slam, level = 'easy', fps = 30, infer = .075, off = .
     while (pics[0]?.at <= t) { const c = pics.shift(), e = r.feed(c.t, c.lm, 4 / 3, g.want()); const l = r.live
       if (e) { if (now && !now.ev) now.ev = e; else if (now) now.more = (now.more || 0) + 1; else calls.stray = (calls.stray || 0) + 1; g.swing(e) }
       if (l) { if (l.hop) g.hop(); r.chip = g.returning && !g.second; r.punch = !!g.plan[0]?.volley; r.loft = g.atNet(1); g.step = l.step; g.lean = Math.max(-.5, Math.min(.5, l.lean)) * me.m; g.side = l.pos; r.over = g.overhead; if (l.under) g.under(); if (l.raised) g.raise(); if (g.phase === 'query') g.both() } }
-    g.A.forEach(a => a.update(1 / 60)); g.update(1 / 60)
+    g.A.forEach(a => a.update(1 / 60)); g.update(1 / 60); each?.(g, now)
     if (now && now.want !== 'serve' && !now.hit && g.last === 1 && g.phase === 'over' && !now.ev) now.gone = true
     if (now && g.last === 0 && g.hitT !== w) { now.hit = g.shot || (now.want === 'serve' ? 'serve' : 'mishit'); now.hitN = g.n }
     if (now?.hit && g.phase === 'over' && g.last === 0 && !now.out) now.out = g.why || 'over'

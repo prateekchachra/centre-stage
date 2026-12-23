@@ -135,6 +135,11 @@ export class Game {
     const f = (this.t - this.hitT + k) * 120 - 1, i = Math.floor(f), p = P[i], q = P[i + 1]; if (!p || !q) return b
     return { ...b, x: lerp(p.x, q.x, f - i), y: lerp(p.y, q.y, f - i), z: lerp(p.z, q.z, f - i) }
   }
+  /** Where the ball will be drawn a moment from now, for a camera that has to be there in time. */
+  soon(s) {
+    const P = this.path; if (P && this.phase === 'rally' && this.last === 1 && !this.netTouch) return P[clamp(Math.round((this.t - this.hitT + (this.lead || 0) + s) * 120 - 1), 0, P.length - 1)] || null
+    const b = this.ball; return { x: b.x + b.vx * s, y: max(0, b.y + b.vy * s - 4.9 * s * s), z: b.z + b.vz * s }
+  }
   // ---- input -------------------------------------------------------------------------------
   want() {
     if (this.phase === 'toss' && this.server === 0 && this.tossT > .42) return 'serve'
