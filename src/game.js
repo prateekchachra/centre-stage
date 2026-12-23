@@ -50,16 +50,24 @@ export class Game {
     this.phase = 'ready'; this.second = second; this.last = null; this.plan = [null, null]; this.pending = null; this.high = null; this.rally = 0; this.closeCall = null; this.show = false
     this.dx = (d ? 1 : -1) * me.s; this.box = -this.dx
     A.forEach(a => { a.mood = 0; a.stroke = null })
-    me.go(this.dx * .75, 12.05 * me.s); re.go(-this.dx * 3.1, 13.0 * re.s)
+    this.toMarks()
     this.sound.hush(true); this.hooks.score(); this.hooks.prompt(null)
     if (!second && random() < .22) this.after(.3, () => { if (this.phase === 'ready') this.speak(random() < .6 ? this.tr('Quiet, please. Thank you.', "Silence, s'il vous plaît. Merci.") : this.tr('Ladies and gentlemen, please. The players are ready.', "Mesdames et messieurs, s'il vous plaît, les joueurs sont prêts.")) })
     if (this.score.matchPoint(0) || this.score.matchPoint(1)) this.hooks.banner(this.tr('Match point', 'Balle de match'))
-    this.after(second ? 1.2 : 2.1, () => {
+    const settle = () => {
+      if (!A.every(a => a.there) && this.t - at < 6) return this.after(.1, settle)
       this.phase = 'await'; this.hand = 'held'; if (s === 0) return this.hooks.prompt('serve')
       // the other player has a routine too: a few bounces, a look up, then the toss
-      const n = second ? 1 : 2 + (random() * 3 | 0); for (let i = 0; i < n; i++) this.after(.25 + i * .72, () => this.dribble(.35))
-      this.after(.25 + n * .72 + .45 + random() * .4, () => this.toss())
-    })
+      const n = second ? 1 : 2 + (random() * 3 | 0); for (let i = 0; i < n; i++) this.after(.5 + i * .8, () => this.dribble(.35))
+      this.after(.5 + n * .8 + .55 + random() * .4, () => this.toss())
+    }, at = this.t
+    this.after(second ? 1.2 : 1.6, settle)
+  }
+  /** Stroll to where the next point starts. */
+  toMarks() {
+    if (this.score.winner !== null) return
+    const s = this.score.server, d = this.score.deuceSide, me = this.A[s], re = this.A[1 - s], x = (d ? 1 : -1) * me.s
+    me.walk(x * .75, 12.12 * me.s); re.walk(-x * 3.1, 13.0 * re.s)
   }
   /** Bounce the ball before serving. push: how hard the hand sends it down, 0 to 1. */
   dribble(push = .4) {
@@ -72,7 +80,7 @@ export class Game {
     this.show = true
     if (this.hand === 'held') { b.wx = b.wz = 0; Object.assign(b, h, { vx: 0, vy: 0, vz: 0 }); return }
     b.vy -= 9.81 * dt; b.y += b.vy * dt; const k = 1 - exp(-dt * 9); b.x += (h.x - b.x) * k; b.z += (h.z - b.z) * k; b.wx = 9 * a.s
-    if (b.y < R) { b.y = R; b.vy = abs(b.vy) * .78; this.bn++; this.sound.bounce(this.slam.kind, a.s < 0); this.hand = 'up' }
+    if (b.y < R) { b.y = R; b.vy = abs(b.vy) * .78; this.bn++; this.sound.bounce(this.slam.kind, a.s < 0, 0, abs(b.vy) / .78); this.hand = 'up' }
     if (this.hand === 'up' && (abs(b.y - h.y) < .06 + abs(b.vy) * dt || this.bn > 3 || b.vy < 0 && b.y > .25 && h.y - b.y < .5)) { this.hand = 'back'; this.from = { x: b.x, y: b.y, z: b.z }; this.bk = 0 }
     if (this.hand === 'back') { this.bk = min(1, this.bk + dt * 12); for (const c of 'xyz') b[c] = lerp(this.from[c], h[c], this.bk); if (this.bk >= 1) this.hand = 'held' }
   }
@@ -103,7 +111,7 @@ export class Game {
   /** A ball is about to pass at smashing height. */
   get overhead() { return this.phase === 'rally' && this.last === 1 && !this.pending && !!this.high && abs(this.high.t - this.t) < this.L.window + .2 }
   /** Racquet up under a high ball: move to meet it in the air. */
-  under() { const h = this.high; if (this.phase === 'rally' && this.last === 1 && !this.pending && h && h.t > this.t && !h.go) { h.go = true; this.A[0].go(h.ax, h.az) } }
+  under() { const h = this.high; if (this.phase === 'rally' && this.last === 1 && !this.pending && h && h.t > this.t && !h.go) { h.go = true; this.A[0].go(h.ax, h.az, h.t - this.t) } }
   raise() { if (this.phase === 'await' && this.server === 0) this.toss() }
   swing(ev) {
     const cam = this.camera, lat = cam ? LATENCY : 0
@@ -147,7 +155,7 @@ export class Game {
     }
     const e = clamp((left + lat - .06) / (w * .75), -1, 1)
     this.pending = { t: this.t + wait, ev, e, side: p.side }
-    const c = left > .02 ? p : b; a.swing(p.side, wait, c, { x: 0 }, ev.power, ev.shot)
+    const c = left > .02 ? p : b; a.swing(p.side, wait, c, { x: 0 }, ev.power, this.camera && (ev.prep ?? 1) < .34 ? 'basic' : ev.shot)
   }
   /** A first serve is coming and it is yours to return. */
   get returning() { return this.phase === 'rally' && this.last === 1 && this.rally === 1 }
@@ -221,7 +229,7 @@ export class Game {
     const kmh = Math.round(speedOf(this.ball) * 3.6); this.hooks.speed(who, kmh, serve, who === 0 && !serve ? this.shot : null); if (serve) this.serveKmh = kmh; this.stats[who].fast = max(this.stats[who].fast, kmh)
     this.sound.hit(pow, who === 1, clamp(this.ball.x / 6, -1, 1))
     this.sound.grunt(who, serve ? .55 + pow * .45 : pow * (1 + (this.A[who].lunge || 0) * .5) + this.rally * .015, clamp(this.ball.x / 6, -1, 1)); if (who === 1) { this.oppT = this.t; this.splitSaid = false } if (who === 0 || !this.camera) this.A[1 - who].split?.()
-    const h = this.A[who]; this.recover = this.t + .28; this.rec = () => h.go(who ? h.x * .3 + this.habit * this.L.iq * .9 : h.x * .35, 12.7 * h.s); h.go(h.x + (h.vx || 0) * .12, h.z); this.planFor(1 - who)
+    const h = this.A[who]; this.recover = this.t + (serve ? .55 : .3); this.rec = () => h.go(who ? h.x * .3 + this.habit * this.L.iq * .9 : h.x * .35, 12.7 * h.s); h.go(h.x + (h.vx || 0) * .16, h.z + (serve ? -.42 * h.s : (h.vz || 0) * .16)); this.planFor(1 - who)
     if (this.rally > 9 && this.rally % 5 === 0) this.sound.ooh(.25)
   }
   planFor(i) {
@@ -243,7 +251,7 @@ export class Game {
       }
     }
     if (!best) return
-    a.go(best.ax, best.az)
+    a.go(best.ax, best.az, best.dt, i ? .16 : .04)
     if (i === 0) this.hooks.incoming(best)
     if (i === 1) {
       best.leave = long && random() < .85; best.ok = best.short < .55 && !best.leave
@@ -283,8 +291,8 @@ export class Game {
     for (const q of o) q.v = q.v * L.iq + random() * (1.15 - L.iq) + random() * .22
     return o.reduce((p, q) => q.v > p.v ? q : p)
   }
-  bounceAt(x, z) {
-    this.bounces++; this.hooks.mark(x, z); this.sound.bounce(this.slam.kind, z < 0, clamp(x / 6, -1, 1))
+  bounceAt(x, z, v = 6) {
+    this.bounces++; if (v > 1.6) this.hooks.mark(x, z); this.sound.bounce(this.slam.kind, z < 0, clamp(x / 6, -1, 1), v)
     if (this.phase !== 'rally') return
     const w = this.last, side = this.A[1 - w].s
     if (this.bounces === 1) {
@@ -301,7 +309,7 @@ export class Game {
       else if (m.m < .12 && this.rally > 1) this.sound.ooh(.4)
     } else this.finish(w, this.rally === 1 ? 'ace' : 'winner')
   }
-  over() { this.phase = 'over'; this.rec = null; this.pending = null; this.plan = [null, null]; this.A.forEach(a => a.go(a.x, a.z)) }
+  over() { this.phase = 'over'; this.rec = null; this.pending = null; this.plan = [null, null]; this.A.forEach(a => a.go(a.x + a.vx * .3, a.z + a.vz * .3)) }
   fault() {
     this.over(); this.hooks.call(this.tr('FAULT', 'FAUTE'), 'bad')
     if (!this.second) return this.speak(this.tr('Fault. Second service.', 'Faute. Deuxième service.'), () => this.ready(true))
@@ -348,7 +356,8 @@ export class Game {
     this.hooks.score()
     if (res.match) { this.hooks.banner(announce(this.score, res, w, this.names.map(n => n.say), this.slam.lang)); return this.after(.9, () => this.speak(announce(this.score, res, w, this.names.map(n => n.say), this.slam.lang), () => this.hooks.done(w))) }
     if (res.game) this.hooks.banner(announce(this.score, res, w, this.names.map(n => n.say), this.slam.lang))
-    this.after(.8 + size * .7, () => this.speak([announce(this.score, res, w, this.names.map(n => n.say), this.slam.lang), res.game && this.score.tb ? this.tr('Tie-break.', 'Jeu décisif.') : null].filter(Boolean), () => this.after(.4, () => this.ready())))
+    this.after(1 + size * .9, () => this.toMarks())
+    this.after(.8 + size * .7, () => this.speak([announce(this.score, res, w, this.names.map(n => n.say), this.slam.lang), res.game && this.score.tb ? this.tr('Tie-break.', 'Jeu décisif.') : null].filter(Boolean), () => this.after(.4 + (res.game && this.slam.lang === 'en' ? this.sound.seats?.() || 0 : 0), () => this.ready())))
   }
   // ---- frame -------------------------------------------------------------------------------
   update(dt) {
@@ -356,7 +365,7 @@ export class Game {
     for (const q of this.timers.filter(q => q.t <= this.t)) { this.timers.splice(this.timers.indexOf(q), 1); if (!this.dead) q.f() }
     const b = this.ball
     if (this.phase === 'query' && this.t > this.queryEnd) this.award(...this.held)
-    this.A.forEach((a, i) => a.holding = this.server === i && this.phase === 'await')
+    this.A.forEach((a, i) => { a.holding = this.server === i && (this.phase === 'await' || this.phase === 'ready' && a.there); a.serving = this.server === i && (this.phase === 'await' || this.phase === 'toss') })
     if (this.phase === 'await') return this.hold(dt)
     if (this.phase === 'toss') {
       this.tossT += dt
@@ -381,16 +390,16 @@ export class Game {
     this.acc += dt; const h = 1 / 240
     while (this.acc >= h) {
       this.acc -= h; const z0 = b.z
-      const hit = step(b, h, this.surf)
+      const vy = b.vy, hit = step(b, h, this.surf)
       if (z0 * b.z < 0 && abs(b.x) < 6.4) {
         const n = netHeight(b.x)
         if (b.y < n - .02) { b.z = z0; b.vz *= -.07; b.vx *= .3; b.vy *= .3; b.wx *= .2; this.hooks.net(b.x); this.sound.net(); this.netTouch = true }
         else if (b.y < n + R) { b.vz *= .72; b.vy = abs(b.vy) * .3 + .8; this.netTouch = true; this.sound.net(); this.hooks.net(b.x) }
       }
-      if (abs(b.z) > this.slam.hz - .1) { b.z = sign(b.z) * (this.slam.hz - .1); b.vz *= -.35; b.vx *= .6 }
-      if (abs(b.x) > this.slam.hx - .1) { b.x = sign(b.x) * (this.slam.hx - .1); b.vx *= -.35 }
+      if (abs(b.z) > this.slam.hz - .1) { this.sound.wall(abs(b.vz), b.z < 0, clamp(b.x / 6, -1, 1)); b.z = sign(b.z) * (this.slam.hz - .1); b.vz *= -.35; b.vx *= .6 }
+      if (abs(b.x) > this.slam.hx - .1) { this.sound.wall(abs(b.vx), b.z < 0, sign(b.x)); b.x = sign(b.x) * (this.slam.hx - .1); b.vx *= -.35 }
       if (this.phase === 'rally') { this.trail.push([b.x, b.y, b.z]); if (this.trail.length > 170) this.trail.shift() }
-      if (hit) this.bounceAt(b.x, b.z)
+      if (hit) this.bounceAt(b.x, b.z, -vy)
     }
   }
 }

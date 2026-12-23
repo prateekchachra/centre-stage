@@ -7,10 +7,22 @@ const FACE = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/fa
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 let files
 const fileset = () => files ??= FilesetResolver.forVisionTasks('/wasm')
+const worker = () => new Promise((ok, no) => {
+  const w = new Worker(new URL('./pose-worker.js', import.meta.url), { type: 'module' }), fail = e => { w.terminate(); no(e) }
+  w.onerror = fail; w.onmessage = ({ data: d }) => d.ready ? ok(w) : fail(d.error); w.postMessage({ model: POSE, wasm: new URL('/wasm', location.href).href })
+})
 const LINKS = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]]
 
+/** One Euro filter: heavy smoothing while you are still, almost none in a full swing. */
+export class Steady {
+  constructor(min = 1.1, beta = 5) { this.min = min; this.beta = beta; this.x = null }
+  feed(t, pts) {
+    const dt = Math.min(.2, Math.max(.005, t - (this.t ?? t - .033))), k = f => 1 / (1 + 1 / (6.283 * f * dt)); if (!this.x || t - this.t > .5) { this.x = pts.map(p => ({ ...p, d: 0 })); this.t = t; return this.x } this.t = t
+    return this.x = pts.map((p, i) => { const o = this.x[i], v = Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z) / dt, d = o.d + (v - o.d) * k(1.5), leg = i > 22, a = k(this.min * (leg ? .7 : 1) + this.beta * Math.max(0, d - .25) * (leg ? .6 : 1)); return { x: o.x + (p.x - o.x) * a, y: o.y + (p.y - o.y) * a, z: o.z + (p.z - o.z) * a * (.55 + .45 * Math.min(1, d)), visibility: p.visibility, d } })
+  }
+}
 export class Tracker {
-  constructor(canvas) { this.canvas = canvas; this.video = document.createElement('video'); this.video.muted = true; this.video.playsInline = true; this.reader = new SwingReader(); this.track = null; this.want = null; this.onSwing = null; this.ms = 0 }
+  constructor(canvas) { this.canvas = canvas; this.video = document.createElement('video'); this.video.muted = true; this.video.playsInline = true; this.reader = new SwingReader(); this.track = null; this.want = null; this.steady = new Steady(); this.onSwing = null; this.ms = 0 }
   async camera(stream) {
     if (this.stream) return
     this.stream = stream || await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 }, facingMode: 'user' } })
@@ -18,18 +30,21 @@ export class Tracker {
   }
   async start(stream) {
     await this.camera(stream)
-    if (!this.pose) {
-      const make = async delegate => PoseLandmarker.createFromOptions(await fileset(), { baseOptions: { modelAssetPath: POSE, delegate }, runningMode: 'VIDEO', numPoses: 1 })
-      this.pose = await make('GPU').catch(() => make('CPU'))
+    if (!this.work && !this.pose) {
+      this.work = await worker().catch(() => null)
+      if (!this.work) { const make = async delegate => PoseLandmarker.createFromOptions(await fileset(), { baseOptions: { modelAssetPath: POSE, delegate }, runningMode: 'VIDEO', numPoses: 1 }); this.pose = await make('GPU').catch(() => make('CPU')) }
     }
     if (this.on) return
-    this.on = true; let last = -1
+    this.on = true; let last = -1, busy = 0
+    const done = (t, ms, lm, wl) => { this.ms = this.ms * .9 + ms * .1; if (this.on) this.take(t / 1000, lm, wl) }
+    if (this.work) this.work.onmessage = ({ data: d }) => { busy = 0; if (d.ms !== undefined) done(d.t, d.ms, d.lm, d.wl) }
     const tick = () => {
       if (!this.on) return
-      if (this.video.readyState >= 2 && this.video.currentTime !== last) {
-        last = this.video.currentTime; const a = performance.now()
-        const r = this.pose.detectForVideo(this.video, a); this.ms = this.ms * .9 + (performance.now() - a) * .1
-        this.take(a / 1000, r.landmarks[0], r.worldLandmarks[0])
+      const now = performance.now()
+      if (this.video.readyState >= 2 && this.video.currentTime !== last && now - busy > (busy ? 1500 : 0)) {
+        last = this.video.currentTime
+        if (this.work) { busy = now; createImageBitmap(this.video).then(frame => this.work.postMessage({ frame, t: now }, [frame])).catch(() => busy = 0) }
+        else { const r = this.pose.detectForVideo(this.video, now); done(now, performance.now() - now, r.landmarks[0], r.worldLandmarks[0]) }
       }
       requestAnimationFrame(tick)
     }
@@ -48,7 +63,7 @@ export class Tracker {
       const q = i => [(1 - lm[i].x) * W, lm[i].y * H]
       for (const [a, b] of LINKS) if (lm[a].visibility > .4 && lm[b].visibility > .4) { const hot = (this.reader.lefty ? [13, 15] : [14, 16]).includes(b); ctx.strokeStyle = hot ? '#d8f24a' : 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(...q(a)); ctx.lineTo(...q(b)); ctx.stroke() }
     }
-    this.track = this.live ? retarget(wl, this.reader.lefty) : null; if (this.track) { this.track.air = this.live.air; this.track.landed = this.live.landed }
+    this.track = this.live ? retarget(this.steady.feed(t, wl), this.reader.lefty) : null; if (this.track) { this.track.air = this.live.air; this.track.landed = this.live.landed }
     if (ev) this.onSwing?.(ev)
   }
 }

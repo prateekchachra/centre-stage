@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { playerSun } from './sun.js'
+import { surf } from './surface.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { courtMaterial, skyMaterial } from './court.js'
 import { netHeight } from './physics.js'
@@ -11,6 +13,18 @@ const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
 const pick = a => a[(rnd() * a.length) | 0]
 const std = (color, roughness = .8, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...o })
 
+/** Cast concrete from the baked tile. `uv` is in metres on everything swept round the bowl. */
+function dressed(m, name, size, k) {
+  const n = surf(name + '_n'), c = surf(name + '_c')
+  m.onBeforeCompile = sh => {
+    sh.uniforms.sN = n; sh.uniforms.sC = c
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vS;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvS=uv;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vS; uniform sampler2D sN,sC; vec3 sq; float sB(vec2 p){ return texture2D(sC,p*.13+.2).g+texture2D(sC,p*.037).g; }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n{ vec2 q=vS/${size.toFixed(2)}; sq=texture2D(sN,q).xyz; diffuseColor.rgb*=mix(vec3(1.),texture2D(sC,q).rgb*2.*sB(vS),${k.toFixed(2)})*mix(1.,sq.z,.8); }`)
+      .replace('#include <normal_fragment_maps>', `{ vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,normal), r2=cross(normal,sx); float dt=dot(sx,r1); vec2 g=sq.xy*2.-1.; vec2 dh=-vec2(dot(dFdx(vS),g),dot(dFdy(vS),g)); normal=normalize(abs(dt)*normal-sign(dt)*(dh.x*r1+dh.y*r2)); }`)
+  }
+  m.customProgramCacheKey = () => 'dressed' + name + size + k; return m
+}
 // Rounded-rectangle ring at outward offset d. Straights keep their columns, corners fan out.
 function ring(s, d, n = 9) {
   if (s.chamfer) n = 1
@@ -83,12 +97,12 @@ export function buildStadium(s, renderer) {
   seed = 7
   const root = new THREE.Group(), out = { root, s, props: [] }
   const concrete = std('#ffffff', .9, { vertexColors: true, side: THREE.DoubleSide })
-  const tone = s.tone; concrete.color.set(tone).multiplyScalar(s.sky.night ? .4 : 1)
+  dressed(concrete, 'concrete', 1.6, 1); const tone = s.tone; concrete.color.set(tone).multiplyScalar(s.sky.night ? .4 : 1)
   const add = (g, m, o = {}) => { const k = new THREE.Mesh(g, m); k.castShadow = o.cast ?? false; k.receiveShadow = o.recv ?? true; root.add(k); return k }
   // court
-  const fl = add(new THREE.PlaneGeometry(s.hx * 2 + 2, s.hz * 2 + 2).rotateX(-PI / 2), courtMaterial(s)); fl.name = 'court'
+  const fl = add(new THREE.PlaneGeometry(s.hx * 2 + 2, s.hz * 2 + 2).rotateX(-PI / 2), courtMaterial(s)); fl.name = 'court'; out.court = fl.material
   // courtside wall and boards
-  add(sweep(s, [[0, 0, .75], [0, s.wallH, 1], [.18, s.wallH, 1]]), std(s.wall, .55, { side: THREE.DoubleSide, vertexColors: true }))
+  add(sweep(s, [[0, 0, .75], [0, s.wallH, 1], [.18, s.wallH, 1]]), dressed(std(s.wall, .55, { side: THREE.DoubleSide, vertexColors: true }), 'concrete', 2.3, .5))
   const bt = i => new THREE.MeshStandardMaterial({ map: textTex((c, w, h) => { c.fillStyle = s.wall; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.globalAlpha = .94; c.font = F(i ? 78 : 104, 800); c.textAlign = 'center'; c.textBaseline = 'middle'; c.letterSpacing = i ? '8px' : '14px'; c.fillText(s.board[i], w / 2, h / 2 + 5) }, 1024, 128), roughness: .5 })
   const boards = s.board[0] ? [bt(0), bt(1)] : null
   const bp = (m, x, z, ry, w = 6.8) => { const b = add(new THREE.PlaneGeometry(w, w / 8), m); b.position.set(x, s.wallH * .56, z); b.rotation.y = ry }
@@ -112,7 +126,7 @@ export function buildStadium(s, renderer) {
       gt.wrapS = THREE.RepeatWrapping; gt.repeat.set(1 / 11, 1 / max(.5, t.gap - .95))
       add(sweep(s, [[d, y], [d, y1 - .95]]), new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: '#fff', emissiveIntensity: s.sky.night ? .7 : .25, roughness: .15, metalness: .3, side: THREE.DoubleSide }))
       const over = max(0, d - 1.6), fh = s.motto ? 1.35 : 1
-      const band = std(s.fascia, .7, { side: THREE.DoubleSide, emissive: s.fascia, emissiveIntensity: s.sky.night ? .08 : 0 })
+      const band = dressed(std(s.fascia, .7, { side: THREE.DoubleSide, emissive: s.fascia, emissiveIntensity: s.sky.night ? .08 : 0 }), 'concrete', 2.1, .6)
       add(sweep(s, [[over, y1 - .95], [over, y1 - .95 + fh]]), band)
       const sign = (txt, x, z, ry, w, h, style) => { const t = textTex((c, W, H) => { c.clearRect(0, 0, W, H); style(c, W, H); let px = H * .62; do { c.font = c.font.replace(/[\d.]+px/, px + 'px'); px -= 1 } while (c.measureText(txt).width > W * .96); c.fillText(txt, W / 2, H / 2 + H * .04) }, 2048, Math.round(2048 * h / w)); const m = add(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: .7, emissiveMap: t, emissive: '#fff', emissiveIntensity: s.sky.night ? .35 : .04 })); m.position.set(x, y1 - .95 + fh / 2, z); m.rotation.y = ry }
       if (s.motto) { // the maxim in terracotta small capitals, English on one long side and French on the other
@@ -213,16 +227,16 @@ export function buildStadium(s, renderer) {
   if (!s.sky.night) {
     const l = new THREE.DirectionalLight(s.sky.sun, s.key); l.position.copy(dir).multiplyScalar(110); l.castShadow = true
     l.shadow.mapSize.set(4096, 4096); Object.assign(l.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 10, far: 220 }); l.shadow.bias = -.0004; l.shadow.normalBias = .02; l.shadow.radius = 2.5
-    lights.push(l)
+    lights.push(l, playerSun(dir, 2048), playerSun(dir, 1024)); out.sun = lights
   } else for (const [x, z, p] of [[-26, -30, .55], [26, -30, .85], [-26, 30, 1.75], [26, 30, 1.15]]) {
     const l = new THREE.DirectionalLight('#eef4ff', s.key * p); l.position.set(x, 44, z); l.castShadow = true; l.shadow.mapSize.set(2048, 2048)
     Object.assign(l.shadow.camera, { left: -17, right: 17, top: 19, bottom: -19, near: 10, far: 90 }); l.shadow.bias = -.0006; l.shadow.normalBias = .02; l.shadow.radius = 3; lights.push(l)
   }
   lights.forEach(l => root.add(l, l.target))
-  root.add(new THREE.HemisphereLight(s.sky.night ? '#8fa6d8' : s.sky.top, new THREE.Color(s.outer).lerp(new THREE.Color('#8a8a86'), .55), s.sky.night ? .3 : .5))
+  root.add(new THREE.HemisphereLight(s.sky.night ? '#8fa6d8' : s.sky.top, new THREE.Color(s.outer).lerp(new THREE.Color('#8a8a86'), .55), s.sky.night ? .3 : 1.0))
   // image-based light from this venue's own sky, stands and court
   const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(90, 24, 16), sky.material))
-  const g = new THREE.Mesh(new THREE.CircleGeometry(60, 24).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(s.inner).multiplyScalar(s.sky.night ? .55 : .8) })); g.position.y = -2
+  const g = new THREE.Mesh(new THREE.CircleGeometry(60, 24).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(s.inner).lerp(new THREE.Color('#8d8a84'), s.sky.night ? 0 : .35).multiplyScalar(s.sky.night ? .55 : 1.25) })); g.position.y = -2
   const w = new THREE.Mesh(new THREE.CylinderGeometry(62, 50, 34, 24, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(tone).multiplyScalar(s.sky.night ? .22 : .42), side: THREE.BackSide })); w.position.y = 13; es.add(g, w)
   if (s.sky.night) for (let i = 0; i < 24; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(5, 2, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 14.5, 16) })); b.position.set(cos(i / 24 * PI * 2) * 46, 34, sin(i / 24 * PI * 2) * 46); b.lookAt(0, 0, 0); es.add(b) }
   const pm = new THREE.PMREMGenerator(renderer); out.env = pm.fromScene(es, .02).texture; pm.dispose()

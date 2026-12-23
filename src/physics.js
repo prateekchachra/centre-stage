@@ -28,7 +28,7 @@ export function step(b, dt, surf) {
   }
   b.vx += ax * dt; b.vy += ay * dt; b.vz += az * dt
   b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt
-  if (b.y < R && b.vy < 0) { bounce(b, surf); return true }
+  if (b.y < R && b.vy < 0) { const real = b.vy < -.35; bounce(b, surf); if (!real) { const k = Math.exp(-dt * 1.3); b.vx *= k; b.vz *= k } return real } // below that it is rolling, not bouncing
   return false
 }
 

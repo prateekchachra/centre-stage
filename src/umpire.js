@@ -1,0 +1,14 @@
+// What an umpire says, cut into pieces that can be recorded once and joined back together.
+import { SLAMS } from './slams.js'
+export const slug = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+const EN = ['love', 'fifteen', 'thirty', 'forty'], FR = ['zéro', 'quinze', 'trente', 'quarante'], pairs = (W, all) => W.flatMap((a, i) => W.map((b, j) => i === 3 && j === 3 || !i && !j ? null : i === j ? `${a} ${all}` : `${a}, ${b}`)).filter(Boolean), nums = Array.from({ length: 13 }, (_, i) => String(i))
+export const PHRASES = {
+  en: [...pairs(EN, 'all'), ...nums, 'all', 'Deuce', 'Advantage', 'Game', 'Game, set and match', 'Out!', 'Fault. Second service.', 'Let. First service.', 'Let. Second service.', 'Quiet, please. Thank you.', 'Ladies and gentlemen, please. The players are ready.', 'Tie-break.', 'won the toss, and chose to serve.', 'Ready? Play.', 'Mister', 'Miss', 'is challenging the call on the right sideline', 'is challenging the call on the left sideline', 'is challenging the call on the baseline', 'is challenging the call on the service line', 'The ball was called in.', 'The ball was called out.', 'The ball was in', 'The ball was out', 'The call is overturned.', 'The call stands.', ...[0, 1, 2, 3].map(n => `has ${n} challenge${n === 1 ? '' : 's'} remaining.`), ...SLAMS.map(s => `Ladies and gentlemen, welcome to ${s.arena}.`)],
+  fr: [...pairs(FR, 'partout'), ...nums, 'partout', 'Égalité', 'Avantage', 'Jeu', 'Jeu, set et match', 'Faute !', 'Faute. Deuxième service.', 'Let. Premier service.', 'Let. Deuxième service.', "Silence, s'il vous plaît. Merci.", "Mesdames et messieurs, s'il vous plaît, les joueurs sont prêts.", 'Jeu décisif.', 'au service. Jouez.', 'Monsieur', 'Madame', ...['la ligne de fond', 'la ligne de droite', 'la ligne de gauche'].map(l => `conteste la balle sur ${l}.`), 'La balle a été annoncée bonne.', 'La balle a été annoncée faute.', 'La balle était bonne', 'La balle était faute', 'Correction.', 'La décision est maintenue.', ...[0, 1, 2, 3].map(n => `a encore ${n} contestation${n > 1 ? 's' : ''}.`), 'Mesdames et messieurs, bienvenue sur le Court Philippe-Chatrier.'],
+}
+/** The recorded pieces that make up a line, or null when what it means would be lost. A name nobody recorded is left out. */
+export function pieces(text, have) {
+  const w = slug(text.replace(/,? (by|de) \d+ millim\S+?es\b/, '').replace(/\bMr\b/g, 'Mister').replace(/\bMs\b/g, 'Miss')).split('-'), out = []; let miss = 0
+  for (let i = 0; i < w.length;) { let j = Math.min(w.length, i + 14); for (; j > i; j--) if (have[w.slice(i, j).join('-')]) break; if (j > i) { out.push(w.slice(i, j).join('-')); i = j } else { miss++; i++ } }
+  return out.length && miss <= Math.min(3, w.length * .5) ? out : null
+}

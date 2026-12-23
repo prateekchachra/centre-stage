@@ -30,6 +30,7 @@ function unpack(buf) {
     const ix = new Uint16Array(buf, o + m.idx[0], m.idx[1])
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int16Array(buf, o + m.nor[0], m.nor[1]), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(buf, o + m.uv[0], m.uv[1]), 2))
     g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(buf, o + m.ji[0], m.ji[1]), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(buf, o + m.jw[0], m.jw[1]), 4, true)); g.setIndex(new THREE.BufferAttribute(ix, 1))
+    g.setAttribute('sky', m.ao ? new THREE.BufferAttribute(new Uint8Array(buf, o + m.ao[0], m.ao[1]), 1, true) : new THREE.BufferAttribute(new Float32Array(m.n).fill(1), 1))
     if (name === 'shoes0') { // the shoe turns with the foot, the sock with the shin
       const I = g.attributes.skinIndex, W = g.attributes.skinWeight, side = s => [BONES.indexOf('foot' + s), BONES.indexOf('sh' + s)], R = side('R'), L = side('L'), ji = new Uint8Array(I.count * 4), jw = new Float32Array(I.count * 4)
       for (let i = 0; i < I.count; i++) { const [f, s] = p[i * 3] > 0 ? R : L; let k = Math.min(1, Math.max(0, (p[i * 3 + 1] - m.lo[1] - .095) / .07)); k = k * k * (3 - 2 * k); ji.set([f, s, 0, 0], i * 4); jw.set([1 - k, k, 0, 0], i * 4) }

@@ -1,6 +1,7 @@
 // Real court recordings (public/sound, credits in README) for strings, bounces, grunts, applause and cheers.
 // Gasps, groans and the slow handclap are synthesised, as is everything until the recordings arrive.
-const FILES = { hit: 5, far: 4, bounce: 3, grunt: 2, clap: 3, cheer: 0, bed: 0 }
+import { pieces } from './umpire.js'
+const FILES = { hit: 5, far: 4, bounce: 3, grunt: 4, clap: 3, cheer: 0, bed: 0, 'shoe/clay': 5, 'shoe/hard': 5, 'shoe/grass': 5, 'shoe/slideclay': 3, 'shoe/slidegrass': 3, 'shoe/squeak': 5, 'ump/seats': 0 }
 const any = a => a[Math.random() * a.length | 0]
 export class Sound {
   constructor() { this.support = .7; this.voice = true }
@@ -38,6 +39,7 @@ export class Sound {
     const AH = [[780, 1250], [700, 1150], [640, 1700], [560, 1900]]
     this.gasp = choir(30, 1.5, u => 1.15 - .1 * u, [[430, 850], [400, 900]], .12)
     this.groan = choir(34, 2, u => 1.2 - .42 * u, [[600, 950], [520, 900]], .13)
+    this.ump = {}; fetch('sound/ump/index.json').then(q => q.json()).then(i => this.umpIx = i).catch(() => {})
     this.S = {}; this.bed = c.createGain(); this.bed.gain.value = .5; this.bed.connect(this.out)
     for (const [k, n] of Object.entries(FILES)) Promise.all(Array.from({ length: n || 1 }, async (_, i) => c.decodeAudioData(await (await fetch(`sound/${k}${n ? i : ''}.mp3`)).arrayBuffer()))).then(b => {
       this.S[k] = b; if (k !== 'bed') return
@@ -63,23 +65,31 @@ export class Sound {
     if (cut) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; s.connect(f).connect(a) } else s.connect(a)
     a.connect(p); p.connect(this.out); p.connect(w).connect(this.wet); s.start()
   }
+  /** Any of these, but not the one just heard. */
+  fresh(L) { let i = Math.random() * L.length | 0; if (L[i] === L.last) i = (i + 1) % L.length; return L.last = L[i] }
   hit(pow, far, pan) {
     if (!this.ctx) return; const L = this.S?.[far ? 'far' : 'hit'], v = .96 + Math.random() * .09
     if (L) { this.shot(any(L), (far ? .5 : 1.05) * (.42 + pow * .8), v * (1.05 - pow * .08), pan, far ? .9 : .5, 2600 + pow * 9000); if (!far) this.tone(150 + pow * 40, 80, .16 + .3 * pow, .07, pan); return }
     const g = (far ? .4 : 1) * (.45 + pow * .75); this.tick(far ? 900 : 1500, .8, g * 1.5, .035, pan); this.tone(230 + pow * 60, 95, g * .8, .09, pan); this.tone(560, 520, g * .1, .16, pan) }
   grunt(who, pow, pan = 0) {
-    const L = this.S?.grunt; if (!L || pow < .34 || Math.random() > .35 + pow) return
-    this.shot(any(L), (who ? .4 : .62) * Math.min(1.2, pow) ** 1.4, (this.voices?.[who] ?? .74) * (.96 + Math.random() * .08) + Math.min(1, pow) * .05, pan * .7, who ? 1 : .55)
+    const L = this.S?.grunt; if (!L || pow < .34 || Math.random() > .3 + pow) return
+    let i = Math.random() * L.length | 0; if (i === this.lastG) i = (i + 1) % L.length; this.lastG = i // never the same shout twice running
+    this.shot(L[i], (who ? .5 : .85) * (.5 + .5 * Math.min(1, pow)), (this.voices?.[who] ?? 1) * (.97 + Math.random() * .06) * (.97 + .06 * Math.min(1, pow)), pan * .7, who ? .9 : .45)
   }
-  bounce(kind, far, pan) { if (!this.ctx) return; const g = far ? .22 : .5; if (this.S?.bounce) return this.shot(any(this.S.bounce), g * 1.3, [1.08, .92, .84][kind] * (.96 + Math.random() * .08), pan, .4, [9000, 3400, 2200][kind]); this.tick([1100, 600, 420][kind], .7, g, [.03, .05, .04][kind], pan); this.tone(150, 80, g * .7, .06, pan) }
+  /** v: how fast it lands, m/s. Soft landings are quiet and dull, and a rolling ball makes no sound. */
+  bounce(kind, far, pan, v = 6) { if (!this.ctx || v < .7) return; const f = Math.min(1.15, v / 6.5), g = (far ? .22 : .5) * f ** 1.5; if (this.S?.bounce) return this.shot(any(this.S.bounce), g * 1.3, [1.08, .92, .84][kind] * (.96 + Math.random() * .08), pan, .4, [9000, 3400, 2200][kind] * (.3 + .7 * Math.min(1, f))); this.tick([1100, 600, 420][kind], .7, g, [.03, .05, .04][kind], pan); this.tone(150, 80, g * .7, .06, pan) }
+  /** The padded boards at the back of the court. */
+  wall(v, far, pan) { if (!this.ctx || v < 1.2) return; const g = (far ? .3 : .6) * Math.min(1, v / 22); this.tone(120, 62, g, .11, pan); this.tick(420, .7, g * .7, .05, pan) }
   /** A shoe meeting the ground: crunch on clay, tap on hard court, soft on grass. */
   step(kind, g, pan, far) {
-    if (!this.ctx) return; g *= far ? .3 : 1; const v = .85 + Math.random() * .3
+    if (!this.ctx) return; g *= far ? .3 : 1; const v = .85 + Math.random() * .3, L = this.S?.['shoe/' + ['hard', 'clay', 'grass'][kind]]
+    if (L) return this.shot(this.fresh(L), g * [.34, .42, .4][kind], .9 + Math.random() * .2, pan, far ? .8 : .22, 3000 + g * 11000)
     if (kind === 0) { this.tick(2300 * v, .9, .16 * g, .018, pan); this.tone(135 * v, 70, .16 * g, .05, pan) } else if (kind === 1) { this.tick(1500 * v, .5, .22 * g, .07, pan); this.tick(3600 * v, .8, .07 * g, .05, pan); this.tone(105 * v, 60, .12 * g, .06, pan) } else { this.tick(620 * v, .6, .2 * g, .06, pan); this.tone(90 * v, 55, .15 * g, .07, pan) }
   }
   /** Rubber biting on a hard court. */
   squeak(g, pan, far) {
-    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, d = .06 + Math.random() * .12, f = 1500 + Math.random() * 1100, up = Math.random() < .6 ? 1.35 : .8, a = c.createGain(), p = c.createStereoPanner(), b = c.createBiquadFilter(), j = c.createOscillator(), jg = c.createGain()
+    if (!this.ctx) return; if (this.S?.['shoe/squeak']) return this.shot(this.fresh(this.S['shoe/squeak']), g * (far ? .1 : .3), .88 + Math.random() * .3, pan, far ? .9 : .5, 8000)
+    const c = this.ctx, t = c.currentTime, d = .06 + Math.random() * .12, f = 1500 + Math.random() * 1100, up = Math.random() < .6 ? 1.35 : .8, a = c.createGain(), p = c.createStereoPanner(), b = c.createBiquadFilter(), j = c.createOscillator(), jg = c.createGain()
     b.type = 'bandpass'; b.frequency.value = f * 1.5; b.Q.value = .8; j.type = 'sawtooth'; j.frequency.value = 55 + Math.random() * 45; jg.gain.value = f * .05; j.connect(jg)
     for (const [m, k] of [[1, 1], [2.02, .5], [3.05, .22]]) { const o = c.createOscillator(), og = c.createGain(); o.type = 'triangle'; og.gain.value = k; o.frequency.setValueAtTime(f * m, t); o.frequency.exponentialRampToValueAtTime(f * m * up, t + d); jg.connect(o.frequency); o.connect(og).connect(b); o.start(t); o.stop(t + d + .03) }
     g *= (far ? .3 : 1) * .11; a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(g, t + .008); a.gain.setValueAtTime(g * .8, t + d * .7); a.gain.exponentialRampToValueAtTime(.0003, t + d + .02); p.pan.value = pan
@@ -87,7 +97,8 @@ export class Sound {
   }
   /** Sliding: grit under a shoe on clay, a rubbing hush on grass. */
   slide(kind, g, pan, far, d = .38) {
-    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain(), p = c.createStereoPanner(), n = 22, w = new Float32Array(n); g *= (far ? .3 : 1) * (kind === 1 ? .3 : .16)
+    if (!this.ctx) return; const L = this.S?.[kind === 1 ? 'shoe/slideclay' : 'shoe/slidegrass']; if (L) return this.shot(this.fresh(L), g * (far ? .16 : .55), Math.min(1.25, Math.max(.8, .5 / d)), pan, far ? .8 : .25, 5000 + g * 8000)
+    const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain(), p = c.createStereoPanner(), n = 22, w = new Float32Array(n); g *= (far ? .3 : 1) * (kind === 1 ? .3 : .16)
     for (let i = 0; i < n; i++) w[i] = g * Math.min(1, i / 3) * (1 - i / (n - 1)) ** .8 * (.55 + Math.random() * .6); w[n - 1] = 0
     s.buffer = this.noise; s.loop = true; b.type = 'bandpass'; b.Q.value = .55; b.frequency.setValueAtTime(kind === 1 ? 2900 : 1300, t); b.frequency.exponentialRampToValueAtTime(kind === 1 ? 1500 : 800, t + d); a.gain.setValueAtTime(0, t); a.gain.setValueCurveAtTime(w, t + .001, d); p.pan.value = pan
     s.connect(b).connect(a).connect(p); p.connect(this.out); p.connect(this.wet); s.start(t, Math.random() * .5); s.stop(t + d + .02)
@@ -108,12 +119,24 @@ export class Sound {
   /** Slow handclap that speeds up while a challenge is reviewed. */
   build(sec) { for (let t = 0, g = .5; t < sec; g *= .93, t += g) this.play(this.dense, .5, { dur: .16, at: t, wet: .5 }) }
   hush(on) { this.bed?.gain.setTargetAtTime(on ? .12 : .6, this.ctx.currentTime, .7) }
+  /** Joins recorded pieces of an umpire's line over the stadium speakers. */
+  async callOut(text, lang, end) {
+    const k = `${lang === 'fr' ? 'fr' : 'en'}-${this.umpire || 'm'}`, P = pieces(text, this.umpIx?.[k] || {}); if (!P || !this.ctx) return false
+    const c = this.ctx, B = await Promise.all(P.map(id => this.ump[k + id] ??= fetch(`sound/ump/${k}/${id}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)))).catch(() => null); if (!B) return false
+    let t = 0; for (const b of B) { this.pa(b, t); t += b.duration + .06 } setTimeout(end, t * 1000 + 250); return true
+  }
+  pa(b, at = 0, g = 1) { const c = this.ctx, s = c.createBufferSource(), h = c.createBiquadFilter(), m = c.createBiquadFilter(), a = c.createGain(), w = c.createGain(); s.buffer = b; h.type = 'highpass'; h.frequency.value = 190; m.type = 'peaking'; m.frequency.value = 2300; m.gain.value = 4; a.gain.value = g; w.gain.value = .45; s.connect(h).connect(m).connect(a); a.connect(this.out); a.connect(w).connect(this.wet); s.start(c.currentTime + at) }
+  /** A real umpire settling a real crowd, from the match recording. */
+  seats() { const b = this.S?.['ump/seats']?.[0]; if (!b || !this.voice) return 0; this.pa(b, 0, .8); return b.duration }
   say(text, lang, done) {
     let fin = false; const end = () => { if (!fin) { fin = true; done?.() } }
+    if (this.voice && this.umpIx && pieces(text, this.umpIx[`${lang === 'fr' ? 'fr' : 'en'}-${this.umpire || 'm'}`] || {})) { setTimeout(end, 9000); this.callOut(text, lang, end).then(ok => ok || end()); return }
     setTimeout(end, 700 + text.length * (this.voice ? 82 : 55))
     if (!this.voice || !window.speechSynthesis) return
-    const u = new SpeechSynthesisUtterance(text), all = speechSynthesis.getVoices(), want = lang === 'fr' ? ['Thomas', 'fr-FR', 'fr'] : ['Daniel', 'Google UK English Male', 'Arthur', 'en-GB', 'en']
-    for (const w of want) { const v = all.find(v => v.name.includes(w) || v.lang.replace('_', '-').startsWith(w)); if (v) { u.voice = v; u.lang = v.lang; break } }
-    u.rate = .94; u.pitch = .92; u.volume = 1; u.onend = end; speechSynthesis.cancel(); speechSynthesis.speak(u)
+    // no recording of this line: the most natural voice this computer has, of the chosen kind
+    const f = this.umpire === 'f', L = lang === 'fr' ? 'fr' : 'en', u = new SpeechSynthesisUtterance(text), F = /female|amelie|audrey|aurelie|marie|denise|kate|serena|stephanie|martha|sonia|libby|samantha|karen|moira|fiona|zira|hazel|jenny|aria|ava|zoe|allison|susan/i, M = /\bmale|thomas|nicolas|henri|daniel|arthur|oliver|ryan|george|guy|tom|jamie|david|mark|alex/i
+    const rate = v => { const q = v.lang.replace('_', '-'), n = v.name.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); if (!q.startsWith(L)) return -99; return (/natural|premium|neural|siri/i.test(n) ? 9 : /enhanced/i.test(n) ? 7 : /google/i.test(n) ? 5 : 0) + (q === (L === 'fr' ? 'fr-FR' : 'en-GB') ? 4 : 0) + ((f ? F : M).test(n) && !(f ? /\bmale/i : /female/i).test(n) ? 6 : 0) - ((f ? M : F).test(n) && !(f && /female/i.test(n)) ? 8 : 0) }
+    const v = speechSynthesis.getVoices().sort((a, b) => rate(b) - rate(a))[0]; if (v && rate(v) > -50) { u.voice = v; u.lang = v.lang }
+    u.rate = .92; u.pitch = 1; u.volume = 1; u.onend = end; speechSynthesis.cancel(); speechSynthesis.speak(u)
   }
 }
