@@ -22,7 +22,7 @@ export class SwingReader {
     this.home = this.home === null ? cx : this.home + (cx - this.home) * 0.004
     const s = { hand: rel(w), elbow: rel(e), off: rel(ow), offElbow: rel(oe), lean: (cx - this.home) * k * m, speed: 0, vx: 0, vy: 0 }
     this.hist.push({ t, x: s.hand.x, y: s.hand.y, z: s.hand.z, v: 0 })
-    while (this.hist.length > 12) this.hist.shift()
+    while (this.hist.length > 5 && t - this.hist[0].t > 0.42) this.hist.shift() // by the clock, so a fast camera remembers as much as a slow one
     const n = this.hist.length
     if (n >= 3) {
       const a = this.hist[n - 3], b = this.hist[n - 1], dt = Math.max(0.012, b.t - a.t)

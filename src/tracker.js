@@ -3,13 +3,14 @@ import { FilesetResolver, PoseLandmarker, FaceLandmarker } from '@mediapipe/task
 import * as THREE from 'three'
 import { SwingReader } from './swing.js'
 const POSE = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task'
+const LITE = POSE.replaceAll('_full', '_lite') // for computers that cannot keep up with the full one
 const FACE = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 let files
 const fileset = () => files ??= FilesetResolver.forVisionTasks('/wasm')
-const worker = () => new Promise((ok, no) => {
+const worker = (model = POSE, on = 'CPU') => new Promise((ok, no) => {
   const w = new Worker(new URL('./pose-worker.js', import.meta.url), { type: 'module' }), fail = e => { w.terminate(); no(e) }
-  w.onerror = fail; w.onmessage = ({ data: d }) => d.ready ? ok(w) : fail(d.error); w.postMessage({ model: POSE, wasm: new URL('/wasm', location.href).href })
+  w.onerror = fail; w.onmessage = ({ data: d }) => d.ready ? ok(w) : fail(d.error); w.postMessage({ model, on, wasm: new URL('/wasm', location.href).href })
 })
 const LINKS = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]]
 
@@ -21,8 +22,9 @@ export class Steady {
     return this.x = pts.map((p, i) => { const o = this.x[i], v = Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z) / dt, d = o.d + (v - o.d) * k(1.5), leg = i > 22, a = k(this.min * (leg ? .7 : 1) + this.beta * Math.max(0, d - .25) * (leg ? .6 : 1)); return { x: o.x + (p.x - o.x) * a, y: o.y + (p.y - o.y) * a, z: o.z + (p.z - o.z) * a * (.55 + .45 * Math.min(1, d)), visibility: p.visibility, d } })
   }
 }
+export const MODELS = { POSE, LITE }
 export class Tracker {
-  constructor(canvas) { this.canvas = canvas; this.video = document.createElement('video'); this.video.muted = true; this.video.playsInline = true; this.reader = new SwingReader(); this.track = null; this.want = null; this.steady = new Steady(); this.onSwing = null; this.ms = 0 }
+  constructor(canvas) { this.canvas = canvas; this.video = document.createElement('video'); this.video.muted = true; this.video.playsInline = true; this.reader = new SwingReader(); this.track = null; this.want = null; this.steady = new Steady(); this.onSwing = null; this.ms = 0; this.lag = 0; this.rate = 0 }
   async camera(stream) {
     if (this.stream) return
     this.stream = stream || await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 }, facingMode: 'user' } })
@@ -35,20 +37,28 @@ export class Tracker {
       if (!this.work) { const make = async delegate => PoseLandmarker.createFromOptions(await fileset(), { baseOptions: { modelAssetPath: POSE, delegate }, runningMode: 'VIDEO', numPoses: 1 }); this.pose = await make('GPU').catch(() => make('CPU')) }
     }
     if (this.on) return
-    this.on = true; let last = -1, busy = 0
-    const done = (t, ms, lm, wl) => { this.ms = this.ms * .9 + ms * .1; if (this.on) this.take(t / 1000, lm, wl) }
-    if (this.work) this.work.onmessage = ({ data: d }) => { busy = 0; if (d.ms !== undefined) done(d.t, d.ms, d.lm, d.wl) }
-    const tick = () => {
-      if (!this.on) return
-      const now = performance.now()
-      if (this.video.readyState >= 2 && this.video.currentTime !== last && now - busy > (busy ? 1500 : 0)) {
-        last = this.video.currentTime
-        if (this.work) { busy = now; createImageBitmap(this.video).then(frame => this.work.postMessage({ frame, t: now }, [frame])).catch(() => busy = 0) }
-        else { const r = this.pose.detectForVideo(this.video, now); done(now, performance.now() - now, r.landmarks[0], r.worldLandmarks[0]) }
-      }
-      requestAnimationFrame(tick)
+    this.on = true; this.warm = 0; let last = -1, busy = 0, shot = 0, sent = 0, seen = 0, slow = 0; const v = this.video, exact = !!v.requestVideoFrameCallback
+    const done = (t, ms, lm, wl) => {
+      if (this.warm++ < 6) { seen = 0; if (this.on) this.take(t / 1000, lm, wl); return } // the first few are slow while the model settles in: not a fair measure
+      this.ms = this.ms ? this.ms * .9 + ms * .1 : ms; const now = performance.now(), lag = Math.min(.6, (now - t) / 1000); this.lag = this.lag ? this.lag + (lag - this.lag) * .06 : lag // from the picture being taken to the game knowing about it
+      if (seen) this.rate = this.rate ? this.rate + (1000 / Math.max(5, now - seen) - this.rate) * .05 : 30; seen = now
+      if (this.work && !this.light && ms > 42) { if (++slow > 45) this.lighten() } else slow = Math.max(0, slow - 2)
+      if (this.on) this.take(t / 1000, lm, wl)
     }
-    tick()
+    const send = () => { // always the newest picture, the moment there is room for it
+      const now = performance.now(); if (!this.on || v.readyState < 2 || v.currentTime === last || busy && now - busy < 1500) return
+      last = v.currentTime; const t = sent = Math.max(sent + 1, exact && shot && now - shot < 400 ? shot : now)
+      if (this.work) { busy = now; createImageBitmap(v).then(frame => this.work.postMessage({ frame, t }, [frame])).catch(() => busy = 0) }
+      else { const r = this.pose.detectForVideo(v, t); done(t, performance.now() - now, r.landmarks[0], r.worldLandmarks[0]) }
+    }
+    this.hear = () => { if (this.work) this.work.onmessage = ({ data: d }) => { busy = 0; if (d.ms !== undefined && !d.error) done(d.t, d.ms, d.lm, d.wl); send() } }; this.hear()
+    const tick = (now, meta) => { if (!this.on) return; if (meta) { const c = meta.captureTime ?? meta.receiveTime ?? 0; shot = c > 0 && c <= performance.now() ? c : performance.now() } send(); exact ? v.requestVideoFrameCallback(tick) : requestAnimationFrame(tick) }
+    exact ? v.requestVideoFrameCallback(tick) : tick()
+  }
+  /** Swap to the smaller body model without stopping: half the work, a little less exact. */
+  async lighten(model = LITE, on = 'CPU') {
+    if (this.light && model === LITE && on === 'CPU') return; this.light = true
+    try { const w = await worker(model, on), old = this.work; await new Promise(ok => { w.onmessage = ok; createImageBitmap(this.video).then(frame => w.postMessage({ frame, t: 1 }, [frame]), ok) }); this.warm = 0; this.work = w; this.hear?.(); old.terminate(); this.ms = 0 } catch {}
   }
   stop() { this.on = false; this.stream?.getTracks().forEach(t => t.stop()); this.stream = null; this.video.srcObject = null; this.track = null }
   configure(o) { Object.assign(this.reader, o) }

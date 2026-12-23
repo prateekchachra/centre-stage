@@ -15,7 +15,7 @@
 <main id="menu" class="screen">
   <header><h1>Centre Stage</h1><p>Stand up. Your body is the controller.</p></header>
   <nav id="slams" aria-label="Choose a Grand Slam"></nav>
-  <footer><button class="go" id="toPlayer">Play here</button><p id="venue"></p></footer>
+  <footer><button class="go" id="toPlayer">Play here</button><button class="quiet" data-go="train">Training</button><p id="venue"></p></footer>
   <p class="by">Created by <a href="https://x.com/Darziniserves" target="_blank" rel="noopener">@Darziniserves</a> <a href="https://www.linkedin.com/in/prateekchachra" target="_blank" rel="noopener">Prateek on LinkedIn</a></p>
 </main>
 
@@ -55,6 +55,17 @@
   <p class="keys">Mouse aims. Left click or Space hits a forehand, right click or B a backhand. Hold Shift for power, W topspin, S slice, E drop shot, Q lob.</p>
 </section>
 
+<section id="train" class="screen panel" aria-label="Training">
+  <h2>Training</h2>
+  <p>The same ball, again and again. No score, no umpire. After each swing you see how early or late it was.</p>
+  <fieldset><legend>Practise</legend><div class="seg" data-set="drill"><button data-v="fh">Forehand</button><button data-v="bh">Backhand</button><button data-v="both">Mix</button><button data-v="serve">Serve</button></div></fieldset>
+  <fieldset><legend>Ball speed</legend><div class="seg" data-set="pace"><button data-v="auto">Grows with you</button><button data-v="0">Slow</button><button data-v="2">Medium</button><button data-v="4">Match</button></div></fieldset>
+  <p>Swing as the ring closes around the ball. On camera, the first few swings also teach the game your own timing.</p>
+  <div id="t-learned" hidden><p id="t-ms"></p><button class="link" id="t-reset">Forget my timing</button></div>
+  <footer><button class="quiet" data-go="menu">Back</button><button class="go" id="trainCam">Train with my camera</button></footer>
+  <button class="link" id="trainMouse">Train with mouse and keyboard instead</button>
+</section>
+
 <section id="setup" class="screen" aria-label="Camera check">
   <div class="mirror"><canvas id="cam" width="640" height="480"></canvas></div>
   <div class="check-text"><h2 id="setupTitle">Starting your camera</h2><p id="setupText">Allow camera access when your browser asks. Video is read on this computer and is never uploaded.</p>
@@ -71,6 +82,15 @@
   <div id="com" aria-live="polite"></div>
   <div id="verdict"></div>
   <div id="hl"><span>Replay</span><b id="hlWho"></b><em id="hlWhat"></em><i id="hlKmh"></i></div><button id="hlSkip" class="quiet">Skip replay</button><div id="wipe" aria-hidden="true"></div>
+  <div id="drill" data-good="false">
+    <div class="d-top"><b id="d-word" role="status"></b><span id="d-ms"></span></div>
+    <div class="d-bar" aria-hidden="true"><u></u><div id="d-dots"></div></div><div class="d-ends"><span>Early</span><span>On time</span><span>Late</span></div>
+    <p id="d-tip"></p>
+    <dl><div><dt>Well timed</dt><dd id="d-timed"></dd></div><div><dt>In</dt><dd id="d-in"></dd></div><div><dt>In a row</dt><dd id="d-run"></dd></div><div><dt>Best</dt><dd id="d-best"></dd></div></dl>
+    <div class="seg" data-set="drill"><button data-v="fh">Forehand</button><button data-v="bh">Backhand</button><button data-v="both">Mix</button><button data-v="serve">Serve</button></div>
+    <div class="seg" data-set="pace"><button data-v="auto">Auto</button><button data-v="0">Slow</button><button data-v="2">Medium</button><button data-v="4">Match</button></div>
+    <span id="d-pace"></span>
+  </div>
   <canvas id="mini" width="320" height="240"></canvas>
   <div id="power"><i></i></div>
   <button id="quit" class="quiet">Leave match</button>

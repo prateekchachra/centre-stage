@@ -5,7 +5,8 @@ onmessage = async ({ data: d }) => {
   if (d.model) {
     try {
       const files = await FilesetResolver.forVisionTasks(d.wasm, true), make = delegate => PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: d.model, delegate }, runningMode: 'VIDEO', numPoses: 1 })
-      pose = await make('GPU').catch(() => make('CPU')); postMessage({ ready: true })
+      // on the processor, not the graphics chip: there it has to queue behind the stadium, and a swing is over before it is read
+      pose = await make(d.on || 'CPU').catch(() => make(d.on === 'GPU' ? 'CPU' : 'GPU')); postMessage({ ready: true })
     } catch (e) { postMessage({ error: String(e?.message || e) }) }
     return
   }

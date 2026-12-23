@@ -199,7 +199,7 @@ export class Actor extends Mover {
     if (track) {
       const T = this.T ??= { w: 0, ...Object.fromEntries(Object.entries(track).map(([k, v]) => [k, v?.clone ? v.clone() : v])) }, S = this.Ts ??= {}
       for (const k of ['uaR', 'faR', 'uaL', 'faL', 'thR', 'snR', 'thL', 'snL']) (S[k] ??= new Aim(T[k])).to(T[k].copy(track[k]), k[0] === 't' || k[0] === 's' ? 13 : 40, dt).normalize()
-      for (const k of ['yaw', 'pitch', 'roll', 'hipYaw']) T[k] = spring(S[k] ??= { x: track[k], v: 0 }, track[k], 14, dt)
+      for (const k of ['yaw', 'pitch', 'roll', 'hipYaw']) T[k] = spring(S[k] ??= { x: track[k], v: 0 }, track[k], 20, dt)
       T.legs = track.legs; T.hands = track.hands; if (track.grip) (this.gripD ??= track.grip.clone()).lerp(track.grip, 1 - exp(-dt * 16)).normalize(); else this.gripD = null
     }
     // through the ball your swing is given a professional's shape; everything before and after it is yours

@@ -1,0 +1,81 @@
+import { Game } from './game.js'
+import { makeBall } from './physics.js'
+const { abs, min, max, round, random } = Math
+export const PACE = [13, 15.5, 18, 21, 25] // metres a second, a gentle feed to a real rally ball
+export const median = a => { const s = [...a].sort((p, q) => p - q), n = s.length >> 1; return s.length % 2 ? s[n] : (s[n - 1] + s[n]) / 2 }
+/** How a swing's timing is described. ms: early is positive. */
+export const grade = ms => abs(ms) <= 40 ? 'Perfect' : abs(ms) <= 85 ? (ms > 0 ? 'A touch early' : 'A touch late') : ms > 0 ? 'Early' : 'Late'
+/**
+ * Free practice. The other player feeds the same ball again and again, nobody keeps score, and every swing is timed.
+ * drill: 'fh' | 'bh' | 'both' | 'serve'. pace: 0 to 4, or 'auto' to grow with you.
+ */
+export class Practice extends Game {
+  constructor(o) {
+    super(o); this.training = true; this.drill = o.drill || 'fh'; this.pace = o.pace ?? 'auto'; this.gear = 0; this.run = 0
+    this.log = []; this.habitLog = []; this.count = { balls: 0, timed: 0, in: 0, best: 0, streak: 0 }; this.learn = o.learn !== false
+  }
+  speak(l, done) { done?.() } // no umpire out here
+  ready() { this.phase = 'over'; this.server = 1; this.plan = [null, null]; this.sound.hush(true); this.after(1.3, () => this.next()) }
+  set(k, v) { this[k] = v; if (k === 'pace') this.run = 0; if (k === 'drill' && ['await', 'toss'].includes(this.phase)) { this.over(); this.show = false; this.after(.5, () => this.next()) } }
+  get speed() { return PACE[this.pace === 'auto' ? this.gear : this.pace] }
+  feet() { this.A[0].max = this.run0 * 1.15 } // timing only: your legs are taken care of
+  next() {
+    if (this.dead || this.phase !== 'over') return
+    const [me, op] = this.A; this.pending = null; this.high = null; this.closeCall = null; this.verdict = null; this.swungAt = null; this.plan = [null, null]; this.netTouch = false; this.last = null; this.toldAt = null
+    for (const a of this.A) { a.mood = 0; a.stroke = null }
+    if (this.drill === 'serve') {
+      this.server = 0; this.second = false; this.rally = 0; this.dx = me.s; this.box = -this.dx; me.walk(.75 * me.s, 12.12 * me.s); op.walk(-3.1 * me.s, 13 * op.s)
+      const at = this.t, go = () => { if (this.dead || this.drill !== 'serve') return this.next(); if (!me.there && this.t - at < 4) return this.after(.1, go); this.phase = 'await'; this.hand = 'held'; this.hooks.prompt('serve') }
+      return this.after(.3, go)
+    }
+    this.server = 1; this.hooks.prompt(null); me.go(0, 12.7 * me.s, 1); op.go(0, 12.6 * op.s, .6)
+    const side = this.drill === 'both' ? (random() < .5 ? 'fh' : 'bh') : this.drill
+    this.after(.45, () => {
+      if (this.dead || this.phase !== 'over') return
+      const T = .6, c = { x: op.x + 1.1 * op.s * op.m, y: 1, z: op.z - .42 * op.s }; this.show = true; this.phase = 'feed'
+      Object.assign(this.ball, makeBall(), { x: c.x, y: 1.2, z: c.z, vx: 0, vz: 0, vy: (c.y - 1.2 + .5 * 9.81 * T * T) / T }) // a little toss up, then the feed
+      op.swing('fh', T, c, { x: 0 }, .4)
+      this.after(T, () => {
+        if (this.dead || this.phase !== 'feed') return
+        this.rally = 2; this.count.balls++
+        this.strike(1, { x: (side === 'fh' ? 1.75 : -1.6) * me.m + (random() - .5) * .3, z: 7.4 + (random() - .5) * .5 }, this.speed, 190, { from: c, margin: .35, pow: .35 })
+      })
+    })
+  }
+  planFor(i) { if (i === 0) super.planFor(0); else this.plan[1] = null } // the feeder never plays the ball back
+  swing(ev) {
+    const p = this.plan[0], b = this.phase === 'rally' && this.last === 1 && !this.pending && p, toss = this.phase === 'toss' && this.server === 0
+    if (toss) { const ms = round((this.tossAt - this.tossT + this.lat) * 1000); this.count.balls++; this.judge(ms, false); this.shotE = ms; return super.swing(ev) }
+    if (!b) return super.swing(ev)
+    const seen = p.t - this.t - this.early, off = seen + this.lat - .06, right = ev.type === p.side && !ev.wrong // seconds before (+) or after (-) the perfect moment
+    super.swing(ev)
+    if (!right || this.verdict) return
+    if (this.pending) this.judge(round(off * 1000), true)
+    else if (off < 0) this.judge(round(off * 1000), true) // past them already
+    else if (off < .7) this.hooks.drill?.({ kind: 'soon', ms: round(off * 1000) })
+  }
+  /** One verdict a ball. Your habit is the middle of your last dozen swings; the game leans that way for you. */
+  judge(ms, learn) {
+    const g = grade(ms); this.verdict = { ms, g }; this.log.push(ms); if (this.log.length > 10) this.log.shift()
+    if (abs(ms) <= 85) this.count.timed++
+    if (learn && this.learn && this.camera && abs(ms) < 420) {
+      this.habitLog.push(ms / 1000 + (this.bias || 0)); if (this.habitLog.length > 12) this.habitLog.shift()
+      if (this.habitLog.length >= 5) { this.bias = max(-.16, min(.16, median(this.habitLog))); this.hooks.learned?.(this.bias) }
+    }
+    this.hooks.drill?.({ kind: 'swing', ms, g })
+  }
+  fault() { this.hooks.call(this.tr('FAULT', 'FAUTE'), 'bad'); this.finish(1, 'fault') }
+  finish(w, why) {
+    if (this.phase === 'over') return
+    const c = this.count, v = this.verdict, struck = this.last === 0, good = struck && w === 0; this.over()
+    if (good) { c.in++; c.streak++; c.best = max(c.best, c.streak) } else c.streak = 0
+    if (good && c.streak % 5 === 0) this.cheer = this.sound.point(0, .4)
+    if (this.pace === 'auto' && this.drill !== 'serve') { // three good ones in a row: faster. Three misses: slower.
+      const ok = good && v && abs(v.ms) <= 85; this.run = ok ? max(1, this.run + 1) : good ? 0 : min(-1, this.run - 1); const g = this.gear
+      if (this.run >= 3) { this.gear = min(PACE.length - 1, g + 1); this.run = 0 } else if (this.run <= -3) { this.gear = max(0, g - 1); this.run = 0 }
+      if (this.gear !== g) this.hooks.drill?.({ kind: 'gear', up: this.gear > g })
+    }
+    this.hooks.drill?.({ kind: 'end', why: good ? 'in' : !v ? 'none' : struck ? why : 'missed', v })
+    this.hooks.score(); this.after(good ? .8 : 1.1, () => this.next())
+  }
+}

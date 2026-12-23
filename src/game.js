@@ -9,7 +9,7 @@ export const LEVELS = {
   normal: { label: 'Tour', pace: [22, 29], serve: 42, run: 6.1, err: .55, miss: .09, window: .34, reach: 1.2, assist: .18, iq: .75 },
   hard: { label: 'Champion', pace: [26, 35], serve: 53, run: 7.1, err: .36, miss: .05, window: .25, reach: 1, assist: 0, iq: .97 },
 }
-const LATENCY = .09 // camera exposure + pose inference
+const LATENCY = .09 // camera exposure + pose inference, until the real delay has been measured
 
 /** Signed distance of a bounce inside the lines (metres); negative is out. The ball only has to touch. */
 export function margin(x, z, side, box) {
@@ -27,7 +27,7 @@ export class Game {
     this.A = [me, opp]; this.score = new Score({ mode, first: random() < .5 ? 0 : 1 })
     this.ball = makeBall(); this.show = false; this.t = 0; this.acc = 0; this.scale = 1; this.challenges = [3, 3]; this.tally = { fh: [0, 0], bh: [0, 0] }; this.habit = 0
     this.stats = [{ aces: 0, df: 0, win: 0, fast: 0, pts: 0 }, { aces: 0, df: 0, win: 0, fast: 0, pts: 0 }]
-    this.trail = []; this.timers = []; this.aim = 0; this.lean = 0; this.phase = 'intro'
+    this.trail = []; this.timers = []; this.aim = 0; this.lean = 0; this.phase = 'intro'; this.early = this.lead = 0
     this.A[0].max = level === 'easy' ? 8.5 : level === 'normal' ? 7.5 : 6.8; this.A[1].max = this.L.run; this.run0 = this.A[0].max
     this.A[0].place(0, 12.6); this.A[1].place(0, -12.6)
     const srv = names[this.score.server], fr = slam.lang === 'fr'
@@ -102,6 +102,21 @@ export class Game {
     const bhAt = -this.A[0].m * this.box > 0 ? 3.4 : .6, x = this.box * (wide < .3 + this.L.iq * .3 ? bhAt : wide < .85 ? 4 - bhAt : 2), e = this.second ? .45 : 1.05
     this.strike(1, { x: x + gauss() * e, z: (this.second ? 5.2 : 5.75) + gauss() * e }, sp, this.second ? 330 : 130, { from: this.sc, margin: .05, pow: .8 })
   }
+  // ---- the camera's delay ------------------------------------------------------------------
+  /** Seconds between a movement and the game hearing of it, less your own habit of swinging early (+) or late (-). */
+  get lat() { return this.camera ? clamp(this.lag ?? LATENCY, .04, .34) - (this.bias || 0) : 0 }
+  /** What you see runs a touch ahead of what is true, by the camera's delay, so a swing that looks on time is on time. */
+  leadAt(left) {
+    const L = this.early, D = this.flight; if (!L || left > D) return 0
+    if (left > L) { const u = (D - left) / (D - L); return L * u * u * (3 - 2 * u) }
+    return L * max(0, (left + L / 4) / (L * 1.25)) // it slows through the hitting zone while the swing arrives
+  }
+  /** The ball as it should be drawn. */
+  get view() {
+    const b = this.ball, k = this.lead || 0, P = this.path; if (k < .002 || !P || this.phase !== 'rally' || this.last !== 1 || this.netTouch) return b
+    const f = (this.t - this.hitT + k) * 120 - 1, i = Math.floor(f), p = P[i], q = P[i + 1]; if (!p || !q) return b
+    return { ...b, x: lerp(p.x, q.x, f - i), y: lerp(p.y, q.y, f - i), z: lerp(p.z, q.z, f - i) }
+  }
   // ---- input -------------------------------------------------------------------------------
   want() {
     if (this.phase === 'toss' && this.server === 0 && this.tossT > .42) return 'serve'
@@ -114,11 +129,11 @@ export class Game {
   under() { const h = this.high; if (this.phase === 'rally' && this.last === 1 && !this.pending && h && h.t > this.t && !h.go) { h.go = true; this.A[0].go(h.ax, h.az, h.t - this.t) } }
   raise() { if (this.phase === 'await' && this.server === 0) this.toss() }
   swing(ev) {
-    const cam = this.camera, lat = cam ? LATENCY : 0
+    const cam = this.camera, lat = this.lat, slow = cam ? lat - LATENCY : 0 // slow: how much further behind this camera is than a quick one
     this.sound.whoosh(ev.power); this.hooks.swing(ev.power)
     if (this.phase === 'toss' && this.server === 0) {
       const e = (this.tossT - lat - this.tossAt) / .3, q = max(0, 1 - e * e), b = this.ball
-      if (b.y < 1.75 || abs(e) > 1.35) { this.hooks.call(this.tr('Mistimed', 'Raté'), 'soft'); return }
+      if (b.y < 1.75 - clamp(slow, 0, .2) * 3 || abs(e) > 1.35) { this.hooks.call(this.tr('Mistimed', 'Raté'), 'soft'); return }
       const c = { x: b.x, y: clamp(b.y, 2.05, 2.85), z: b.z }
       if (cam) this.A[0].swing('sv', 0, c)
       const p = ev.power * (this.second ? .72 : 1), sp = lerp(27, 58, p) * (.82 + .18 * q), miss = (1 - q) * 1.9 + p * p * .55 * (1 - this.L.assist * .6)
@@ -139,21 +154,21 @@ export class Game {
     }
     const p = this.plan[0]; if (!p) return
     if (ev.low && p.t - this.t < this.L.window) ev.type = p.side
-    const left = p.t - this.t, w = this.L.window
+    const left = p.t - this.t, w = this.L.window, seen = left - this.early, begun = seen + slow // seen: before the ball looked to arrive. begun: when the arm really started
     const a = this.A[0], b = this.ball
     if (ev.type !== p.side) { // moving the wrong way: early on it is a take-back, at the ball it is the wrong stroke
-      if (left > .16) return
+      if (begun > .16) return
       ev = { ...ev, wrong: true }
-    } else if (left > w) { // a full stroke at nothing. Club players may recover from it, nobody else does
-      if (this.L.assist < .3 && left < w + .14 && ev.power > .3) { this.plan[0] = null; this.shot = null; this.hooks.call(this.tr('Too early', 'Trop tôt'), 'soft'); this.note(p.side, 1); a.swing(p.side, 0, null, null, ev.power) }
+    } else if (begun > w) { // a full stroke at nothing. Club players may recover from it, nobody else does
+      if (this.L.assist < .3 && begun < w + .14 && ev.power > .3) { this.plan[0] = null; this.shot = null; this.hooks.call(this.tr('Too early', 'Trop tôt'), 'soft'); this.note(p.side, 1); a.swing(p.side, 0, null, null, ev.power) }
       return
     }
     const wait = clamp(left, cam ? .08 : 0, .3) // the camera gets a last look at where the swing is going before contact
     if (left < -.02) { // late: only if the ball is still in reach
       const dz = (b.z - a.z) * a.s, dx = abs(b.x - a.x)
-      if (dz > .55 + this.L.assist || dx > this.L.reach + .3 || b.y > 2.6) return
+      if (dz > .55 + this.L.assist || dx > this.L.reach + .3 || b.y > 2.6) { if (cam && !ev.wrong && this.toldAt !== this.hitT) { this.toldAt = this.hitT; this.hooks.call(this.tr('Too late', 'Trop tard'), 'soft') } return }
     }
-    const e = clamp((left + lat - .06) / (w * .75), -1, 1)
+    const e = clamp((seen + lat - .06) / (w * .75), -1, 1)
     this.pending = { t: this.t + wait, ev, e, side: p.side }
     const c = left > .02 ? p : b; a.swing(p.side, wait, c, { x: 0 }, ev.power, this.camera && (ev.prep ?? 1) < .34 ? 'basic' : ev.shot)
   }
@@ -245,6 +260,7 @@ export class Game {
       if (!best || c < best.c) best = { c, x: p.x, y: p.y, z: p.z, dt: p.t, t: this.t + p.t, side, ax, az, short: need - can }
     }
     this.plan[i] = best
+    if (i === 0) { this.path = S; this.lead = 0; this.flight = best?.dt || 0; this.early = best && this.camera ? clamp(.02 + this.lat, 0, min(.22, best.dt * .3)) : 0 }
     if (i === 0) { // is there a moment when it hangs at overhead height within reach?
       this.high = null; let hc = 9; if (this.rally > 1) for (const p of S) {
         if (p.n > 1 || p.vy > 0 || p.y < 1.95 || p.y > 2.7 || p.z < .8 || p.z > 15.5 || p.t < .25) continue
@@ -365,6 +381,7 @@ export class Game {
   // ---- frame -------------------------------------------------------------------------------
   update(dt) {
     dt *= this.scale; this.t += dt; this.feet()
+    { const p = this.plan?.[0], k = p && this.last === 1 && !this.high?.go ? this.leadAt(p.t - this.t) : 0; this.lead = this.last === 1 ? max(k, (this.lead || 0) - dt * 1.3) : 0 }
     for (const q of this.timers.filter(q => q.t <= this.t)) { this.timers.splice(this.timers.indexOf(q), 1); if (!this.dead) q.f() }
     const b = this.ball
     if (this.phase === 'query' && this.t > this.queryEnd) this.award(...this.held)

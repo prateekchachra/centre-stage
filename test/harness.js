@@ -2,7 +2,7 @@ import { Game } from '../src/game.js'
 import { Mover } from '../src/gait.js'
 globalThis.window = {}
 // A stand-in body and silent sound, so whole matches run headless and fast.
-const actor = s => Object.assign(new Mover(), { s, m: 1, x: 0, z: 0, vx: 0, vz: 0, ax: 0, az: 0, tx: 0, tz: 0, by: null, wait: 0, stroll: 0, max: 7, mood: 0, place(x, z) { this.x = this.tx = x; this.z = this.tz = z }, swing() {}, update(dt) { this.travel(dt) } })
+export const actor = s => Object.assign(new Mover(), { s, m: 1, x: 0, z: 0, vx: 0, vz: 0, ax: 0, az: 0, tx: 0, tz: 0, by: null, wait: 0, stroll: 0, max: 7, mood: 0, place(x, z) { this.x = this.tx = x; this.z = this.tz = z }, swing() {}, update(dt) { this.travel(dt) } })
 export function play(slam, level, skill, mode = 'short', size = 1) {
   const q = [], log = { rallies: [], lines: [], challenges: 0, faults: 0, serves: 0 }, no = () => {}
   let done = null, game

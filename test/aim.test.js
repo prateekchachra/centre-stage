@@ -5,13 +5,13 @@ import { solveDrop, predict, netHeight, speedOf } from '../src/physics.js'
 import { oneShot } from './harness.js'
 import { SLAMS } from '../src/slams.js'
 // A player in front of a 30 fps camera. The hand follows a curve through [x, y, z]: z is metres in front of the chest.
-const run = (path, want, lefty = false, noise = 0) => {
+const run = (path, want, lefty = false, noise = 0, fps = 30) => {
   const r = new SwingReader({ lefty }), ev = [], a = 4 / 3, k = .2 / .38; let n = 7; const rnd = () => ((n = n * 16807 % 2147483647) / 2147483647 - .5) * 2 * noise
   path.forEach(([x, y, z], i) => {
     const f = lefty ? -1 : 1, lm = Array.from({ length: 33 }, () => ({ x: .5, y: .5, z: 0, visibility: 1 })), put = (j, X, Y, Z = 0) => { lm[j] = { x: .5 - X * k / a, y: .4 - Y * k, z: -Z * k / a, visibility: 1 } }
     put(12, .19, 0); put(11, -.19, 0); put(0, 0, .22); put(14, .3, -.25); put(13, -.3, -.25)
     put(lefty ? 15 : 16, x * f + rnd(), y + rnd(), z + rnd() * 2); put(lefty ? 16 : 15, -.2 * f, -.4)
-    const e = r.feed(i / 30, lm, a, want); if (e && !e.wrong) ev.push(e)
+    const e = r.feed(i / fps, lm, a, want); if (e && !e.wrong) ev.push(e)
   })
   return ev
 }
@@ -49,4 +49,12 @@ test('inside a match the ball lands on the side the swing pointed to, for both h
 test('a clean drop shot in a match bounces twice before the service line', () => {
   let ok = 0, n = 0; for (const s of SLAMS) for (const aim of [-1, 0, 1]) for (let i = 0; i < 15; i++) { const o = oneShot(s, { shot: 'drop', power: .12, aim }), p = predict(o.ball, s.surf), a = p.find(q => q.n === 1), b = p.find(q => q.n > 1); n++; if (o.shot === 'drop' && a.z < 0 && b && b.z > -6.6) ok++ }
   assert.ok(ok / n > .95, `${ok} of ${n}`)
+})
+
+test('a fast camera reads the same strokes as a slow one', () => {
+  const at = (path, fps) => { const k = fps / 30, n = Math.floor((path.length - 1) * k); return Array.from({ length: n }, (_, i) => { const t = i / k, j = Math.floor(t), f = t - j; return path[j].map((v, c) => v + (path[j + 1][c] - v) * f) }) }
+  for (const fps of [20, 45, 60]) for (const side of ['fh', 'bh']) {
+    for (const w of ['line', 'cross']) { const ev = run(at(stroke(side, w, 8), fps), side, false, 0, fps); assert.equal(ev.length, 1, `${fps} ${side} ${w}: ${ev.length}`); assert.ok(fps < 30 ? ev[0].aim * (w === 'cross' ? 1 : -1) > .05 : way(ev[0].aim) === w, `${fps} ${side} ${w}: ${ev[0].aim}`); assert.equal(ev[0].shot === 'drop', false) }
+    const s = side === 'fh' ? 1 : -1, a = [.5 * s, .12, .05], b = [.3 * s, -.14, .34], ev = run(at([...hold(a, 8), ...curve([a, b], 7), ...hold(b, 8)], fps), side, false, 0, fps); assert.deepEqual(ev.map(e => e.shot), ['drop'], `${fps} ${side} drop`)
+  }
 })
