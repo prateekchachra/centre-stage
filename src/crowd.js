@@ -1,10 +1,10 @@
-// The crowd. Twelve dressed people are photographed at load from the 7 angles the court can see, in 6 poses, into an atlas of
+// The crowd. Twelve dressed people are photographed at load from the 7 angles the court can see, in 8 poses, into an atlas of
 // surface normals and material masks; every seat then draws one, relit live by the stadium's own lights.
 import * as THREE from 'three'
 import { Human } from './human.js'
 import { people } from './people.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-const CW = 176, CH = 288, YAWS = 7, POSES = 6, VARS = 12, COLS = 21, ROWS = 24, W = COLS * CW, H = ROWS * CH
+const CW = 156, CH = 256, YAWS = 7, POSES = 8, VARS = 12, COLS = 21, ROWS = 32, W = COLS * CW, H = ROWS * CH
 // world size of the picture and height of its lower edge above the floor, per pose
 const SIT = [.92, 1.5, 0], STAND = [1.36, 2.04, .38]
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
@@ -17,7 +17,7 @@ const VARIANTS = [
 // hands resting in different ways so neighbours do not match
 const REST = [[[.1, .72, -.36], [-.1, .7, -.37]], [[.2, .68, -.42], [-.2, .68, -.42]], [[.03, .86, -.27], [-.05, .82, -.25]], [[.12, .8, -.34], [-.02, .77, -.36]], [[.22, .66, -.3], [-.12, .7, -.4]], [[.02, .74, -.42], [-.03, .73, -.43]]]
 function pose(h, k, v) {
-  const p = h.pose, sit = k < 4, r = REST[(v * 5) % 6]; p.kneeR = p.kneeL = null
+  const p = h.pose, sit = k < 4 || k > 5, r = REST[(v * 5) % 6]; p.kneeR = p.kneeL = null
   if (sit) {
     const sp = .1 + (v % 4) * .03; p.hipY = .5; p.hipZ = 0; p.pitch = [.02, .2, -.08, .1, .32, .05][v % 6]; p.roll = ((v * 7) % 5 - 2) * .025; p.yaw = ((v * 3) % 5 - 2) * .06
     p.footR = V(sp + .04, 0, -.44 + (v % 3) * .06); p.footL = V(-sp - .04, 0, -.42 - (v % 2) * .07); p.kneeR = V(sp, .56, -.6); p.kneeL = V(-sp, .56, -.6)
@@ -27,6 +27,8 @@ function pose(h, k, v) {
   if (k === 0) p.look = V(-6.5, .4, -7); if (k === 1) p.look = V(6.5, .4, -7)
   if (k === 2) { p.handR = V(.13, 1.02, -.36); p.handL = V(-.13, 1.03, -.35) }
   if (k === 3) { p.handR = V(.035, 1.03, -.38); p.handL = V(-.035, 1.04, -.37) }
+  if (k === 6) { p.handR = V(.055, 1.2, -.36); p.handL = V(-.055, 1.2, -.36); p.look = V(0, 1.1, -9) } // filming
+  if (k === 7) { p.handR = V(.06, 1.15, -.23); p.pitch = -.06; p.look = V(0, 1.5, -9) } // a drink
   if (k === 4) { const up = v % 3; p.handR = up === 2 ? V(.05, 1.62, -.32) : V(.34, 2.0, -.12); p.handL = up === 0 ? V(-.33, 1.98, -.14) : up === 1 ? V(-.12, 1.25, -.33) : V(-.05, 1.6, -.33) }
   if (k === 5) { p.handR = v % 3 === 2 ? V(.15, 1.6, -.32) : V(.27, 2.02, -.2); p.handL = v % 3 === 0 ? V(-.26, 2.02, -.2) : V(-.16, 1.42, -.34) }
   p.rac = V(-.15, .95, -.25).normalize(); p.leftAxis = V(.15, .95, -.25).normalize(); p.leftOn = 0
@@ -85,6 +87,7 @@ export function crowdAtlas(gl) {
   for (let v = 0; v < VARS; v++) {
     const o = VARIANTS[v], h = new Human({ hair: o.hair, top: o.top, build: o.b || 1, person: o.person, cuff: false }); h.racquet.visible = false; h.root.scale.x *= o.w; h.root.scale.z *= o.w; scene.add(h.group)
     if (o.shades) { const e = people.eyeAt(o.person), nk = h.skel.boneInverses[11].elements; const g = new THREE.Mesh(shade, new THREE.MeshBasicMaterial()); g.position.set(0, e.y + nk[13], e.z + nk[14] - .014); g.userData.part = 8; h.head.add(g) }
+    const phone = new THREE.Mesh(new THREE.BoxGeometry(.15, .078, .01), new THREE.MeshBasicMaterial()), cup = new THREE.Mesh(new THREE.CylinderGeometry(.036, .029, .12, 12), new THREE.MeshBasicMaterial()); phone.userData.part = 8; phone.position.set(0, 1.25, -.4); cup.userData.part = 5; cup.position.set(.035, 1.2, -.27); h.group.add(phone, cup)
     const mats = []
     h.group.traverse(m => {
       if (!m.isMesh) return; const part = m.userData.part ?? 1, map = m.material.map || null, me = map?.userData.mean, lash = part === 3 && !m.material.alphaTest; m.material.dispose()
@@ -93,7 +96,7 @@ export function crowdAtlas(gl) {
     for (let pass = 0; pass < 2; pass++) {
       mats.forEach(m => m.uniforms.pass.value = pass); gl.setRenderTarget(tile); tile.scissorTest = false; tile.viewport.set(0, 0, tile.width, tile.height); gl.setRenderTarget(tile); gl.clear()
       for (let k = 0; k < POSES; k++) {
-        pose(h, k, v); h.apply(); const [w, hh, y0] = k < 4 ? SIT : STAND; cam.left = -w / 2; cam.right = w / 2; cam.bottom = y0; cam.top = y0 + hh; cam.updateProjectionMatrix()
+        pose(h, k, v); h.apply(); phone.visible = k === 6; cup.visible = k === 7; const [w, hh, y0] = k < 4 || k > 5 ? SIT : STAND; cam.left = -w / 2; cam.right = w / 2; cam.bottom = y0; cam.top = y0 + hh; cam.updateProjectionMatrix()
         for (let i = 0; i < YAWS; i++) { const a = (i - 3) * Math.PI / 6; cam.position.set(-Math.sin(a) * 6, .5, -Math.cos(a) * 6); cam.lookAt(0, .5, 0); cam.position.y = 0; tile.viewport.set(i * CW, k * CH, CW, CH); gl.setRenderTarget(tile); gl.render(scene, cam) }
       }
       const t = out[pass]; t.viewport.set((v % 3) * YAWS * CW, Math.floor(v / 3) * POSES * CH, YAWS * CW, POSES * CH)
@@ -105,31 +108,41 @@ export function crowdAtlas(gl) {
   tile.dispose(); gl.autoClear = keep.ac; gl.shadowMap.enabled = keep.sh; gl.setClearColor(keep.c, keep.a); gl.setRenderTarget(keep.rt)
   return atlas = out.map(t => t.texture)
 }
-export const crowdU = { time: { value: 0 }, cheer: { value: 0 }, ball: { value: V(0, 0, 0) }, clap: { value: 0 } }
+export const crowdU = { time: { value: 0 }, cheer: { value: 0 }, ball: { value: V(0, 0, 0) }, clap: { value: 0 }, wave: { value: 0 }, waveOn: { value: 0 } }
 export function crowdMaterial(gl, night) {
   const [mask, norm] = crowdAtlas(gl), m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaToCoverage: true })
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uT: crowdU.time, uCheer: crowdU.cheer, uBall: crowdU.ball, uClap: crowdU.clap, tM: { value: mask }, tN: { value: norm }, uDim: { value: night ? .5 : 1 } })
+    Object.assign(sh.uniforms, { uT: crowdU.time, uCheer: crowdU.cheer, uBall: crowdU.ball, uClap: crowdU.clap, uWave: crowdU.wave, uWaveOn: crowdU.waveOn, tM: { value: mask }, tN: { value: norm }, uDim: { value: night ? .5 : 1 } })
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-attribute vec3 cShirt,cSkin,cPants,cHair,cAlt; attribute vec4 info; uniform float uT,uCheer,uClap; uniform vec3 uBall;
+attribute vec3 cShirt,cSkin,cPants,cHair,cAlt; attribute vec4 info; uniform float uT,uCheer,uClap,uWave,uWaveOn; uniform vec3 uBall; varying float vFl;
 varying vec2 vQ; varying vec4 vCell; varying float vMix,vPat,vH; varying vec3 vRt,vFw; varying vec3 cS,cK,cP,cH,cA;`)
       .replace('#include <beginnormal_vertex>', `
 vec3 wp=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz; vec3 toC=cameraPosition-wp; toC.y=0.; toC=normalize(toC); vec3 rt=vec3(toC.z,0.,-toC.x);
 float sd=info.y, flip=info.w; vec3 objectNormal=toC;`)
       .replace('#include <begin_vertex>', `
-float ph=uT+sd*37.; float stand=step(sd*.92+.04,uCheer); float clapping=step(fract(sd*3.7)*.96+.02,uClap);
+// Every spectator is always between two pictures of themselves, so nothing ever snaps.
+float ph=uT+sd*37., up=sd*.88+.05, wave=pow(max(0.,cos(atan(wp.z,wp.x)-uWave)),26.)*uWaveOn*step(.12,fract(sd*23.)), rise=max(smoothstep(up,up+.09,uCheer),smoothstep(.12,.75,wave)); float cl=fract(sd*3.7)*.9+.03, clapIn=smoothstep(cl,cl+.07,uClap);
 // heads follow the ball from side to side, each with their own reaction time
-vec3 rgt=vec3(cos(info.x),0.,-sin(info.x)); float side=dot(uBall-wp,rgt)*flip; float wand=step(.93,fract(sd*91.+floor(uT*.13+sd*9.)*.37)); float lookR=step(sin(sd*50.)*1.6,wand>.5?-side:side);
-float pose=stand>.5?4.+step(.5,fract(uT*(1.6+fract(sd*5.)*.9)+sd*9.)):clapping>.5?2.+step(.5,fract(uT*(3.2+fract(sd*7.)*1.3)+sd*13.)):lookR;
-vec3 S=pose<3.5?vec3(${SIT.join(',')}):vec3(${STAND.map(v => v.toFixed(2)).join(',')}); 
-float a=atan(-toC.x,-toC.z)-info.x; a=mod(a+3.14159,6.28318)-3.14159; a*=flip; float yi=clamp(a/.5236+3.,0.,5.999); float y0=floor(yi), y1=y0+1.; vMix=smoothstep(.44,.56,yi-y0);
-vec2 base=vec2(mod(info.z,3.)*${YAWS}.,floor(info.z/3.)*${POSES}.+pose); vCell=vec4(base.x+y0,base.y,base.x+y1,base.y);
+vec3 rgt=vec3(cos(info.x),0.,-sin(info.x)); float side=dot(uBall-wp,rgt)*flip; float look=smoothstep(-1.5,1.5,side-sin(sd*50.)*1.6);
+// now and then somebody films, drinks, or turns to a neighbour for a word
+float per=7.+fract(sd*61.)*9., tm=uT/per+sd*17., slot=fract(sin(floor(tm)*12.98+sd*78.2)*4375.5), fr=fract(tm), busy=smoothstep(0.,.05,fr)*smoothstep(1.,.95,fr);
+float p0=0., p1=1., k=look, clapRate=13.+fract(sd*7.)*6., beat=sin(uT*clapRate+sd*40.);
+if(slot>.8){ p0=look>.5?1.:0.; p1=slot>.91?7.:6.; k=busy; } else if(slot>.62){ k=mix(look,fract(sd*31.)>.5?1.:0.,busy); }
+if(clapIn>.001){ if(clapIn<.98){ p0=k>.5?p1:p0; p1=2.; k=clapIn; } else { p0=2.; p1=3.; k=smoothstep(-.6,.6,beat); } }
+float stand=step(.02,rise); if(stand>.5){ p0=4.; p1=5.; k=smoothstep(-.8,.8,sin(uT*(4.5+fract(sd*5.)*3.5)+sd*9.)); }
+vec3 S=stand<.5?vec3(${SIT.join(',')}):vec3(${STAND.map(v => v.toFixed(2)).join(',')});
+float a=atan(-toC.x,-toC.z)-info.x; a=mod(a+3.14159,6.28318)-3.14159; a*=flip; float yi=clamp(a/.5236+3.,0.,5.999), y0=floor(yi), yn=floor(yi+.5);
+vec2 base=vec2(mod(info.z,3.)*${YAWS}.,floor(info.z/3.)*${POSES}.);
+if(k>.02&&k<.98){ vMix=k; vCell=vec4(base.x+yn,base.y+p0,base.x+yn,base.y+p1); } else { float ps=k>.5?p1:p0; vMix=smoothstep(.44,.56,yi-y0); vCell=vec4(base.x+y0,base.y+ps,base.x+y0+1.,base.y+ps); }
+vFl=p1==6.&&k>.98&&stand<.5?step(.965,fract(sin(floor(uT*9.)*3.1+sd*913.)*437.5)):0.;
 vQ=vec2(uv.x,uv.y); if(flip<0.) vQ.x=1.-vQ.x;
-float sway=sin(uT*(.5+sd*.6)+sd*60.)*.012+(stand>.5?sin(ph*5.)*.025:0.); float bob=stand>.5?abs(sin(ph*5.2))*.06:sin(ph*1.1)*.004;
-vec3 transformed=rt*((uv.x-.5)*S.x+sway*uv.y)+vec3(0.,S.z+uv.y*S.y+bob,0.)+toC*(pose<3.5?mix(.42,.05,smoothstep(.12,.42,uv.y)):uv.y*.05);
+float live=1.+.8*uClap, lean=(sin(uT*(.42+sd*.5)+sd*60.)*.034+sin(uT*(.19+fract(sd*13.)*.2)+sd*19.)*.04)*live, nod=sin(uT*(.6+fract(sd*29.)*.7)+sd*33.)*.03*live;
+if(slot>.62&&slot<.8) lean+=(fract(sd*31.)>.5?.09:-.09)*busy*flip; // leaning in to talk
+float sway=lean*uv.y*uv.y+stand*sin(ph*2.6)*.07*uv.y, bob=stand>.5?abs(sin(uT*(4.5+fract(sd*5.)*2.)+sd*11.))*.075*rise-(1.-rise)*.46:sin(ph*1.3)*.005+clapIn*beat*.006;
+vec3 transformed=rt*((uv.x-.5)*S.x+sway)+vec3(0.,S.z+uv.y*S.y+bob,0.)+toC*(stand<.5?mix(.42,.05+nod*uv.y,smoothstep(.12,.42,uv.y)):uv.y*.05);
 vRt=rt*flip; vFw=toC; vH=S.z+uv.y*S.y; vPat=fract(sd*17.3); cS=cShirt;cK=cSkin;cP=cPants;cH=cHair;cA=cAlt;`)
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec2 vQ; varying vec4 vCell; varying float vMix,vPat,vH; varying vec3 vRt,vFw; varying vec3 cS,cK,cP,cH,cA; uniform sampler2D tM,tN; uniform float uDim; vec4 nT;
+varying vec2 vQ; varying vec4 vCell; varying float vMix,vPat,vH; varying vec3 vRt,vFw; varying vec3 cS,cK,cP,cH,cA; uniform sampler2D tM,tN; uniform float uDim; vec4 nT; varying float vFl;
 vec4 cell(sampler2D t,vec2 c,vec2 dx,vec2 dy){ vec2 q=clamp(vQ,.012,.988); return textureGrad(t,(c+q)/vec2(${COLS}.,${ROWS}.),dx,dy); }`)
       .replace('#include <color_fragment>', `
 vec2 sc=vec2(${COLS}.,${ROWS}.); vec2 dx=dFdx(vQ)/sc*.72, dy=dFdy(vQ)/sc*.72;
@@ -137,9 +150,26 @@ vec4 mk=mix(cell(tM,vCell.xy,dx,dy),cell(tM,vCell.zw,dx,dy),vMix); nT=mix(cell(t
 float al=mk.a; if(al<.12) discard; mk/=al; nT/=al; 
 float pat=nT.a;
 vec3 sh=mix(cS,cA,pat); float ot=max(0.,1.-mk.r-mk.g-mk.b);
-vec3 col=(sh*mk.r+cK*mk.g+cP*mk.b+cH*ot)*nT.b*1.62; col*=.5+.5*smoothstep(.3,.95,vH); diffuseColor=vec4(col*uDim,clamp((al-.12)/.7,0.,1.));`)
+vec3 col=(sh*mk.r+cK*mk.g+cP*mk.b+cH*ot)*nT.b*1.62; col*=.5+.5*smoothstep(.3,.95,vH); diffuseColor=vec4(col*uDim,clamp((al-.12)/.7,0.,1.)); if(vFl>.5) totalEmissiveRadiance+=vec3(1.,1.02,1.1)*mix(16.,5.,uDim)*smoothstep(.07,.0,length((vQ-vec2(.5,.835))*vec2(1.,1.63)));`)
       .replace('#include <normal_fragment_begin>', `vec2 nq=nT.xy*2.-1.; vec3 wn=normalize(vRt*nq.x+vec3(0.,nq.y,0.)+vFw*sqrt(max(.03,1.-dot(nq,nq)))); vec3 normal=normalize((viewMatrix*vec4(wn,0.)).xyz); vec3 nonPerturbedNormal=normal;`)
   }
-  m.customProgramCacheKey = () => 'crowd' + night
+  m.customProgramCacheKey = () => 'crowd2' + night
   return m
+}
+
+/** A few flags in the stands: they idle on the breeze and swing hard when the crowd is up. */
+export function crowdFlags(spots, colours, rnd) {
+  const n = spots.length, g = new THREE.PlaneGeometry(1.15, .72, 12, 4).translate(.575, 1.02, 0), pole = new THREE.PlaneGeometry(.028, 1.5).translate(0, .63, 0), c1 = new Float32Array(n * 3), c2 = new Float32Array(n * 3), info = new Float32Array(n * 2), C = new THREE.Color()
+  const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), all = mergeGeometries([g, pole.clone()]), isPole = new Float32Array(all.attributes.position.count).fill(1); isPole.fill(0, 0, g.attributes.position.count); all.setAttribute('pole', new THREE.BufferAttribute(isPole, 1))
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uT: crowdU.time, uCheer: crowdU.cheer })
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 c1,c2; attribute vec2 info; attribute float pole; uniform float uT,uCheer; varying vec3 vA,vB; varying vec2 vF; varying float vPole;')
+      .replace('#include <beginnormal_vertex>', 'float u=position.x/1.15, w1=u*6.-uT*(6.+info.x*2.)+info.x*30.; float dz=.13*u*cos(w1)*6.*(1.-pole); vec3 objectNormal=normalize(vec3(-dz,.15*sin(w1*.6),1.));')
+      .replace('#include <begin_vertex>', 'vec3 transformed=position; transformed.z+=(1.-pole)*u*(.13*sin(w1)+.05*sin(w1*2.1+position.y*4.)); transformed.y-=(1.-pole)*u*u*.12; float A=.16+.62*uCheer, q=sin(uT*(1.3+info.x*.8+uCheer*2.2)+info.x*40.)*A+info.y; float cq=cos(q),sq=sin(q); transformed.xy=vec2(cq*transformed.x+sq*transformed.y,cq*transformed.y-sq*transformed.x); transformed.y+=1.05+.25*uCheer; vA=c1; vB=c2; vF=uv; vPole=pole;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vA,vB; varying vec2 vF; varying float vPole;').replace('#include <color_fragment>', 'diffuseColor.rgb=vPole>.5?vec3(.6,.58,.54):mix(vA,vB,step(.5,vF.y));')
+  }
+  m.customProgramCacheKey = () => 'flags'
+  const im = new THREE.InstancedMesh(all, m, n), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), U = V(0, 1, 0), S = V(1, 1, 1)
+  spots.forEach((q, i) => { im.setMatrixAt(i, M.compose(V(q.x, q.y, q.z), Q.setFromAxisAngle(U, q.yaw + (rnd() - .5) * .8), S)); C.set(colours[rnd() * colours.length | 0]).toArray(c1, i * 3); C.set(rnd() < .5 ? '#f4f2ea' : colours[rnd() * colours.length | 0]).toArray(c2, i * 3); info.set([rnd(), (rnd() - .5) * .5], i * 2) })
+  all.setAttribute('c1', new THREE.InstancedBufferAttribute(c1, 3)); all.setAttribute('c2', new THREE.InstancedBufferAttribute(c2, 3)); all.setAttribute('info', new THREE.InstancedBufferAttribute(info, 2)); im.frustumCulled = false; return im
 }

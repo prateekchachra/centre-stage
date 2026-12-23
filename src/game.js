@@ -365,7 +365,7 @@ export class Game {
     for (const q of this.timers.filter(q => q.t <= this.t)) { this.timers.splice(this.timers.indexOf(q), 1); if (!this.dead) q.f() }
     const b = this.ball
     if (this.phase === 'query' && this.t > this.queryEnd) this.award(...this.held)
-    this.A.forEach((a, i) => { a.holding = this.server === i && (this.phase === 'await' || this.phase === 'ready' && a.there); a.serving = this.server === i && (this.phase === 'await' || this.phase === 'toss') })
+    this.A.forEach((a, i) => { a.holding = this.server === i && (this.phase === 'await' || this.phase === 'ready' && a.there); a.tossing = this.server === i && this.phase === 'toss' && this.tossT < 0; a.serving = this.server === i && (this.phase === 'await' || this.phase === 'toss') })
     if (this.phase === 'await') return this.hold(dt)
     if (this.phase === 'toss') {
       this.tossT += dt

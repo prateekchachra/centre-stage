@@ -109,7 +109,7 @@ def carve(F):
         q = p.copy()
         for _ in range(rounds): z = mean(q); z[rim] = q[rim]; q = z
         def normals(v): fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]); o = np.stack([sum(np.bincount(f[:, a], fn[:, d], N) for a in range(3)) for d in range(3)], 1); return o / np.maximum(np.linalg.norm(o, axis=1, keepdims=True), 1e-12)
-        base = normals(p); sg = np.sign((base[w] * old).sum(1).mean()); keep = (1 - near)[:, None]; deep = normals(p + (p - q) * gain * keep); add = (deep - base) * sg
+        base = normals(p); sg = np.sign((base[w] * old).sum(1).mean()); keep = (1 - near)[:, None]; soft = 1 - .85 * np.clip((np.abs(p[:, 0]) - .5) / .03, 0, 1) if k == 'body' else np.ones(N); near = 1 - (1 - near) * soft; keep = keep * soft[:, None]; deep = normals(p + (p - q) * gain * keep); add = (deep - base) * sg
         nn = old + add[w]; nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9); h = ((p - q) * base * sg).sum(1) * (1 - near); h = h / (np.percentile(np.abs(h), 92) + 1e-9)
         a = np.round(np.clip(nn, -1, 1) * 32767).astype('<i2').tobytes(); blob[m['nor'][0]:m['nor'][0] + len(a)] = a; m['cav'] = [len(blob), len(P)]; blob += np.round(np.clip(.5 + .5 * h, 0, 1)[w] * 255).astype('u1').tobytes(); print('CARVE', k, 'turned', round(float(np.degrees(np.arccos(np.clip((nn * old).sum(1), -1, 1))).mean()), 1), 'deg')
     blob += b'\0' * (-len(blob) % 4); H['carved'] = 1; hj = json.dumps(H).encode(); hj += b' ' * (-(len(hj) + 4) % 4); open(F, 'wb').write(gzip.compress(len(hj).to_bytes(4, 'little') + hj + bytes(blob), 6))

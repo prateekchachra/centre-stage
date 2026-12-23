@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { courtMaterial, skyMaterial } from './court.js'
 import { netHeight } from './physics.js'
 import { Human } from './human.js'
-import { crowdMaterial, crowdU } from './crowd.js'
+import { crowdMaterial, crowdU, crowdFlags } from './crowd.js'
 export { crowdU }
 const { PI, sin, cos, max, min, abs, hypot } = Math
 let seed = 7
@@ -89,6 +89,7 @@ function crowd(s, seats, group, gl) {
     im.computeBoundingSphere(); im.boundingSphere.radius += 2; st.computeBoundingSphere(); im.receiveShadow = st.receiveShadow = true
     group.add(im, st); total += full.length
   }
+  group.add(crowdFlags(seats.filter(() => rnd() < 26 / seats.length), wardrobe(s).slice(-4), rnd))
   return total
 }
 

@@ -63,7 +63,7 @@ export class Actor extends Mover {
   split() { if (this.tw > .5) return; if (!this.stroke || this.stroke.t > .35) this.hop = 0 }
   dribble() { this.dr = 0 }
   /** World position of a ball resting in the fingers of the free hand. */
-  tossHand() { const v = this.h.root.localToWorld(this.h.P.L.clone().add(this.holding && (this.dr ?? 9) < .5 ? V(0, -.045, -.02) : V(0, .05, -.03))); return { x: v.x, y: v.y, z: v.z } }
+  tossHand() { const v = this.h.root.localToWorld(this.h.palmSpot()); return { x: v.x, y: v.y, z: v.z } }
   /** Watches each shoe for landings and slides, and tells the court about them. */
   soles(dt) {
     if (!this.onFoot) return
@@ -146,6 +146,10 @@ export class Actor extends Mover {
       this.mood *= exp(-dt * .45); const c = max(0, this.mood), s = max(0, -this.mood), k = min(1, c * 1.6) * (1 - wk), pump = Math.sin(min(1, (this.moodT = (this.moodT || 0) + dt) * .9 % 1) * Math.PI * 2)
       p.handL.lerp(V(-.27, 1.34 - .09 * pump, -.34), k); if (k > .3) p.leftOn = 0; pitch += s * .24 + k * .05 * pump; w = 1
     }
+    // what the free hand is doing: cradling the ball, letting it go, balancing, pumping a fist, or just hanging
+    if (sv && raw < -.2) p.leftAxis = V(-.9, .35, .1).normalize() // palm up under the ball
+    else if (sv || st && !kf.on) p.leftAxis = V(-.1, .85, -.5).normalize()
+    p.shapeL = this.tossing || this.holding && this.hw > .3 && (this.dr < .04 || this.dr > .4) ? 'ball' : this.holding ? 'release' : sv ? raw < -.6 ? 'release' : raw < -.1 ? 'open' : 'relax' : this.mood > .25 ? 'fist' : st && !kf.on ? 'open' : null
     // springs carry the body from pose to pose; they tighten only through the ball
     const hot = st ? ss(-.34, -.1, raw) * ss(.42, .16, raw) : 0; O.w += ((sv ? 26 : 17) + hot * 95 - O.w) * (1 - exp(-dt * 22))
     O.hand.to(p.handR, O.w, dt); O.rac.to(p.rac, O.w, dt).normalize(); O.left.to(p.handL, max(16, O.w * .7), dt); p.yaw = spring(O.yaw, yaw, 13 + hot * 60, dt); p.pelvisYaw = spring(O.pel, pel, 13 + hot * 50, dt) + hips
@@ -173,7 +177,7 @@ export class Actor extends Mover {
       const v = this.hv.clone().multiplyScalar(-.055), fast = min(1, this.hv.length() / 4)
       p.rac.lerp(T.faR.clone().multiplyScalar(.8).add(V(-.1, .75 * (1 - fast), -.25 * (1 - fast))).add(v).normalize(), w).normalize()
       if (this.gripD) p.rac.lerp(this.gripD, .55 * w * (1 - .4 * fast)).normalize()
-      p.leftAxis = T.faL.clone().multiplyScalar(-.2).add(V(.2, .9, -.3)).normalize()
+      p.leftAxis = V(.2, .9, -.3).normalize()
       if (fast > .3) p.face.copy(this.hv).normalize()
       this.lg = (this.lg || 0) + ((T.legs ? 1 : 0) - (this.lg || 0)) * (1 - exp(-dt * 6)); const lw = this.lg * w * (1 - ss(.5, 1.4, sp)) * (1 - low)
       if (lw > .01) {

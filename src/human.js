@@ -186,8 +186,26 @@ for (const [b, a, c, p] of [['ua', 'sh', 'el', elbowPole], ['fa', 'el', 'wr', el
 // Hand frame: y along the grip, z back toward the wrist, origin in the middle of the fist.
 const HAND = {}
 for (const s of ['R', 'L']) {
-  const m = s === 'L' ? mir : v => v, g = k => m(V(...RIG.grip[k])), y = g('k').normalize(), back = g('fwd').negate(), q = frame(y, back, new THREE.Quaternion()), c = g('c')
+  const m = s === 'L' ? mir : v => v, g = k => m(V(...RIG.grip[k])), y = g('k').normalize(), back = g('fwd').negate(), q = frame(y, back, new THREE.Quaternion()), c = g('c').addScaledVector(g('palm'), .004) // the handle rests on the palm, not in it
   HAND[s] = { q, c, wrist: m(J.wr).clone().sub(c).applyQuaternion(q.clone().invert()), inv: new THREE.Matrix4().compose(c, q, V(1, 1, 1)).invert(), iq: q.clone().invert(), axis: m(J.wr).clone().sub(m(J.el)).normalize() }
+}
+// Fingers: three joints each, bent in the hand's own frame. Angles in degrees: root, middle, tip, fan (thumb: root, across the palm, middle, tip).
+export const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'], FJ = {}
+for (const s of ['R', 'L']) {
+  const m = s === 'L' ? mir : v => v, { q, c, iq } = HAND[s], at = v => m(V(...v)).sub(c).applyQuaternion(iq), dir = v => m(V(...v)).applyQuaternion(iq), turn = v => dir(v).multiplyScalar(s === 'L' ? -1 : 1), F = RIG.hand // turning axes flip in a mirror
+  HAND[s].palm = dir(F.palm).normalize()
+  FJ[s] = FINGERS.map(f => { const j = F.fingers[f].map(at); return { f, bones: [1, 2, 3].map(i => f + i + s), at: [j[0], j[1].clone().sub(j[0]), j[2].clone().sub(j[1])], ax: turn(f === 'thumb' ? F.ta : F.ax), ax2: turn(f === 'thumb' ? F.tf : F.palm) } })
+  for (const k of FJ[s]) k.half = k.bones.map(n => n.slice(0, -1) + 'h' + s), k.inv = k.bones.map((_, i) => new THREE.Matrix4().compose(m(V(...F.fingers[k.f][i])), q, V(1, 1, 1)).invert())
+}
+export const HANDS = {
+  grip: [[20, 26, 26, 38], [44, 60, 34, -9], [56, 72, 42, -2], [62, 76, 44, 2], [64, 74, 44, 5]], // first finger a little apart, up the handle
+  loose: [[14, 18, 18, 22], [32, 44, 24, -10], [42, 54, 30, -3], [48, 60, 32, 2], [48, 58, 32, 6]],
+  relax: [[8, 10, 12, 16], [15, 24, 12, -2], [23, 30, 16, 0], [29, 33, 18, 1], [32, 32, 18, 3]],
+  open: [[-4, -4, 6, 8], [4, 12, 6, -7], [7, 15, 8, -1], [10, 18, 9, 4], [11, 20, 10, 10]],
+  ball: [[12, 24, 20, 20], [26, 36, 22, -9], [30, 38, 22, -2], [34, 40, 24, 4], [38, 42, 24, 9]],
+  release: [[-8, -8, 2, 4], [-4, 6, 3, -9], [-3, 7, 4, -2], [-2, 8, 4, 5], [0, 10, 5, 12]],
+  fist: [[24, 34, 30, 44], [66, 88, 52, 0], [70, 90, 54, 0], [72, 90, 54, 0], [74, 88, 54, 0]],
+  flat: [[4, 2, 6, 6], [5, 8, 4, 0], [6, 8, 4, 0], [7, 9, 5, 0], [8, 10, 5, 1]],
 }
 const REST = { pelvis: J.pelvis, spine: J.spine, chest: J.chest, uaR: J.sh, faR: J.el, uaL: mir(J.sh), faL: mir(J.el), thR: J.hip, shR: J.kn, thL: mir(J.hip), shL: mir(J.kn), head: J.neck, footR: J.an, footL: mir(J.an), twR: J.el, twL: mir(J.el), handR: HAND.R.c, handL: HAND.L.c }
 const o3 = { sh: V().subVectors(J.sh, J.chest), nk: V().subVectors(J.neck, J.chest), hip: V().subVectors(J.hip, J.pelvis) }
@@ -201,9 +219,10 @@ export class Human {
     if (alive) this.cloth = new Cloth()
     this.group = new THREE.Group()
     this.root = new THREE.Group(); this.group.add(this.root)
-    this.bones = BONES.map(n => { const b = new THREE.Bone(); b.name = n; b.position.copy(REST[n]); this.root.add(b); return b })
+    this.bones = BONES.map(n => { const b = new THREE.Bone(); b.name = n; if (REST[n]) { b.position.copy(REST[n]); this.root.add(b) } return b })
     this.bone = Object.fromEntries(BONES.map((n, i) => [n, this.bones[i]]))
-    this.skel = new THREE.Skeleton(this.bones, BONES.map(n => n === 'handR' ? HAND.R.inv : n === 'handL' ? HAND.L.inv : new THREE.Matrix4().makeTranslation(-REST[n].x, -REST[n].y, -REST[n].z)))
+    const inv = {}; for (const s of ['R', 'L']) for (const k of FJ[s]) k.bones.forEach((n, i) => { const b = this.bone[n]; b.position.copy(k.at[i]); (i ? this.bone[k.bones[i - 1]] : this.bone['hand' + s]).add(b); inv[n] = inv[k.half[i]] = k.inv[i]; const h = this.bone[k.half[i]]; if (h) { h.position.copy(b.position); b.parent.add(h) } })
+    this.skel = new THREE.Skeleton(this.bones, BONES.map(n => inv[n] ? inv[n].clone() : n === 'handR' ? HAND.R.inv : n === 'handL' ? HAND.L.inv : new THREE.Matrix4().makeTranslation(-REST[n].x, -REST[n].y, -REST[n].z)))
     for (const n of ['head', 'handR', 'handL', 'footR', 'footL']) this[n] = this.bone[n]
     this.racquet = makeRacquet(); this.root.add(this.racquet)
     this.P = { R: V(), L: V() }; this.ankle = people.ankle
@@ -260,6 +279,23 @@ export class Human {
     const side = V().crossVectors(d, c), a = Math.atan2(n.dot(side), n.dot(c)), s = clamp(a * (1 - Math.exp(-this.dt * rate * sure)), -this.dt * 26, this.dt * 26)
     return o.copy(c.multiplyScalar(Math.cos(s)).addScaledVector(side, sin(s)))
   }
+  /** Bends the fingers toward a hand shape. The little finger leads and the first finger follows, as in a real hand. */
+  fingers(s, shape, rate = 13) {
+    const M = (this.mem ??= {})['f' + s] ??= FINGERS.map(() => [0, 0, 0, 0].map(() => ({ x: null, v: 0 }))), dt = this.dt, T = HANDS[shape] || HANDS.relax, r = Math.PI / 180, qa = new THREE.Quaternion(), life = dt ? this.life = (this.life || 0) + dt * .5 : 0
+    FJ[s].forEach((k, i) => {
+      const a = M[i].map((o, j) => { const to = T[i][j] + (shape === 'relax' || shape === 'open' ? sin(life * (1.1 + i * .13) + i * .7 + j * .5) * 1.6 : 0); if (dt && o.x !== null) return spring(o, to, rate * (.82 + i * .09), dt); o.v = 0; return o.x = to }), b = k.bones.map(n => this.bone[n])
+      if (i) { b[0].quaternion.setFromAxisAngle(k.ax2, a[3] * r).multiply(qa.setFromAxisAngle(k.ax, a[0] * r)); b[1].quaternion.setFromAxisAngle(k.ax, a[1] * r); b[2].quaternion.setFromAxisAngle(k.ax, a[2] * r) }
+      else { b[0].quaternion.setFromAxisAngle(k.ax2, a[1] * r).multiply(qa.setFromAxisAngle(k.ax, a[0] * r)); b[1].quaternion.setFromAxisAngle(k.ax, a[2] * r); b[2].quaternion.setFromAxisAngle(k.ax, a[3] * r) }
+      k.half.forEach((n, j) => this.bone[n]?.quaternion.identity().slerp(b[j].quaternion, .5))
+    })
+  }
+  /** Keeps a wrist inside what a wrist can do: `axis` runs across the knuckles, `fa` along the forearm. */
+  wristed(s, axis, fa, free) {
+    const a = Math.asin(clamp(axis.dot(fa), -1, 1)), t = free ? clamp(a, -.16, .16) : a - clamp(a, -.5, .5) // a handle can also lie slantwise across the palm
+    return this.steer('ax' + s, fa, axis, 22).clone().multiplyScalar(Math.cos(t)).addScaledVector(fa, sin(t)).normalize()
+  }
+  /** Where a ball sits in the free hand, in the root's space. */
+  palmSpot(out = V()) { const h = this.bone.handL; return out.copy(HAND.L.palm).multiplyScalar(.012).add(V(0, .004, -.012)).applyQuaternion(h.quaternion).add(h.position) }
   limb(a, b, from, to, l1, l2, pole, out) {
     const d = V().subVectors(to, from), L0 = l1 + l2 - .002, raw = d.length(), so = .03, len = max(.06, raw > L0 - so ? L0 - so * Math.exp(-(raw - L0 + so) / so) : raw); d.normalize() // joints ease into full stretch instead of snapping straight
     const x = (l1 * l1 - l2 * l2 + len * len) / (2 * len), h = Math.sqrt(max(0, l1 * l1 - x * x))
@@ -294,7 +330,7 @@ export class Human {
     }
     const tk = p.track
     const rq = this.racquet
-    const arm = (s, grip, axis, hand, pole, tk) => {
+    const arm = (s, grip, axis, hand, pole, tk, free) => {
       const m = s === 'R' ? 1 : -1
       const lift = ss(1.75, 2.15, grip.y) * .06
       const sh = at(ch, qc, V(o3.sh.x * m, o3.sh.y + lift, o3.sh.z))
@@ -305,13 +341,17 @@ export class Human {
         if (s === 'R' && p.magnet > 0) pull(grip)
       } else if (s === 'R' && p.magnet > 0) pull(grip)
       const toSh = V().subVectors(pole ? V().copy(pole) : V().copy(sh).add(V(m * .12, -.25, .1)), grip)
-      frame(axis, this.steer('h' + s, axis, toSh, 20), hand.quaternion); hand.position.copy(grip)
+      const M = this.mem, was = this.dt && M['el' + s]
+      for (let i = was ? 2 : 0; i < 3; i++) { // the hand follows the line of the forearm, the forearm ends at the hand
+      const el = M['el' + s], w0 = M['wr' + s], fa = el ? V().subVectors(w0, el).normalize() : V().copy(toSh).normalize().negate(), k = this.wristed(s, axis, fa, free)
+      frame(k, this.steer('h' + s, k, el ? V().subVectors(el, w0) : toSh, 20), hand.quaternion); hand.position.copy(grip)
       const wr = V().copy(HAND[s].wrist)
       wr.applyQuaternion(hand.quaternion).add(grip)
       const pv = pole ? V().copy(pole).sub(V().addVectors(sh, wr).multiplyScalar(.5)) : V(m * .55, -.75, .45)
       const end = V()
-      this.limb('ua' + s, 'fa' + s, sh, wr, L.ua, L.fa, pv, end)
+      ;(M['el' + s] ??= V()).copy(this.limb('ua' + s, 'fa' + s, sh, wr, L.ua, L.fa, pv, end)); (M['wr' + s] ??= V()).copy(end)
       hand.position.add(end.sub(wr)) // keep the hand on the arm when the target is out of reach
+      }
       // skin along the forearm turns with the hand, most of it near the wrist
       const D = this.bone['fa' + s], tw = this.bone['tw' + s], q = D.quaternion.clone().invert().multiply(hand.quaternion).multiply(HAND[s].iq), ax = HAND[s].axis; let c = q.x * ax.x + q.y * ax.y + q.z * ax.z, w = q.w; if (w < 0) { c = -c; w = -w }
       const ang = clamp(2 * Math.atan2(c, w), -2.2, 2.2) * .62; tw.position.copy(D.position); tw.quaternion.copy(D.quaternion).multiply(q.setFromAxisAngle(ax, ang))
@@ -323,7 +363,8 @@ export class Human {
     if (p.twirl) rq.rotateY(p.twirl) // turned over in loose fingers
     const on = p.leftW ?? (p.leftOn ? 1 : 0), la = V().copy(p.leftAxis || V(-.25, .75, -.55).normalize()) // the free hand eases on to the handle and off it again
     if (on > .001) { la.lerp(p.rac, on).normalize(); p.handL.lerp(V().copy(rq.position).addScaledVector(p.rac, p.leftOn || .13), on) }
-    arm('L', p.handL, la, this.handL, p.elbowL, tk && on < .99 ? { ...tk, w: tk.w * (1 - on) } : null)
+    arm('L', p.handL, la, this.handL, p.elbowL, tk && on < .99 ? { ...tk, w: tk.w * (1 - on) } : null, on < .5)
+    this.fingers('R', p.shapeR || (this.racquet.visible ? p.twirl ? 'loose' : 'grip' : 'relax')); this.fingers('L', on > .72 ? 'grip' : on > .08 && !p.shapeL ? 'open' : p.shapeL || 'relax') // the free hand opens on its way to the handle, then closes
     for (const [s, m] of [['R', 1], ['L', -1]]) {
       const f = p['foot' + s], toe = p['toe' + s], hip = at(pel, qp, V(o3.hip.x * m, o3.hip.y - .02, o3.hip.z))
       const an = V(f.x, f.y + people.ankle + max(0, -toe) * .1, f.z + .02 - max(0, -toe) * .03), end = V()

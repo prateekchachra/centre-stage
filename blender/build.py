@@ -59,25 +59,21 @@ body, parts = person(0)
 HS.add_builtin_rig(body, 'game_engine', import_weights=True); rig = body.parent
 C.view_layer.update()
 
-# ---- close the hands ---------------------------------------------------------------------------
-active(rig); bpy.ops.object.mode_set(mode='POSE')
-def curl(name, deg, axis):
-    b = rig.pose.bones[name]; b.rotation_mode = 'QUATERNION'; m = b.bone.matrix_local.to_3x3()
-    b.rotation_quaternion = Quaternion(m.inverted() @ axis, math.radians(deg)) @ b.rotation_quaternion
+# ---- the hands stay open here: the game closes them, joint by joint ------------------------------
 H = lambda n: rig.data.bones[n].head_local.copy()
 grips = {}; flipv = lambda v: Vector((-v.x, v.y, v.z)); flipa = lambda a: Vector((a.x, -a.y, -a.z)) # a mirrored rotation axis
 k = (H('index_01_r') - H('pinky_01_r')).normalized(); fwd = (H('middle_01_r') - H('hand_r')).normalized(); palm = k.cross(fwd).normalized()
 bend = rig.data.bones['middle_03_r'].tail_local - H('middle_01_r'); palm = palm if palm.dot(bend - fwd * bend.dot(fwd)) > 0 else -palm
 ax = fwd.cross(palm).normalized(); tx = (H('thumb_02_r') - H('thumb_01_r')).normalized(); ta = tx.cross(palm).normalized()
-for s_, A in (('r', lambda a: a), ('l', flipa)):
-    for f, a in [('index', (50, 70, 42)), ('middle', (60, 76, 45)), ('ring', (65, 78, 45)), ('pinky', (66, 76, 45))]:
-        for i, d in enumerate(a): curl(f'{f}_0{i + 1}_{s_}', d, A(ax))
-    curl(f'thumb_01_{s_}', 22, A(ta)); curl(f'thumb_01_{s_}', 20, A(fwd if fwd.cross(tx).dot(palm) > 0 else -fwd)); curl(f'thumb_02_{s_}', 24, A(ta)); curl(f'thumb_03_{s_}', 34, A(ta))
+tf = fwd if fwd.cross(tx).dot(palm) > 0 else -fwd
+FING = ('thumb', 'index', 'middle', 'ring', 'pinky')
+fingers = {f: [[*H(f'{f}_0{i}_r')] for i in '123'] + [[*rig.data.bones[f'{f}_03_r'].tail_local]] for f in FING}
 c = (H('index_01_r') + H('pinky_01_r')) / 2 + palm * .031 - fwd * .012
 grips['r'] = dict(k=k, fwd=fwd, palm=palm, c=c); grips['l'] = {n: flipv(v) for n, v in grips['r'].items()}
-bpy.ops.object.mode_set(mode='OBJECT'); C.view_layer.update()
+C.view_layer.update()
 for o in [body] + list(parts.values()): freeze(o)
 joints = {b.name: [*b.head_local] for b in rig.data.bones}
+joints['hand'] = {'ax': [*ax], 'ta': [*ta], 'tf': [*tf], 'palm': [*palm], 'fingers': fingers}
 for s in 'lr': joints['grip_' + s] = {k: [*v] for k, v in grips[s].items()}
 
 # ---- the kit: real panels cut round the body, then draped -----------------------------------------
@@ -190,12 +186,12 @@ tidy(shirt, .003, 4)
 finish(shirt, [('neck', lambda c: c.z > 1.36 and abs(c.x) < .17, [(.002, -.0022), (.015, .001), (.002, .0025), (-.012, .001)]), ('sleeve', lambda c: abs(c.x) > .24 and c.z > 1.05, [(0, .0022), (-.013, .0004)]), ('hem', lambda c: c.z < .95, [(0, .0022), (-.014, .0004)])])
 
 # ---- skinning ------------------------------------------------------------------------------------
-BONES = ['pelvis', 'spine', 'chest', 'uaR', 'faR', 'uaL', 'faL', 'thR', 'shR', 'thL', 'shL', 'head', 'handR', 'handL', 'footR', 'footL', 'twR', 'twL']
+BONES = ['pelvis', 'spine', 'chest', 'uaR', 'faR', 'uaL', 'faL', 'thR', 'shR', 'thL', 'shL', 'head', 'handR', 'handL', 'footR', 'footL', 'twR', 'twL'] + [f + i + h + S for S in 'RL' for f in FING for i in '123' for h in ('', 'h')] # 'h': a half-bent helper inside every knuckle
 SRC = {'Root': 'pelvis', 'pelvis': 'pelvis', 'spine_01': 'spine', 'spine_02': 'spine', 'spine_03': 'chest', 'neck_01': 'neck', 'head': 'head'}
 for s, S in (('l', 'L'), ('r', 'R')):
     SRC.update({f'clavicle_{s}': 'chest', f'upperarm_{s}': 'ua' + S, f'lowerarm_{s}': 'fa' + S, f'hand_{s}': 'hand' + S, f'thigh_{s}': 'th' + S, f'calf_{s}': 'sh' + S, f'foot_{s}': 'foot' + S, f'ball_{s}': 'foot' + S})
     for f in ('index', 'middle', 'ring', 'pinky', 'thumb'):
-        for i in '123': SRC[f'{f}_0{i}_{s}'] = 'hand' + S
+        for i in '123': SRC[f'{f}_0{i}_{s}'] = f + i + S
 def weights(o):
     W = np.zeros((len(o.data.vertices), len(BONES))); co = coords(o); names = {g.index: SRC.get(g.name) for g in o.vertex_groups}
     for v in o.data.vertices:
@@ -268,7 +264,39 @@ exparts(parts, '0')
 shown = isbody & ~torso & ~(legs & ~hands) & ~foot
 hd = ss(NK[2] - .01, NK[2] + .07, base[:, 2])[:, None] * (np.abs(base[:, 0]) < .2)[:, None]
 hm = hd[:, 0] > 0; ED = body.data; tri_head = None
-export('head0', body, WB, shown & hm); export('body', body, WB, shown, drop=hm)
+export('head0', body, WB, shown & hm)
+def fine_hands(): # a finer mesh from the wrist down, slimmer fingers, and knuckles that bend round instead of pinching
+    o = body.copy(); o.data = body.data.copy(); C.collection.objects.link(o); active(o); bm = bmesh.new(); bm.from_mesh(o.data); tag = bm.verts.layers.int.new('keep'); bm.verts.ensure_lookup_table()
+    for v in bm.verts: v[tag] = int(shown[v.index] and not hm[v.index])
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v[tag]], context='VERTS'); wr = abs(joints['hand_r'][0])
+    ed = [e for e in bm.edges if all(abs(v.co.x) > wr - .01 for v in e.verts)]; bmesh.ops.subdivide_edges(bm, edges=ed, cuts=1, use_grid_fill=True, smooth=0)
+    near = [v for v in bm.verts if abs(v.co.x) > wr]; bmesh.ops.smooth_vert(bm, verts=near, factor=.35, use_axis_x=True, use_axis_y=True, use_axis_z=True); bm.to_mesh(o.data); bm.free(); o.data.update()
+    W = weights(o); co = coords(o); ix = BONES.index
+    for S, sg in (('R', 1), ('L', -1)):
+        for f in FING:
+            J = np.array([(v[0] * sg, v[1], v[2]) for v in fingers[f]]); B = [ix(f + i + S) for i in '123']; Hf = [ix(f + i + 'h' + S) for i in '123']; tot = W[:, B].sum(1); on = np.where(tot > .02)[0]; p = co[on]; w = tot[on]
+            seg = J[1:] - J[:-1]; ln = np.linalg.norm(seg, axis=1); d = seg / ln[:, None]
+            full = w > .98; ax = J[3] - J[0]; ax /= np.linalg.norm(ax); t = (p - J[0]) @ ax; c = np.empty_like(p)
+            best = np.full(len(p), 9.)
+            for i in range(3): # nearest point on the bones
+                u = np.clip(((p - J[i]) @ d[i]) / ln[i], 0 if i else -.3, 1); q = J[i] + np.outer(u * ln[i], d[i]); r = np.linalg.norm(p - q, axis=1); c[r < best] = q[r < best]; best = np.minimum(best, r)
+            off = p - c; mid = np.stack([np.polyval(np.polyfit(t[full], off[full][:, k], 2), t) for k in range(3)], 1); mid -= np.outer(mid @ ax, ax); axis = c + mid; r0 = np.linalg.norm(p - axis, axis=1)
+            k = (.80 if f != 'thumb' else .86) + .05 * ss(.7, 1., t / (t.max() + 1e-9)); k = 1 - (1 - k) * ss(.1, .95, w); tip = ss(.0, 1., t / t.max()); np_ = axis + (p - axis) * k[:, None] + np.outer(tip * w * (.004 if f != 'thumb' else .0), ax); co[on] = np_
+            print('FINGER', f, S, 'r mm', (r0[full].mean() * 1000).round(1), '->', (np.linalg.norm(np_ - axis, axis=1)[full].mean() * 1000).round(1), 'off-centre mm', (np.linalg.norm(mid[full], axis=1).mean() * 1000).round(1))
+            W[np.ix_(on, B + Hf)] = 0; b1 = np.minimum(w, 1.); left = w.copy()
+            def cross(i, h): n = d[i - 1] + d[i]; n /= np.linalg.norm(n); return ss(-h, h, (p - J[i] - mid * 0) @ n)
+            b2, b3 = cross(1, .0085), cross(2, .007); chain = [w * (1 - b2), w * b2 * (1 - b3), w * b3]
+            def split(x): return np.clip(2 * x, 0, 1) - np.clip(2 * x - 1, 0, 1), np.clip(2 * x - 1, 0, 1) # half bone, then the next bone
+            h2, n2 = split(b2); h3, n3 = split(b3); hand = ix('hand' + S); rest = 1 - W[on].sum(1); f1 = 1 - np.clip(2 * b2, 0, 1)
+            h1, n1 = split(np.clip(w, 0, 1)); W[on, hand] += (w - (h1 + n1)) * (w < 1) # the knuckle itself: palm, half, finger
+            tail = w >= .5; tot1 = h1 + n1
+            W[on, Hf[0]] += h1 * (f1 + 0 * h2); body_ = tot1 - h1 * f1
+            seq = np.stack([f1 * n1 / np.maximum(n1 + (1 - f1), 1e-9), h2, np.minimum(n2, 1 - np.clip(2 * b3, 0, 1)), h3, n3], 1); seq[:, 0] = f1 * n1; seq[:, 1:] *= 1; sm = seq.sum(1); seq = np.where(sm[:, None] > 1e-6, seq / np.maximum(sm, 1e-9)[:, None], np.array([1., 0, 0, 0, 0]))
+            for j, bi in enumerate((B[0], Hf[1], B[1], Hf[2], B[2])): W[on, bi] += seq[:, j] * body_
+    W = np.maximum(W, 0); setco(o, co); o.data.update()
+    for pl in o.data.polygons: pl.use_smooth = True
+    return o, W / np.maximum(W.sum(1, keepdims=True), 1e-9)
+fo, fw = fine_hands(); export('body', fo, fw)
 for n, (b, p) in enumerate(others): # the head changes, the athlete's body stays
     v = coords(b); nk = isbody & (np.abs(base[:, 2] - NK[2] - .035) < .03) & (np.abs(base[:, 0]) < .1); off = base[nk].mean(0) - v[nk].mean(0); v += off # sit every head on the same neck
     for o in p.values(): setco(o, coords(o) + off)
