@@ -36,7 +36,7 @@ try { const s = JSON.parse(localStorage.getItem('centre-stage')); if (s) Object.
 const save = () => { try { localStorage.setItem('centre-stage', JSON.stringify(store, (k, v) => k === 'mesh' ? undefined : v)) } catch {} }
 
 // ---- renderer --------------------------------------------------------------------------------
-const gl = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance' })
+let gl; try { gl = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance' }) } catch (e) { window.stuck('gl'); throw e }
 gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.toneMapping = THREE.AgXToneMapping
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(48, 1, .1, 900)
 const comp = new EffectComposer(gl, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }))
@@ -472,8 +472,9 @@ function loop(now) {
   requestAnimationFrame(loop)
 }
 export const dbg = window.centreStage = { glow, grade, setTour, loadWomen, comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get cer() { return cer }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, get link() { return link }, get friend() { return friend }, get step() { return step }, arrive, leave, openDraw, get rival() { return rival }, get slam() { return slam }, loadSlam, wearFace, captureFace, cam, scene, gl, frame, daylight, draw: () => { suns(); comp.render() }, get screen() { return screen } }
-;(async () => {
+;(async () => { try {
   // the opening screen hands over once the tracker has a ball and a number to show, and the court has finished drawing
-  const rest = ms => new Promise(r => setTimeout(r, ms)), ball = $('#load img').decode().catch(() => {}), drawn = rest(params.has('auto') ? 0 : Math.max(0, 1700 - performance.now()))
+  const rest = ms => new Promise(r => setTimeout(r, ms)), ball = Promise.race([$('#load img').decode().catch(() => {}), rest(4000)]), drawn = rest(params.has('auto') ? 0 : Math.max(0, 1700 - performance.now()))
   const lifted = Promise.all([ball, drawn]).then(() => $('#intro').classList.add('gone'))
-  size(); await loadPeople(p => $('#loadmsg').textContent = `Getting the players ready, ${Math.round(p * 100)}%`); if (params.has('wta')) store.tour = 'f'; if (store.tour === 'f') try { await loadWomen(); if (params.has('wta') && store.look.person < 5) { store.tour = 'm'; await setTour('f') } } catch { store.tour = 'm'; Object.assign(store.look, (store.kept.m || FRESH.m).me); Object.assign(store.opp, (store.kept.m || FRESH.m).them) } tourUi(); them(); document.querySelectorAll('#p-tour button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === store.tour)); if (store.look.face) try { await wearFace(store.look.face) } catch { store.look.face = null } relook(); faceUi(); await loadSlam(SLAMS.some(s => s.id === params.get('slam')) ? params.get('slam') : store.slam); await lifted; if (params.has('join')) { lobby('invite'); show('friend') } else show('menu'); requestAnimationFrame(loop); if (params.has('auto')) { sound.voice = false; begin(false) } })()
+  size(); await loadPeople(p => $('#loadmsg').textContent = `Getting the players ready, ${Math.round(p * 100)}%`, [store.look, store.opp].map(l => 'hair_' + (l.hair || 'short')).concat('hair_short')); if (params.has('wta')) store.tour = 'f'; if (store.tour === 'f') try { await loadWomen(); if (params.has('wta') && store.look.person < 5) { store.tour = 'm'; await setTour('f') } } catch { store.tour = 'm'; Object.assign(store.look, (store.kept.m || FRESH.m).me); Object.assign(store.opp, (store.kept.m || FRESH.m).them) } tourUi(); them(); document.querySelectorAll('#p-tour button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === store.tour)); if (store.look.face) try { await wearFace(store.look.face) } catch { store.look.face = null } relook(); faceUi(); await loadSlam(SLAMS.some(s => s.id === params.get('slam')) ? params.get('slam') : store.slam); await lifted; if (params.has('join')) { lobby('invite'); show('friend') } else show('menu'); requestAnimationFrame(loop); if (params.has('auto')) { sound.voice = false; begin(false) }
+} catch (e) { console.error(e); if (body.dataset.screen === 'load') window.stuck(e?.net ? 'net' : 'other') } })()

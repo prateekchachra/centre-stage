@@ -10,7 +10,7 @@
 
 <div id="intro"><p class="t">Centre Stage</p><p>Stand up. Your body is the controller.</p>
 <svg viewBox="0 0 800 420" aria-hidden="true"><g><path pathLength="1" d="M40 400 290 60H510L760 400Z"/><path pathLength="1" d="M130 400 317.5 60M670 400 482.5 60"/><path pathLength="1" d="M222.9 231.7H577.1M301.700 88.7H498.3M400 231.7V88.7"/><path pathLength="1" class="net" d="M203 140V112H597V140"/></g><circle r="9"/></svg></div>
-<div id="load"><div class="drop" aria-hidden="true"><i></i><div class="up"><div class="sq"><div class="reel"><img src="/people/ball.webp" alt=""></div></div></div></div><b>Opening the gates</b><span id="loadmsg">Seating the crowd…</span></div>
+<div id="load"><div class="drop" aria-hidden="true"><i></i><div class="up"><div class="sq"><div class="reel"><img src="/people/ball.webp" alt=""></div></div></div></div><b>Opening the gates</b><span id="loadmsg">Seating the crowd…</span><span id="slow" hidden>Still loading. The first visit is the slowest.</span><p class="again"><button class="go" id="stuckAgain">Try again</button><button class="quiet" id="stuckReset" hidden>Reset and try again</button></p></div>
 
 <main id="menu" class="screen">
   <header><h1>Centre Stage</h1><p>Stand up. Your body is the controller.</p></header>
@@ -134,5 +134,24 @@
 <dialog id="sheetDlg"><h2 id="sheetTitle"></h2><div id="sheet" tabindex="0"></div><footer><span></span><button class="go" id="sheetClose">Close</button></footer></dialog>
 <dialog id="quitDlg"><h2>Withdraw?</h2><p>This ends your run and clears this draw. Trophies you have won are kept.</p><footer><button class="quiet" id="quitNo">Keep playing</button><button class="go" id="quitYes">Withdraw</button></footer></dialog>
 <dialog id="faceDlg"><h2>Your face</h2><div class="mirror oval"><canvas id="faceCam" width="640" height="480"></canvas></div><p id="faceMsg">Look straight at the camera in even light, with hair off your forehead.</p><footer><button class="quiet" id="faceCancel">Cancel</button><button class="go" id="faceSnap" disabled>Take photo</button></footer></dialog>
+<script>
+// If the game cannot start, say so. Kept apart from the game itself, so it works even when that never arrives.
+(function () {
+  var b = document.body, q = function (s) { return document.querySelector(s) }, waiting = function () { return b.dataset.screen === 'load' }
+  var words = {
+    gl: ['No 3D graphics', 'This browser could not start 3D graphics. Turn on graphics acceleration in its settings, restart it, or try Chrome.'],
+    net: ['The gates are stuck', 'Part of the game did not download. Check your connection and try again.'],
+    other: ['The gates are stuck', 'Something went wrong while starting. If trying again does not help, reset your saved choices. That also clears any Grand Slam run.']
+  }
+  window.stuck = function (why) {
+    if (b.classList.contains('stuck')) return
+    b.classList.add('stuck'); q('#load b').textContent = words[why][0]; q('#loadmsg').textContent = words[why][1]; q('#stuckReset').hidden = why !== 'other'; q('#stuckAgain').focus()
+  }
+  q('#stuckAgain').onclick = function () { location.reload() }
+  q('#stuckReset').onclick = function () { try { localStorage.removeItem('centre-stage') } catch (e) {} location.reload() }
+  addEventListener('error', function (e) { if (!waiting()) return; if (e.target && e.target.tagName === 'SCRIPT') window.stuck('net'); else if (e.error) window.stuck('other') }, true)
+  setTimeout(function () { if (waiting() && !b.classList.contains('stuck')) { q('#slow').hidden = false; b.classList.add('slow') } }, 20000)
+})()
+</script>
 <script type="module" src="/src/main.js"></script>
 </body></html>

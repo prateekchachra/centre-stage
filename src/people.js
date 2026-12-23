@@ -1,21 +1,31 @@
 // Loads the Blender-built people (public/people): one athlete, five heads, hair, kit and shoes; and, when asked for, the women: heads 5 to 8 with their own body and kit.
 import * as THREE from 'three'
 import { BONES } from './rig.js'
+import { bytes, picture } from './fetch.js'
 export const people = { ready: false, geo: {}, tex: {}, ankle: .083, eyeAt: i => people.eyes[i], eyes: [] }
 const DIR = 'people/'
 let job
-export const loadPeople = (progress = () => {}) => job ??= (async () => {
+/** `worn`: hair needed for the first picture; the other styles follow once the game is up. */
+export const loadPeople = (progress = () => {}, worn) => job ??= (async () => {
   const names = ['skin0', 'skin1', 'skin2', 'skin3', 'skin4', 'hair_short', 'hair_crop', 'hair_curly', 'hair_long', 'hair_ponytail', 'hair_bob', 'brow', 'lash', 'eye_brown', 'eye_blue', 'eye_green', 'shoe']
-  let done = 0; const tick = () => progress(++done / (names.length + 1))
-  const tex = names.map(n => texture(n).then(tick))
-  unpack(await data('people.dat')); tick(); await Promise.all(tex); people.ready = true
+  const later = worn ? names.filter(n => n.startsWith('hair_') && !worn.includes(n)) : [], now = names.filter(n => !later.includes(n))
+  let done = 0, big = 0; const say = () => progress(.25 * done / now.length + .75 * big)
+  for (const n of later) { const t = people.tex[n] = new THREE.Texture(); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8 }
+  const tex = now.map(n => texture(n).then(() => { done++; say() }))
+  unpack(await data('people.dat', p => { big = p; say() })); await Promise.all(tex); people.ready = true
+  for (const n of later) picture(DIR + n + '.webp').then(img => { people.tex[n].image = img; people.tex[n].needsUpdate = true }, () => {})
 })()
 let hers
 /** The women, fetched the first time they are wanted. */
 export const loadWomen = () => hers ??= Promise.all([data('women.dat'), loadPeople(), ...['skin6', 'skin7', 'skin8', 'hair_braid'].map(texture)]).then(([buf]) => { people.tex.skin5 = people.tex.skin3; unpack(buf, true); people.women = true }).catch(e => { hers = null; throw e })
+function plain(n) {
+  const t = new THREE.DataTexture(new Uint8Array(n.startsWith('skin') ? [196, 150, 122, 255] : [128, 128, 128, /^(brow|lash|hair)/.test(n) ? 0 : 255]), 1, 1); t.needsUpdate = true
+  if (n.startsWith('skin')) { t.colorSpace = THREE.SRGBColorSpace; t.userData.mean = new THREE.Color().setRGB(196 / 255, 150 / 255, 122 / 255, THREE.SRGBColorSpace) }
+  return t
+}
 async function texture(n) {
   {
-    const img = new Image(); img.src = DIR + n + '.webp'; await img.decode()
+    let img; try { img = await picture(DIR + n + '.webp') } catch { return void (people.tex[n] = plain(n)) } // a missing picture must not keep anybody off the court
     const t = new THREE.Texture(img); t.colorSpace = /^(skin|eye|brow|lash)/.test(n) ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; t.needsUpdate = true
     if (n.startsWith('skin')) { // average tone, so any chosen skin colour can be reached by a tint
       const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.drawImage(img, 0, 0, 64, 64); const d = g.getImageData(0, 0, 64, 64).data, m = new THREE.Color(0, 0, 0), q = new THREE.Color(); let k = 0
@@ -25,9 +35,9 @@ async function texture(n) {
     people.tex[n] = t
   }
 }
-async function data(file) {
-  const r = await fetch(DIR + file); if (!r.ok) throw new Error('The players could not be loaded.')
-  let buf = await r.arrayBuffer(); const h = new Uint8Array(buf, 0, 2)
+async function data(file, progress) {
+  let buf; try { buf = await bytes(DIR + file, { progress }) } catch (e) { throw Object.assign(new Error('The players could not be downloaded.'), { net: true, cause: e }) }
+  const h = new Uint8Array(buf, 0, 2)
   if (h[0] === 31 && h[1] === 139) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
   return buf
 }
