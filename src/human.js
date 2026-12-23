@@ -1,6 +1,7 @@
 // A tennis player: a Blender-built person on a flat skeleton, posed entirely by IK
 // so the same body can follow either scripted strokes or a webcam.
 import * as THREE from 'three'
+import { skim } from './glow.js'
 import { smin, smax, ball, ell, mesh } from './sdf.js'
 import { spring, roll } from './gait.js'
 import { makeRacquet } from './racquet.js'
@@ -152,7 +153,8 @@ const SURF = {
 let sockY
 const hidden = () => { if (sockY === undefined) { const g = people.geo.shoes0; g.computeBoundingBox(); sockY = g.boundingBox.max.y - .025 } return `#define SOCK ${sockY.toFixed(4)}\n#define NECKY ${J.neck.y.toFixed(4)}\n#define ARM0 vec3(${J.sh.toArray().map(v => v.toFixed(4))})\n#define ARMD vec3(${J.el.clone().sub(J.sh).divideScalar(J.el.distanceToSquared(J.sh)).toArray().map(v => v.toFixed(4))})\n#define NECKZ ${(J.neck.z + .006).toFixed(4)}\n` }
 // Light goes into skin and comes back out a little further along, red the furthest, so shadows on it never end hard or grey.
-const SKINLIT = THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', 'float rawNL = dot( geometryNormal, directLight.direction ); vec3 irradiance = dotNL * directLight.color, softNL = clamp( ( vec3( rawNL ) + vec3( .34, .13, .07 ) ) / vec3( 1.34, 1.13, 1.07 ), 0., 1. );')
+const CLOTHLIT = skim(THREE.ShaderChunk.lights_physical_pars_fragment, '3.2', 'mix( material.diffuseColor, vec3( 1. ), .35 )')
+const SKINLIT = skim(THREE.ShaderChunk.lights_physical_pars_fragment, '2.2', 'mix( material.diffuseColor, vec3( 1. ), .4 )').replace('vec3 irradiance = dotNL * directLight.color;', 'float rawNL = dot( geometryNormal, directLight.direction ); vec3 irradiance = dotNL * directLight.color, softNL = clamp( ( vec3( rawNL ) + vec3( .34, .13, .07 ) ) / vec3( 1.34, 1.13, 1.07 ), 0., 1. );')
   .replace('reflectedLight.directDiffuse += irradiance * diffuseBRDF', 'reflectedLight.directDiffuse += softNL * softNL * ( 1. + .25 * ( 1. - softNL ) ) * directLight.color * diffuseBRDF')
 if (!SKINLIT.includes('softNL * softNL')) console.warn('skin light patch missed')
 SURF.face = 'diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(uFace,vF.xy).rgb,vF.z);' + SURF.skin
@@ -169,10 +171,10 @@ function detail(m, kind, extra = {}, hers = false) {
  { vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,normal), r2=cross(normal,sx); float dt=dot(sx,r1); vec2 dh=vec2(dFdx(gB)+dot(dFdx(vR),gN),dFdy(gB)+dot(dFdy(vR),gN)); vec3 gr=sign(dt)*(dh.x*r1+dh.y*r2); vec3 nb=abs(dt)*normal-gr; float nl=dot(nb,nb); if(nl>1e-30&&nl<1e30) normal=nb*inversesqrt(nl); }`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
  { float lum9=dot(gl_FragColor.rgb,vec3(1.)); if(!(lum9<18.)) gl_FragColor.rgb=diffuseColor.rgb*.6; } // one impossible pixel would bloom into a flash`)
-      .replace('#include <lights_physical_pars_fragment>', () => kind === 'skin' || kind === 'face' ? SKINLIT : THREE.ShaderChunk.lights_physical_pars_fragment)
+      .replace('#include <lights_physical_pars_fragment>', () => kind === 'skin' || kind === 'face' ? SKINLIT : CLOTHLIT)
       .replace('#include <aomap_fragment>', `{ float o=gA*mix(1.,vSky,.95), c=mix(1.,vSky,.45)*mix(1.,gA,.5); vec3 al=diffuseColor.rgb, m=max(vec3(o),((o*(2.0404*al-.3324)-(4.7951*al-.6417))*o+(2.7552*al+.6903))*o); reflectedLight.indirectDiffuse*=m; reflectedLight.indirectSpecular*=o*o; reflectedLight.directDiffuse*=c*BODYSUN; reflectedLight.directSpecular*=o; reflectedLight.indirectDiffuse*=BODYSKY; } // folds, armpits and hems keep light out, tinted by the cloth itself`)
   }
-  m.customProgramCacheKey = () => 'p10-' + kind + !!extra.uRing + hers
+  m.customProgramCacheKey = () => 'p11-' + kind + !!extra.uRing + hers
   return m
 }
 const C = c => new THREE.Color(c), val = v => ({ value: v })

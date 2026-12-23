@@ -234,7 +234,7 @@ export function buildStadium(s, renderer) {
     Object.assign(l.shadow.camera, { left: -17, right: 17, top: 19, bottom: -19, near: 10, far: 90 }); l.shadow.bias = -.0006; l.shadow.normalBias = .02; l.shadow.radius = 3; lights.push(l)
   }
   lights.forEach(l => root.add(l, l.target))
-  root.add(new THREE.HemisphereLight(s.sky.night ? '#8fa6d8' : s.sky.top, new THREE.Color(s.outer).lerp(new THREE.Color('#8a8a86'), .55), s.sky.night ? .3 : 1.0))
+  root.add(new THREE.HemisphereLight(s.sky.night ? '#8fa6d8' : s.sky.top, new THREE.Color(s.outer).lerp(new THREE.Color('#8a8a86'), .55), s.sky.night ? .3 : s.fill ?? 1))
   // image-based light from this venue's own sky, stands and court
   const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(90, 24, 16), sky.material))
   const g = new THREE.Mesh(new THREE.CircleGeometry(60, 24).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(s.inner).lerp(new THREE.Color('#8d8a84'), s.sky.night ? 0 : .35).multiplyScalar(s.sky.night ? .55 : 1.25) })); g.position.y = -2

@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { follow } from './sun.js'
+import { Glow } from './glow.js'
 import { wind } from './cloth.js'
 import { surf, surfacesReady } from './surface.js'
 import { FRAMES } from './racquet.js'
@@ -36,16 +37,17 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(48, 1, .1, 90
 const comp = new EffectComposer(gl, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }))
 const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .2, .5, 1)
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, tint: { value: new THREE.Vector3(1, 1, 1) }, punch: { value: .85 }, t: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, tint: { value: new THREE.Vector3(1, 1, 1) }, punch: { value: .85 }, split: { value: 0 }, t: { value: 0 } },
   vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
-  fragmentShader: `varying vec2 v; uniform sampler2D tDiffuse; uniform vec3 tint; uniform float t,punch;
+  fragmentShader: `varying vec2 v; uniform sampler2D tDiffuse; uniform vec3 tint; uniform float t,punch,split;
 void main(){ vec2 c=v-.5; float r=dot(c,c); vec3 k=vec3(texture2D(tDiffuse,v-c*r*.006).r,texture2D(tDiffuse,v).g,texture2D(tDiffuse,v+c*r*.006).b);
- k*=tint; k=mix(k,k*k*(3.-2.*k),punch); float g=dot(k,vec3(.2126,.7152,.0722)); k=max(mix(vec3(g),k,1.+.3*(1.-smoothstep(.15,.6,max(k.r,max(k.g,k.b))-min(k.r,min(k.g,k.b))))),0.); k*=1.-r*.2; // film contrast, and a little more life in quiet colours than in loud ones
+ k*=tint; k=mix(k,k*k*(3.-2.*k),punch); float g=dot(k,vec3(.2126,.7152,.0722)); k=max(mix(vec3(g),k,1.+.3*(1.-smoothstep(.15,.6,max(k.r,max(k.g,k.b))-min(k.r,min(k.g,k.b))))),0.); float lum=dot(k,vec3(.2126,.7152,.0722)); k=mix(k,vec3(lum),split*.22*(1.-smoothstep(.02,.35,lum))); k*=mix(vec3(1.),mix(vec3(.88,.97,1.13),vec3(1.04,1.,.95),smoothstep(.03,.5,lum)),split); k*=1.-r*(.2+.35*split); // cool shade, warm light; film contrast, and a little more life in quiet colours than in loud ones
  float n=fract(sin(dot(gl_FragCoord.xy+t,vec2(12.9898,78.233)))*43758.5453); k+=(n-.5)*.014; gl_FragColor=vec4(k,1.); }`,
 })
 comp.renderTarget1.samples = 0 // only the scene needs smooth edges, not the finishing passes
 { const f = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => f(w / 2, h / 2) } // glow is soft anyway
-comp.addPass(new RenderPass(scene, cam)); comp.addPass(bloom); comp.addPass(new OutputPass()); comp.addPass(grade)
+comp.renderTarget2.depthTexture = new THREE.DepthTexture(4, 4, THREE.FloatType); const glow = new Glow(); { const r = comp.render.bind(comp); comp.render = d => { comp.readBuffer = comp.renderTarget2; comp.writeBuffer = comp.renderTarget1; if (glow.enabled = !!venue?.sun) glow.aim(cam, venue.sun[0], venue.sky.material.uniforms.sun.value, T, 1 - venue.sky.material.uniforms.veil.value * .85); r(d) } } // the scene, with its depth, always lands in the second buffer
+comp.addPass(new RenderPass(scene, cam)); comp.addPass(glow); comp.addPass(bloom); comp.addPass(new OutputPass()); comp.addPass(grade)
 let dpr = Math.min(devicePixelRatio, 2), tuned = false
 const size = () => { const w = innerWidth, h = innerHeight; dpr = Math.max(1, Math.min(dpr, Math.sqrt(3.4e6 / (w * h)))); // never more pixels than a good laptop can draw sixty times a second
   gl.setPixelRatio(dpr); gl.setSize(w, h, false); comp.setPixelRatio(dpr); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix() }
@@ -94,7 +96,7 @@ async function loadSlam(id, session = store.session) {
   if (venue) { scene.remove(venue.root); free(venue.root); venue.env.dispose() }
   slam = atSession(SLAMS.find(s => s.id === id), session); store.session = session; venue = buildStadium(slam, gl); scene.add(venue.root); await surfacesReady(); for (const n of ['hard', 'clay', 'grass'].slice(slam.kind, slam.kind + 1).flatMap(k => [k + '_n', k + '_c']).concat('knit_n', 'weave_n', 'terry_n', 'skin_n', 'concrete_n', 'concrete_c', 'felt_n')) gl.initTexture(surf(n).value)
   scene.environment = venue.env; scene.environmentIntensity = slam.env; scene.fog = new THREE.FogExp2(slam.sky.horizon, slam.haze); gl.toneMappingExposure = slam.exposure
-  bloom.strength = slam.sky.night ? .3 : .12; bloom.threshold = slam.sky.night ? 1.4 : 1.5; grade.uniforms.tint.value.set(...slam.grade)
+  bloom.strength = slam.sky.night ? .3 : .12; bloom.threshold = slam.sky.night ? 1.4 : 1.5; grade.uniforms.tint.value.set(...slam.grade); grade.uniforms.split.value = slam.split || 0; glow.u.air.value = slam.air || 0; glow.u.glare.value = slam.glare || 0
   document.documentElement.style.setProperty('--a', slam.accent)
   me.slides = opp.slides = slam.kind === 1; me.setLook(soil(store.look))
   if (slam.white) { opp.setLook({ ...soil(opp.h.look), shirt: '#f7f7f4', shorts: '#f3f3ef' }) } else opp.setLook({ ...soil(opp.h.look), shirt: { ao: '#f0463a', rg: '#1fa39a', uso: '#e9ff4d' }[id], shorts: '#1c2530' })
@@ -102,6 +104,7 @@ async function loadSlam(id, session = store.session) {
     const dyn = [me.group, opp.group, ball], was = dyn.map(o => o.visible), L = venue.sun[0].shadow; dyn.forEach(o => o.visible = false); L.autoUpdate = false; L.needsUpdate = true; gl.shadowMap.needsUpdate = true; suns(); comp.render(); dyn.forEach((o, i) => o.visible = was[i]); casters = []; day = drawn = 0; venue.root.traverse(o => { if (o.isMesh && o.castShadow) { casters.push(o); o.castShadow = false } })
   }
   wind.base = { ao: 2.6, rg: 2.2, wim: 1.7, uso: 3.1 }[id]; wind.dir = { ao: .5, rg: 2.4, wim: 4.1, uso: 5.3 }[id]
+  if (['menu', 'player', 'match'].includes(screen)) { const f = me.showT; show(screen); me.showT = f; snap = true }
   cam.position.set(0, 2.4, 17); cam.lookAt(0, .4, -3); cam.updateMatrixWorld(); suns(); tune()
   marks.reset(slam.kind); board(); store.slam = id; save(); menuState()
   body.classList.remove('busy')
@@ -117,7 +120,8 @@ function board() {
 
 // ---- menus -----------------------------------------------------------------------------------
 let screen = 'load'
-function show(s) { screen = s; me.showT = 0; body.dataset.screen = s; const e = s === 'play' || s === 'result' ? 1 : -1; me.s = e; opp.s = -e; if (s === 'player') { me.place(0, 7 * e); opp.place(0, -12.6 * e); spin = 0 } if (s === 'menu' || s === 'match') { me.place(0, 12.6 * e); opp.place(0, -12.6 * e) } if (s === 'play' || s === 'result') { me.place(0, 12.6); opp.place(0, -12.6) } } // away from play, stand at the end where the sun is on your face
+const home = () => slam?.session === 'evening' ? 8.6 : screen === 'player' ? -7 : -12.6 // where your player waits in the menus: in the evening the light only reaches the near half, and comes from behind
+function show(s) { screen = s; me.showT = 0; body.dataset.screen = s; const e = s === 'play' || s === 'result' ? 1 : -1; me.s = e; opp.s = -e; if (s === 'player') { me.place(0, 7 * e); opp.place(0, -12.6 * e); spin = 0 } if (s === 'menu' || s === 'match') { me.place(0, 12.6 * e); opp.place(0, -12.6 * e) } if (s === 'play' || s === 'result') { me.place(0, 12.6); opp.place(0, -12.6) } else if (slam?.session === 'evening') { me.place(0, home()); opp.s = -1; opp.place(0, -12.6) } } // away from play, stand at the end where the sun is on your face
 SLAMS.forEach(s => { const b = document.createElement('button'); b.dataset.id = s.id; b.innerHTML = `${s.name}<span>${s.city}, ${s.surface.toLowerCase()}</span>`; b.onclick = () => loadSlam(s.id); $('#slams').append(b) })
 const menuState = () => { document.querySelectorAll('#slams button').forEach(b => b.setAttribute('aria-current', b.dataset.id === slam.id)); $('#venue').textContent = `${slam.arena}, ${slam.city}, ${slam.session} session. ${venue.people.toLocaleString('en')} in their seats.` }
 $('#toPlayer').onclick = () => { sound.init(); show('player') }
@@ -264,14 +268,14 @@ function cameraRig(dt) {
   let k = 1 - Math.exp(-dt * 5), fov = 46
   if (hl) { fov = hl.camera(wantP, wantL, cam.aspect < 1); k = hl.cut ? 1 : 1 - Math.exp(-dt * 9) }
   else if (cer) { k = cer.camera(wantP, wantL, cam.aspect < 1) || 1 - Math.exp(-dt * 3); fov = cam.aspect < 1 ? 48 : 34 }
-  else if (screen === 'player') { const o = cam.aspect > 1 ? .62 : 0; wantP.set(-o, 1.5, -3.2); wantL.set(-o, 1.0, -7); fov = 36 }
+  else if (screen === 'player') { const o = cam.aspect > 1 ? .62 : 0; wantP.set(-o, 1.5, home() + 3.8); wantL.set(-o, 1.0, home()); fov = 36 }
   else if (screen === 'play' && rep && game.phase === 'replay') { const a = Math.min(1, game.rt / 3.2), s = Math.sign(rep.x) || 1; wantP.set(rep.x + s * (1.5 - a * .9), 1.5 - a * 1.0, rep.z + (rep.z > 0 ? -1 : 1) * -(1.7 - a * 1.15)); wantL.set(rep.x, .02, rep.z); fov = 36; k = game.rt < .1 ? 1 : 1 - Math.exp(-dt * 7) }
   else if (screen === 'play' && game.phase === 'await' && game.server === 0) { // step in behind the server's shoulder and follow the bouncing ball
     const m = me.m, y = game.ball.y; wantP.set(me.x - 1.25 * m, 1.72, me.z + 2.5); wantL.set(me.x - .05 * m, .72 + y * .3, me.z - 2.2); fov = cam.aspect < 1 ? 58 : 45; k = 1 - Math.exp(-dt * 3.2) }
   else if (screen === 'play') { const nar = cam.aspect < 1 ? 1.5 : 0; wantP.set(me.x * .78, 2.45 + nar * .5, Math.min(me.z + 4.6 + nar, slam.hz - .4)); wantL.set(me.x * .34 + game.ball.x * .06, .38, -3.2); fov = cam.aspect < 1 ? 62 : 47 }
   else if (screen === 'result') { wantP.set(-1.4, 1.7, 7.4); wantL.set(-1.2, 1.3, 13); fov = 44 }
   else { // your player waiting to receive, seen from inside the court, on the open side of the menu
-    const a = Math.sin(T * .09) * .2 - .3, w = cam.aspect > 1 ? 1.05 : 0, d = cam.aspect > 1 ? 5.6 : 7.4; wantP.set(-Math.sin(a) * d, 1.35 + Math.sin(T * .13) * .15, Math.cos(a) * d - 12.6); wantL.set(-w * Math.cos(a), cam.aspect > 1 ? 1.02 : .7, -12.6 - w * Math.sin(a)); fov = 36; k = warm < 3 ? 1 : 1 - Math.exp(-dt * 2.2) }
+    const a = Math.sin(T * .09) * .2 - .3, w = cam.aspect > 1 ? 1.05 : 0, d = cam.aspect > 1 ? 5.6 : 7.4; wantP.set(-Math.sin(a) * d, 1.35 + Math.sin(T * .13) * .15, Math.cos(a) * d + home()); wantL.set(-w * Math.cos(a), cam.aspect > 1 ? 1.02 : .7, home() - w * Math.sin(a)); fov = 36; k = warm < 3 ? 1 : 1 - Math.exp(-dt * 2.2) }
   if (snap && !hl) { snap = false; k = 1 }
   cp.lerp(wantP, k); cl.lerp(wantL, k); cam.position.copy(cp); cam.lookAt(cl); if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * k; cam.updateProjectionMatrix() }
 }
@@ -337,7 +341,7 @@ function loop(now) {
   if (!dbg.freeze) frame(dt)
   requestAnimationFrame(loop)
 }
-export const dbg = window.centreStage = { setTour, loadWomen, comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get cer() { return cer }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, loadSlam, wearFace, captureFace, cam, scene, gl, frame, daylight, draw: () => { suns(); comp.render() }, get screen() { return screen } }
+export const dbg = window.centreStage = { glow, grade, setTour, loadWomen, comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get cer() { return cer }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, loadSlam, wearFace, captureFace, cam, scene, gl, frame, daylight, draw: () => { suns(); comp.render() }, get screen() { return screen } }
 ;(async () => {
   // the opening screen hands over once the tracker has a ball and a number to show, and the court has finished drawing
   const rest = ms => new Promise(r => setTimeout(r, ms)), ball = $('#load img').decode().catch(() => {}), drawn = rest(params.has('auto') ? 0 : Math.max(0, 1700 - performance.now()))

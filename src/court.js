@@ -1,5 +1,6 @@
 // One shader for hard, clay and grass. Lines are drawn analytically so they stay sharp at any distance.
 import * as THREE from 'three'
+import { skim } from './glow.js'
 import { surf } from './surface.js'
 const lin = c => new THREE.Color(c)
 export const NOISE = /* glsl */`
@@ -38,7 +39,7 @@ float bx=exp(-pow(p.x/2.9,2.))*exp(-pow((abs(p.y)-12.35)/1.15,2.));
  inn=seg(p,vec2(0.),vec2(5.485,11.885),px);
  vec3 lc=lay(p,.3,1.25); vec3 t1=texture2D(tN,p/1.1).xyz; lc*=1.+(t1.z-.89)*.55; col=mix(cOut,cIn,inn); col*=(.955+.09*big+.03*(mid-.5))*mix(vec3(1.),lc,.95)*(.45+.61*gA);
  float sc=smoothstep(.56,.9,fbm(vec2(p.x*1.1,p.y*5.)+3.))*bx; col=mix(col,col*.8+.015,sc*.5);
- col=mix(col,cLine*.86*(.8+.22*gA),ln*(.96-.1*mid)); gS*=1.-.45*ln; rgh=.6+.12*big;
+ col=mix(col,cLine*.86*(.8+.22*gA),ln*(.96-.1*mid)); gS*=1.-.45*ln; rgh=.74+.12*big;
 #elif KIND==1
  vec3 lc=lay(p,.6,1.); float play2=clamp(bx*1.25+.12*play,0.,1.);
  // rolled and watered: broad damp and dry areas, the faint arcs of the drag net, dry dust gathering where players work
@@ -54,7 +55,7 @@ float bx=exp(-pow(p.x/2.9,2.))*exp(-pow((abs(p.y)-12.35)/1.15,2.));
  col*=mix(vec3(1.),lc,.92)*(.42+.72*gA)*(1.+tuft); float blade=clamp(gA+tuft,0.,1.3); col=mix(col,col*vec3(1.25,1.16,.78),smoothstep(.5,.85,fbm(p*4.)*.6+fbm(p*.6)*.45)*.3);
  float worn=clamp(bx*1.35*(.45+1.1*fbm(p*vec2(3.,5.))),0.,1.); worn=smoothstep(.3,.8,worn+(.75-blade)*.7);
  col=mix(col,vec3(.36,.29,.17)*(.55+.55*blade)*(.75+.5*mid),worn*.82);
- col=mix(col,cLine*(.8+.12*blade),ln*(.93-.35*worn)); rgh=.84; gS*=1.-.5*worn;
+ col=mix(col,cLine*(.8+.12*blade),ln*(.93-.35*worn)); rgh=.93; gS*=1.-.5*worn;
 #endif
  float netAO=exp(-abs(p.y)*7.)*(1.-smoothstep(6.2,6.6,abs(p.x))); col*=1.-.28*netAO;
  diffuseColor.rgb=col;`)
@@ -63,7 +64,8 @@ float bx=exp(-pow(p.x/2.9,2.))*exp(-pow((abs(p.y)-12.35)/1.15,2.));
       .replace('#include <normal_fragment_maps>', `{ vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,normal), r2=cross(normal,sx); float dt=dot(sx,r1);
  vec2 dh=vec2(dFdx(gH)-dot(dFdx(vW.xz),gS),dFdy(gH)-dot(dFdy(vW.xz),gS)); vec3 gr=sign(dt)*(dh.x*r1+dh.y*r2); normal=normalize(abs(dt)*normal-gr); }`)
   }
-  m.customProgramCacheKey = () => 'court7' + s.kind
+  { const was = m.onBeforeCompile; m.onBeforeCompile = (sh, gl) => { was(sh, gl); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', () => skim(THREE.ShaderChunk.lights_physical_pars_fragment, ['.1', '.34', '.1'][s.kind], ['vec3(1.)', 'vec3(1.,.8,.66)', 'vec3(.8,1.,.5)'][s.kind])) } }
+  m.customProgramCacheKey = () => 'court10' + s.kind
   return m
 }
 export function skyMaterial(k) {
