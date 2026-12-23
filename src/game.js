@@ -131,7 +131,7 @@ export class Game {
   get target() { return this.phase === 'rally' && this.last === 1 ? this.high?.go && this.high.t > this.t - .05 ? this.high : this.plan[0] : null }
   raise() { if (this.phase === 'await' && this.server === 0) this.toss() }
   swing(ev) {
-    const cam = this.camera, lat = this.lat, slow = cam ? lat - LATENCY : 0 // slow: how much further behind this camera is than a quick one
+    const cam = this.camera, lat = this.lat + (ev.ago || 0), slow = cam ? lat - LATENCY : 0 // slow: how much further behind this camera is than a quick one
     this.sound.whoosh(ev.power); this.hooks.swing(ev.power)
     if (this.phase === 'toss' && this.server === 0) {
       const e = (this.tossT - lat - this.tossAt) / .3, q = max(0, 1 - e * e), b = this.ball
@@ -168,7 +168,7 @@ export class Game {
     const wait = clamp(left, cam ? .08 : 0, .3) // the camera gets a last look at where the swing is going before contact
     if (left < -.02) { // late: only if the ball is still in reach
       const dz = (b.z - a.z) * a.s, dx = abs(b.x - a.x)
-      if (dz > .55 + this.L.assist || dx > this.L.reach + .3 || b.y > 2.6) { if (cam && !ev.wrong && this.toldAt !== this.hitT) { this.toldAt = this.hitT; this.hooks.call(this.tr('Too late', 'Trop tard'), 'soft') } return }
+      if (dz > .55 + this.L.assist + (ev.ago ? .8 : 0) || dx > this.L.reach + .3 || b.y > 2.6) { if (cam && !ev.wrong && this.toldAt !== this.hitT) { this.toldAt = this.hitT; this.hooks.call(this.tr('Too late', 'Trop tard'), 'soft') } return }
     }
     const e = clamp((seen + lat - .06) / (w * .75), -1, 1)
     this.pending = { t: this.t + wait, ev, e, side: p.side, volley: p.volley }
@@ -199,7 +199,7 @@ export class Game {
     }
     if (volley) return this.volley(ev, e, side)
     // No shoulder turn, no free hand, no take-back: the ball just goes back, soft and down the middle.
-    const prep = this.camera && !(this.returning && !this.second) ? clamp(ev.prep ?? 1, 0, 1) : 1, plain = prep < .34
+    const prep = this.camera && !(this.returning && !this.second) ? clamp(ev.prep ?? 1, 0, 1) : 1, plain = prep < .34 && ev.shot !== 'drop' // a drop shot is meant to be short: disguise, not a wind-up
     const q = 1 - abs(e) ** 1.6, pull = side === 'fh' ? -1 : 1, pw = ev.power * lerp(.45, 1, clamp((prep - .2) / .5, 0, 1))
     const shot = plain ? 'basic' : ev.shot || 'drive', hard = clamp((pw - .62) / .3, 0, 1) * (shot === 'slice' || shot === 'drop' || shot === 'lob' ? 0 : 1)
     const swung = this.camera && ev.aim != null // your own swing says where: across the body, straight, or down the line. Timing only nudges it.
@@ -441,6 +441,7 @@ export class Game {
     if (this.phase === 'challenge' || !this.show) return
     if (this.rec && this.t > this.recover) { this.rec(); this.rec = null }
     if (this.phase === 'rally' && this.last === 0 && !this.rec && !this.up[0] && this.step > .14 && !this.serveLive) { this.up[0] = true; this.home(0) } // you came forward after your shot
+    if (this.pending?.ev.shot === 'drop' && !this.pending.volley) this.A[0].soften?.('d')
     if (this.pending && this.t >= this.pending.t) this.playerHit()
     const o = this.plan[1]; if (o?.ok && !o.P && !o.volley && this.last === 0 && this.rally > 1 && o.t - this.t < .3) { const v = this.A[1]; o.P = this.pick(clamp(hypot(v.vx, v.vz) / v.max, 0, 1), this.ball); if (o.P.kind === 'drop' || o.P.kind === 'lob') v.soften?.(o.P.kind === 'lob' ? 'o' : 'd') } // decided late, so the take-back gives nothing away
     if (o && this.t >= o.t && this.last === 0) this.oppHit()

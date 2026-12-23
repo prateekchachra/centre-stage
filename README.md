@@ -12,7 +12,7 @@ Webcam tennis at the four Grand Slams. Stand up, step back until the camera sees
 - **Training**: one shot at a time, with your timing in milliseconds.
 - **Your face**: optional. It is built in the page and kept only in your browser.
 
-No camera? Move the mouse to aim, Space for a forehand, B for a backhand, Shift to hit harder, E drop, S slice, W topspin, Q lob, F bounce or come to the net, C challenge.
+No camera? Move the mouse to aim, Space for a forehand, B for a backhand, Shift to hit harder, E drop, S slice, W topspin, Q lob, F bounce or come to the net, J jump, C challenge.
 
 Video is read in the page and never uploaded. The pose and face models are downloaded from Google's MediaPipe storage.
 

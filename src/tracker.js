@@ -31,6 +31,7 @@ export class Tracker {
     this.video.srcObject = this.stream; await this.video.play()
   }
   async start(stream) {
+    this.seen = false
     await this.camera(stream)
     if (!this.work && !this.pose) {
       this.work = await worker().catch(() => null)
@@ -63,6 +64,7 @@ export class Tracker {
   stop() { this.on = false; this.stream?.getTracks().forEach(t => t.stop()); this.stream = null; this.video.srcObject = null; this.track = null }
   configure(o) { Object.assign(this.reader, o) }
   take(t, lm, wl) {
+    this.seen = true
     const ctx = this.canvas?.getContext('2d'), W = this.canvas?.width, H = this.canvas?.height
     if (ctx) { ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(this.video, 0, 0, W, H); ctx.restore() }
     if (!lm) { this.track = null; this.live = null; return }
@@ -73,7 +75,7 @@ export class Tracker {
       const q = i => [(1 - lm[i].x) * W, lm[i].y * H]
       for (const [a, b] of LINKS) if (lm[a].visibility > .4 && lm[b].visibility > .4) { const hot = (this.reader.lefty ? [13, 15] : [14, 16]).includes(b); ctx.strokeStyle = hot ? '#d8f24a' : 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(...q(a)); ctx.lineTo(...q(b)); ctx.stroke() }
     }
-    this.track = this.live ? retarget(this.steady.feed(t, wl), this.reader.lefty) : null; if (this.track) { this.track.air = this.live.air; this.track.landed = this.live.landed }
+    this.track = this.live ? retarget(this.steady.feed(t, wl), this.reader.lefty) : null; if (this.track) { this.track.air = this.live.air; this.track.sway = this.live.lean; this.track.dip = this.live.dip; this.track.landed = this.live.landed }
     if (ev) this.onSwing?.(ev)
   }
 }

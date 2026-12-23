@@ -39,17 +39,17 @@ export class Gait {
     if (abs(T0) > PI) { const w = sign(T0) * 2 * PI; this.turn.x -= w; this.body.x -= w } const turn = this.turn.x
     const T = this.T = mix(mix((s.calm ? .74 : .44) + .02 * sp, .54, rn), clamp(1.4 - .25 * sp, .9, 1.25), wk), duty = this.duty = mix(mix(.56, clamp(.95 / (max(1, sp) * T), .3, .5), rn), .58, wk)
     const perp = abs(s.vx * cos(turn) + s.vz * sin(turn)), wide = mix(mix(max(.17, (perp * T / 2 + .1) / 2), .055, rn), .08, wk), still = sp < .28 && s.left < .12
-    const spot = f => s.stance && still ? [s.x + s.stance[f.n][0], s.z + s.stance[f.n][1], s.stance[f.n][2]] : (() => { const w = still ? (wk > .5 ? .13 : s.calm ? .27 : .23) : wide + (s.calm ? .07 : 0), [a, b] = out(f.m * w, still ? f.m * .03 : 0, turn); return [s.x + a, s.z + b, turn + f.m * (still ? .28 : mix(.12, .02, rn))] })()
+    const spot = f => s.stance && still ? [s.x + s.stance[f.n][0], s.z + s.stance[f.n][1], s.stance[f.n][2]] : (() => { const w = still ? (wk > .5 ? .13 : s.calm ? .2 : .185) : wide + (s.calm ? .07 : 0), [a, b] = out(f.m * w, still ? f.m * .03 : 0, turn); return [s.x + a, s.z + b, turn + f.m * (still ? .28 : mix(.12, .02, rn))] })()
     this.spot = spot; this.sp = sp
     const near = (x, z, a) => { const dx = x - s.x, dz = z - s.z, d = hypot(dx, dz), k = d > .75 ? (.75 + .15 * (1 - exp(-(d - .75) / .15))) / d : 1; return [s.x + dx * k, s.z + dz * k, a] } // no leg reaches further than this
     // the split step: both feet leave together and land wide
-    if (s.split && this.hop < 0) { this.hop = 0; for (const n of 'RL') this.lift(F[n], HOP.air, f => { const r = f.sw.dur * (1 - f.sw.k); return [s.x + s.vx * r + f.m * .33, s.z + s.vz * r + .02, f.m * .3] }, null, .015) }
+    if (s.split && this.hop < 0) { this.hop = 0; for (const n of 'RL') this.lift(F[n], HOP.air, f => { const r = f.sw.dur * (1 - f.sw.k); return [s.x + s.vx * r + f.m * .25, s.z + s.vz * r + .02, f.m * .3] }, null, .015) }
     if (this.hop >= 0) { this.hop += dt; if (this.hop > HOP.air + .02) { this.hop = -1; this.go = false } }
     // set off with the foot nearest to where you are going
     const moving = !still && (sp > .28 || s.left > .1); if (!s.walk || !moving) this.n = 0; if (moving && !this.go && this.hop < 0) { const v = max(.01, sp), on = f => (f.x - s.x) * s.vx / v + (f.z - s.z) * s.vz / v, lead = s.walk ? (on(F.R) < on(F.L) ? 0 : .5) : (s.vx || 0) * cos(turn) + (s.vz || 0) * sin(turn) > 0 ? 0 : .5; this.c = (duty - lead + 1.001) % 1 } this.go = moving
     this.c = (this.c + dt / T) % 1
     // waiting for the ball the feet never go dead: small quick steps on the spot, one shoe always down
-    if (s.busy && still && !s.plan && this.hop < 0) { this.tap = (this.tap ?? .3) - dt; if (this.tap <= 0 && !F.R.sw && !F.L.sw) { const i = this.taps = (this.taps || 0) + 1, f = F[i % 2 ? 'R' : 'L'], w = [.17, .19, .24, .22][i % 4]; this.tap = .27 + .1 * sin(i * 2.4); this.lift(f, .19, () => { const [a, b] = out(f.m * w, .03 * sin(i * 1.7), turn); return [s.x + a, s.z + b, turn + f.m * .26] }, null, .035) } } else this.tap = .3
+    if (s.busy && still && !s.plan && this.hop < 0) { this.tap = (this.tap ?? .3) - dt; if (this.tap <= 0 && !F.R.sw && !F.L.sw) { const i = this.taps = (this.taps || 0) + 1, f = F[i % 2 ? 'R' : 'L'], w = [.16, .17, .195, .18][i % 4]; this.tap = .27 + .1 * sin(i * 2.4); this.lift(f, .19, () => { const [a, b] = out(f.m * w, .03 * sin(i * 1.7), turn); return [s.x + a, s.z + b, turn + f.m * .26] }, null, .035) } } else this.tap = .3
     for (const [n, ph] of [['R', 0], ['L', .5]]) {
       const f = F[n], o = F[n === 'R' ? 'L' : 'R'], u = (this.c + ph) % 1
       let held = false

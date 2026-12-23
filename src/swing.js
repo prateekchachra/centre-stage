@@ -39,6 +39,7 @@ export class SwingReader {
     const fR = L(28), fL = L(27), feet = fR.v > 0.5 && fL.v > 0.5, g = { t, r: fR.y * k, l: fL.y * k, c: cy * k, feet }; this.gr.push(g); while (t - this.gr[0].t > 1.6) this.gr.shift()
     const lev = (key, q) => { const a = this.gr.filter(o => o.feet === feet).map(o => o[key]).sort((a, b) => a - b); return a[Math.floor((a.length - 1) * q)] }
     const lift = this.gr.length < 8 ? 0 : feet ? Math.min(g.r - lev('r', 0.4), g.l - lev('l', 0.4)) - 0.012 : cy * k - lev('c', 0.6) - 0.035
+    s.dip = this.gr.length < 8 ? 0 : Math.min(0.3, Math.max(0, lev('c', 0.6) - cy * k - 0.04)) // knees bending
     const was = this.air; s.air = this.air = Math.min(0.6, Math.max(0, lift)); if (s.air > 0.02) this.fly = true; else if (this.fly && s.air <= 0.008) { this.fly = false; s.landed = true }
     if (feet) { s.hop = s.air > 0.018 && was <= 0.018 && t - this.hopAt > 0.35; if (s.hop) this.hopAt = t }
     // the toss belongs to the non-racquet arm
@@ -64,6 +65,8 @@ export class SwingReader {
     // A swing is reported the moment it starts, then read again as it speeds up: what counts is the path and pace at its fastest.
     if (this.cur && (t > this.cur.until || s.speed < this.cur.peak * 0.7)) this.cur = null
     if (this.cur && s.speed > this.cur.peak) { const c = this.cur, e = c.ev; c.peak = s.speed; e.power = powerOf(s.speed * this.sensitivity); if (e.type !== 'serve' && e.shot !== 'smash') { e.rise = s.vy / s.speed; e.shot = shotOf(e.rise, e.power) } }
+    // Chopped down and stopped short: a drop shot, however briskly it began. Swung on through, it stays a slice.
+    if (this.chop) { const c = this.chop, far = Math.hypot(s.hand.x - c.x, s.hand.y - c.y); c.peak = Math.max(c.peak, s.speed); if (t > c.until || far > 0.6 || c.peak > 4.6) this.chop = null; else if (s.speed < c.peak * 0.6 && s.hand.y - c.y < -0.06 && c.ev.rise < -0.2) { c.ev.shot = 'drop'; this.chop = this.cur = null } }
     // Where the hand has gone by the time the arm is furthest forward is where the ball goes.
     if (this.line) { const l = this.line; if (t > l.until) this.line = null; else if (s.hand.z > l.best) { l.best = s.hand.z; l.ev.aim = this.aimOf(l.ev.type, l.from, s.hand) ?? l.ev.aim } }
     let ev = null
@@ -90,14 +93,14 @@ export class SwingReader {
       if (ok && travel > (want === 'serve' ? 0.13 : 0.2)) {
         this.cool = t + 0.55
         const rise = want === 'serve' ? (s.hand.y - old.y) / travel : s.vy / s.speed
-        ev = { type: want, prep: want === 'serve' ? 1 : s[want], power: powerOf(s.speed * this.sensitivity), rise, hands: s.off.v > 0.6 ? Math.hypot(s.hand.x - s.off.x, s.hand.y - s.off.y) : 0, shot: want === 'serve' ? 'serve' : shotOf(rise, powerOf(s.speed * this.sensitivity)) }; this.cur = { ev, until: t + 0.16, peak: s.speed }; if (want !== 'serve') this.follow(ev, t, 0.24)
+        ev = { type: want, prep: want === 'serve' ? 1 : s[want], power: powerOf(s.speed * this.sensitivity), rise, hands: s.off.v > 0.6 ? Math.hypot(s.hand.x - s.off.x, s.hand.y - s.off.y) : 0, shot: want === 'serve' ? 'serve' : shotOf(rise, powerOf(s.speed * this.sensitivity)) }; this.cur = { ev, until: t + 0.16, peak: s.speed }; if (want !== 'serve') { this.follow(ev, t, 0.24); this.chop = { ev, x: old.x, y: old.y, peak: s.speed, until: t + 0.26 } }
       }
     } else if ((want === 'fh' || want === 'bh') && t > this.cool && n >= 5) {
-      // The drop shot: a gentle, short carve down the back of the ball. Judged once the hand has already slowed, so the start of a full swing never reads as one.
-      const near = this.hist.filter(h => t - h.t < 0.32), old = near[0], top = near.reduce((a, h) => h.v > a.v ? h : a), peak = top.v, fwd = (top.vx || 0) * (want === 'fh' ? -1 : 1), dx = (s.hand.x - old.x) * (want === 'fh' ? -1 : 1), dy = s.hand.y - old.y
+      // The drop shot: a gentle, short carve down the back of the ball. Judged as soon as the hand starts to slow, so the start of a full swing never reads as one.
+      const near = this.hist.filter(h => t - h.t < 0.32), old = near[0], top = near.reduce((a, h) => h.v > a.v ? h : a), peak = top.v, fwd = (top.vx || 0) * (want === 'fh' ? -1 : 1), dx = (s.hand.x - old.x) * (want === 'fh' ? -1 : 1), dy = s.hand.y - old.y, dz = s.hand.z - old.z, ago = t - top.t + 0.03 // how long ago the racquet met the ball
       // returning a first serve: a short block with almost no take-back
       if (this.chip && peak > 0.7 && s.speed < peak * 0.85 && dx > 0.08) { this.cool = t + 0.5; ev = { type: want, power: 0.3, rise: dy / Math.hypot(dx, dy), shot: 'chip' }; this.follow(ev, t, 0.4); return ev }
-      if (peak > 0.75 && peak < thr && fwd > peak * 0.55 && s.speed < peak * 0.65 && dx > 0.1 && dy < -0.05) { this.cool = t + 0.55; ev = { type: want, prep: s[want], power: 0.12, rise: dy / Math.hypot(dx, dy), shot: 'drop' }; this.follow(ev, t, 0.4) }
+      if (peak > 0.75 && peak < thr * 1.02 && (fwd > peak * 0.45 || dz > 0.1 && fwd > 0) && s.speed < peak * 0.82 && dx > 0.04 && Math.hypot(dx, Math.max(0, dz)) > 0.11 && dy < -0.05) { this.cool = t + 0.55; ev = { type: want, prep: s[want], power: 0.12, ago, rise: dy / Math.hypot(dx, dy), shot: 'drop' }; this.follow(ev, t, 0.4) }
     }
     if (!ev && this.other) { ev = this.other } this.other = null
     return ev
@@ -114,6 +117,6 @@ export class SwingReader {
     return Math.min(1, Math.max(-1, (Math.atan2(across, on) - 0.6) / 0.27))
   }
 }
-/** What the path of the hand does to the ball: down through it cuts, up the back of it brushes, level drives. */
-export const shotOf = (rise, power) => rise < -0.34 ? 'slice' : rise > 0.84 && power < 0.5 ? 'lob' : rise > 0.3 ? 'topspin' : 'drive'
+/** What the path of the hand does to the ball: softly down is a drop shot, firmly down through it cuts, up the back of it brushes, level drives. */
+export const shotOf = (rise, power) => rise < -0.3 && power < 0.37 ? 'drop' : rise < -0.34 ? 'slice' : rise > 0.84 && power < 0.5 ? 'lob' : rise > 0.3 ? 'topspin' : 'drive'
 export const powerOf = v => Math.min(1, Math.max(0.15, 0.2 + (v - 2.1) / 6.5))

@@ -212,15 +212,16 @@ const syncLag = () => { if (game && useCam && tracker.lag) game.lag = tracker.la
 let hold = 0
 async function startCam(stream) {
   show('setup'); hold = 0; tracker.canvas = $('#cam'); tracker.configure({ lefty: store.look.lefty, home: null, scale: 0 }); $('#moves').hidden = true
-  const say = (a, b) => { $('#setupTitle').textContent = a; $('#setupText').textContent = b }
-  say('Starting your camera', 'Allow camera access when your browser asks. Video is read on this computer and is never uploaded.')
+  const say = (a, b, wait) => { $('#setupTitle').textContent = a; $('#setupText').textContent = b; $('#setup').classList.toggle('wait', !!wait) }; $('#cam').getContext('2d').clearRect(0, 0, 640, 480); $('#setup').scrollTop = 0
+  say('Starting your camera', 'Allow camera access when your browser asks. Video is read on this computer and is never uploaded.', true)
   try { await tracker.camera(stream) } catch (e) { return say('No camera yet', camError(e)) }
-  say('Learning to see you', 'Loading body tracking. The first time takes a few seconds.')
+  say('Learning to see you', 'Loading body tracking. The first time takes a few seconds.', true)
   try { await tracker.start(stream) } catch (e) { return say('Tracking could not load', `Check your internet connection, then go back and try again. (${e.message})`) }
   $('#moves').hidden = false
 }
 function setupTick(dt) {
   if (!tracker.on || screen !== 'setup') return
+  if (tracker.seen) $('#setup').classList.remove('wait'); else return // still waiting for the first picture
   const l = tracker.live
   if (!l) { $('#setupTitle').textContent = 'Step into view'; $('#setupText').textContent = 'Stand about two metres back so your head, arms and hips are visible. Clear some space to swing.'; hold = 0; return }
   hold = l.bothUp ? hold + dt : 0; $('#setupTitle').textContent = l.bothUp ? 'Hold it there' : 'I can see you'; $('#setupText').textContent = 'Raise both hands above your head to walk on court.'
@@ -386,7 +387,7 @@ addEventListener('pagehide', () => link?.send({ k: 'bye' }))
 let mouseX = 0
 function press(side = 'fh') { if (!game) return; if (hl) return endHighlight(); if (cer) { if (cer.t > 1) results(); return } if (game.phase === 'await') return game.raise(); const w = game.want(); if (game.overhead && game.ball.y > 1.9 && !keys.KeyE) { game.under(); return game.swing({ hands: 1, type: 'fh', power: keys.ShiftLeft || keys.ShiftRight ? .92 : .65, shot: 'smash' }) } if (w) game.swing({ hands: 0, type: w === 'serve' ? w : side, power: keys.ShiftLeft || keys.ShiftRight ? .92 : .55, shot: keys.KeyE ? 'drop' : keys.KeyS ? 'slice' : keys.KeyW ? 'topspin' : keys.KeyQ ? 'lob' : 'drive' }) }
 const keys = {}; let hopL = null, pushL = null
-addEventListener('keydown', e => { if (e.target.matches?.('input,select')) return; keys[e.code] = true; if (screen !== 'play' || e.repeat) return; if (e.code === 'Space') { e.preventDefault(); if (!useCam) press() } if (e.code === 'Space' && useCam && hl) endHighlight(); if (e.code === 'KeyB' && !useCam) press('bh'); if (e.code === 'KeyF' && !useCam && game?.server === 0) game.dribble(.4); if (e.code === 'KeyC') game?.both(); if (e.code === 'Escape') $('#quit').click() }); addEventListener('keyup', e => keys[e.code] = false)
+addEventListener('keydown', e => { if (e.target.matches?.('input,select')) return; keys[e.code] = true; if (screen !== 'play' || e.repeat) return; if (e.code === 'Space') { e.preventDefault(); if (!useCam) press() } if (e.code === 'Space' && useCam && hl) endHighlight(); if (e.code === 'KeyB' && !useCam) press('bh'); if (e.code === 'KeyF' && !useCam && game?.server === 0) game.dribble(.4); if (e.code === 'KeyC') game?.both(); if ((e.code === 'KeyJ' || e.code === 'ArrowUp') && !useCam && game && !cer && !hl) { e.preventDefault(); me.jumpUp() } if (e.code === 'Escape') $('#quit').click() }); addEventListener('keyup', e => keys[e.code] = false)
 tracker.onSwing = ev => hl || game?.swing(ev)
 
 // ---- frame -----------------------------------------------------------------------------------
