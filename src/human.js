@@ -128,7 +128,7 @@ float foldP(vec3 q){ float s=q.x>0.?1.:-1.; vec3 w=vec3(n3(q*6.+3.),n3(q*6.+11.)
 const LOGO = `float logo(vec2 c,float s){ vec2 u=(vec2(-vR.x,vR.y)-c)/s+.5; return all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))?texture2D(uMark,u).a:0.; }`
 // Surface detail in rest-pose space, so pores, weave and seams travel with the body.
 const SURF = {
-  skin: `if(vR.y<SOCK) discard; if(vR.y>1.&&vR.y<NECKY+.012-.075*smoothstep(-.02,-.06,vR.z-NECKZ)&&abs(vR.x)<.19&&length(vec2(vR.x/.071,(vR.z-NECKZ)/.083))>1.) discard; { vec3 a=vec3(abs(vR.x),vR.yz)-ARM0; float t=dot(a,ARMD); if(vR.y>.98&&a.x>-.05&&t<.6) discard; } // hidden under the kit
+  skin: `if(vR.y<SOCK) discard; if(vR.y>1.&&vR.y<NECKY+.012-.075*smoothstep(-.02,-.06,vR.z-NECKZ)&&abs(vR.x)<.19&&length(vec2(vR.x/.071,(vR.z-NECKZ)/.083))>1.) discard; { vec3 a=vec3(abs(vR.x),vR.yz)-ARM0; float t=dot(a,ARMD); if(vR.y>.98&&a.x>-.05&&t<.26) discard; } // hidden under the kit
  diffuseColor.rgb=mix(diffuseColor.rgb,uCol*.55,smoothstep(uHat-.006,uHat+.004,vR.y)*step(0.,uHat));
  float m=n3(vR*30.)*.6+n3(vR*70.)*.4, pore=n3(vR*1300.), fine2=n3(vR*420.); gB=0.; fab(.024,.5+.3*fine2,1.); diffuseColor.rgb*=.95+.1*m; gR=.4+.2*n3(vR*46.+5.)-.05*smoothstep(1.7,1.76,vR.y);`,
   shirt: `vec3 q=vR; float kx=sin((abs(vN0.x)>.7?q.z:q.x)*5200.), ky=sin(q.y*4200.); float wf=1.-smoothstep(.4,1.4,fwidth(q.y*4200.)+fwidth(q.x*5200.)); gB=0.; fab(.0165,.8,.85); FOLD(foldS,.62) float mesh2=n3(q*vec3(900.,600.,900.)); diffuseColor.rgb*=.8+.3*gA;
@@ -163,7 +163,9 @@ function detail(m, kind, extra = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat nearK=1.-smoothstep(1.8,6.,length(vViewPosition)); {${SURF[kind]}}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gR;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
- { vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,normal), r2=cross(normal,sx); float dt=dot(sx,r1); vec2 dh=vec2(dFdx(gB)+dot(dFdx(vR),gN),dFdy(gB)+dot(dFdy(vR),gN)); vec3 gr=sign(dt)*(dh.x*r1+dh.y*r2); normal=normalize(abs(dt)*normal-gr); }`)
+ { vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,normal), r2=cross(normal,sx); float dt=dot(sx,r1); vec2 dh=vec2(dFdx(gB)+dot(dFdx(vR),gN),dFdy(gB)+dot(dFdy(vR),gN)); vec3 gr=sign(dt)*(dh.x*r1+dh.y*r2); vec3 nb=abs(dt)*normal-gr; float nl=dot(nb,nb); if(nl>1e-30&&nl<1e30) normal=nb*inversesqrt(nl); }`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+ { float lum9=dot(gl_FragColor.rgb,vec3(1.)); if(!(lum9<18.)) gl_FragColor.rgb=diffuseColor.rgb*.6; } // one impossible pixel would bloom into a flash`)
       .replace('#include <lights_physical_pars_fragment>', () => kind === 'skin' || kind === 'face' ? SKINLIT : THREE.ShaderChunk.lights_physical_pars_fragment)
       .replace('#include <aomap_fragment>', `{ float o=gA*mix(1.,vSky,.95), c=mix(1.,vSky,.45)*mix(1.,gA,.5); vec3 al=diffuseColor.rgb, m=max(vec3(o),((o*(2.0404*al-.3324)-(4.7951*al-.6417))*o+(2.7552*al+.6903))*o); reflectedLight.indirectDiffuse*=m; reflectedLight.indirectSpecular*=o*o; reflectedLight.directDiffuse*=c*BODYSUN; reflectedLight.directSpecular*=o; reflectedLight.indirectDiffuse*=BODYSKY; } // folds, armpits and hems keep light out, tinted by the cloth itself`)
   }
@@ -297,6 +299,18 @@ export class Human {
   }
   /** Where a ball sits in the free hand, in the root's space. */
   palmSpot(out = V()) { const h = this.bone.handL; return out.copy(HAND.L.palm).multiplyScalar(.012).add(V(0, .004, -.012)).applyQuaternion(h.quaternion).add(h.position) }
+  /** Keeps an arm outside the chest: how far to swing the elbow round, and how far to hold the hand off, so that neither passes through the body. */
+  around(s, sh, wr, pole, m, ch, qc, free, yaw) {
+    const M = this.mem, o = M['round' + s] ??= { a: { x: 0, v: 0 }, b: { x: 0, v: 0 } }, iq = qc.clone().invert(), A = V().copy(sh).sub(ch).applyQuaternion(iq), B = V().copy(wr).sub(ch).applyQuaternion(iq)
+    const pv = (pole ? pole.sub(V().addVectors(sh, wr).multiplyScalar(.5)) : V(m * (.55 - .2 * free), -.75, .45 + .3 * free).applyQuaternion(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -yaw * .85))).applyQuaternion(iq)
+    const d = V().subVectors(B, A), len = clamp(d.length(), .06, L.ua + L.fa - .01); d.normalize(); const x = (L.ua * L.ua - L.fa * L.fa + len * len) / (2 * len), h = Math.sqrt(max(0, L.ua * L.ua - x * x)), n = pv.addScaledVector(d, -pv.dot(d)); if (n.lengthSq() < 1e-6) return [o.a.x, o.b.x]; n.normalize()
+    const e = V(), q = V(), end = V().copy(A).addScaledVector(d, len), sunk = a => { // how deep the arm lies in a chest-shaped oval, in metres
+      e.copy(n).applyAxisAngle(d, a).multiplyScalar(h).addScaledVector(d, x).add(A); let w = 0
+      for (let i = 0; i < 8; i++) { i < 2 ? q.copy(A).lerp(e, .82 + .18 * i) : q.copy(e).lerp(end, (i - 1) / 6.2); const k = ss(-.46, -.34, q.y) * ss(.19, .11, q.y), r = Math.hypot(q.x / .185, q.z / .14); if (r < 1) w = max(w, (1 - r) * .14 * k) } return w }
+    let best = 0, cost = Infinity, left = 0; for (let i = -10; i <= 10; i++) { const a = i * .21, w = sunk(a), c = w * 30 + a * a * .12 + (a - o.a.x) ** 2 * .05; if (c < cost) { cost = c; best = a; left = w } }
+    if (!this.dt) { o.a.x = best; o.b.x = left; return [best, left] }
+    return [spring(o.a, best, 30, this.dt), spring(o.b, left * 1.15, 30, this.dt)]
+  }
   limb(a, b, from, to, l1, l2, pole, out) {
     const d = V().subVectors(to, from), L0 = l1 + l2 - .002, raw = d.length(), so = .03, len = max(.06, raw > L0 - so ? L0 - so * Math.exp(-(raw - L0 + so) / so) : raw); d.normalize() // joints ease into full stretch instead of snapping straight
     const x = (l1 * l1 - l2 * l2 + len * len) / (2 * len), h = Math.sqrt(max(0, l1 * l1 - x * x))
@@ -344,12 +358,14 @@ export class Human {
       const toSh = V().subVectors(pole ? V().copy(pole) : V().copy(sh).add(V(m * .12, -.25, .1).applyQuaternion(Q(p.yaw * .85, 0, 0))), grip)
       if (free > 0) { const d = V().subVectors(grip, sh), l = d.length() || 1, q = max(0, .4 - l); grip.addScaledVector(d, free * q * q / .4 / l * 1.6) } // an idle arm never folds up tight
       const M = this.mem, was = this.dt && M['el' + s]
+      const [turnBy, back] = this.around(s, sh, V().copy(HAND[s].wrist).applyQuaternion(hand.quaternion).add(grip), pole ? V().copy(pole) : null, m, ch, qc, free || 0, p.yaw); if (s === 'R' || free > .5) grip.addScaledVector(V(0, 0, -1).applyQuaternion(qc), back)
       for (let i = was ? 2 : 0; i < 3; i++) { // the hand follows the line of the forearm, the forearm ends at the hand
       const el = M['el' + s], w0 = M['wr' + s], fa = el ? V().subVectors(w0, el).normalize() : V().copy(toSh).normalize().negate(), k = this.wristed(s, axis, fa, free || 0)
       frame(k, this.steer('h' + s, k, el ? V().subVectors(el, w0) : toSh, 20), hand.quaternion); hand.position.copy(grip)
       const wr = V().copy(HAND[s].wrist)
       wr.applyQuaternion(hand.quaternion).add(grip)
       const pv = pole ? V().copy(pole).sub(V().addVectors(sh, wr).multiplyScalar(.5)) : V(m * (.55 - .2 * (free || 0)), -.75, .45 + .3 * (free || 0)).applyQuaternion(Q(p.yaw * .85, 0, 0)) // elbows turn with the shoulders
+      if (turnBy) pv.applyAxisAngle(V().subVectors(wr, sh).normalize(), turnBy)
       const end = V()
       ;(M['el' + s] ??= V()).copy(this.limb('ua' + s, 'fa' + s, sh, wr, L.ua, L.fa, pv, end)); (M['wr' + s] ??= V()).copy(end)
       hand.position.add(end.sub(wr)) // keep the hand on the arm when the target is out of reach

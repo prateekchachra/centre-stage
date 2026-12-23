@@ -248,7 +248,7 @@ def export(name, o, W=None, keep=None, drop=None):
     head['meshes'][name] = d; print('EXPORT', name, len(vs), 'verts', len(tri) // 3, 'tris')
 # skin under the kit is never seen: drop it so it can never poke through
 t = armT(base); z = base[:, 2]; ax = np.abs(base[:, 0])
-torso = (z > .9) & (z < NK[2] - .06 + (base[:, 1] - NK[1]) * .42) & ~((ax > .2) & (t > .58)); legs = (z <= .95) & (z > .77) & (ax < .33)
+torso = (z > .9) & (z < NK[2] - .06 + (base[:, 1] - NK[1]) * .42) & ~((ax > .2) & (t > .22)); legs = (z <= .95) & (z > .77) & (ax < .33)
 hands = np.abs(base[:, 0]) > .47
 shoeco = coords(parts['shoes']) if 'shoes' in parts else np.zeros((1, 3)); foot = z < min(.085, shoeco[:, 2].max() - .02)
 export('shirt', shirt, borrow(shirt, {'pelvis', 'spine', 'chest', 'uaR', 'uaL', 'thR', 'thL'}, 26)); sc = coords(shorts)

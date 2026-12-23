@@ -65,6 +65,6 @@ export function flowing(sh, kind, u) {
   Object.assign(sh.uniforms, u)
   sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n#define FLOWS ${FLOWS[kind]}\n${FLOW}`)
     .replace('#include <beginnormal_vertex>', kind === 'hair' ? '$&' : `#include <beginnormal_vertex>
-{ vec3 n=objectNormal, t1=normalize(cross(n,abs(n.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.))), t2=cross(n,t1); vec3 o=position+flowOf(position); objectNormal=normalize(cross(position+t1*.008+flowOf(position+t1*.008)-o,position+t2*.008+flowOf(position+t2*.008)-o)); }`)
+{ vec3 n=objectNormal, t1=normalize(cross(n,abs(n.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.))), t2=cross(n,t1); vec3 o=position+flowOf(position); vec3 fn=cross(position+t1*.008+flowOf(position+t1*.008)-o,position+t2*.008+flowOf(position+t2*.008)-o); float fl=dot(fn,fn); objectNormal=fl>1e-12?fn*inversesqrt(fl):n; }`)
     .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed+=flowOf(position);')
 }
