@@ -131,7 +131,7 @@ float foldP(vec3 q){ float s=q.x>0.?1.:-1.; vec3 w=vec3(n3(q*6.+3.),n3(q*6.+11.)
 const LOGO = `float logo(vec2 c,float s){ vec2 u=(vec2(-vR.x,vR.y)-c)/s+.5; return all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))?texture2D(uMark,u).a:0.; }`
 // Surface detail in rest-pose space, so pores, weave and seams travel with the body.
 const SURF = {
-  skin: `if(vR.y<SOCK) discard; if(HERS==0&&vR.y>1.&&vR.y<NECKY+.012-.075*smoothstep(-.02,-.06,vR.z-NECKZ)&&abs(vR.x)<.19&&length(vec2(vR.x/.071,(vR.z-NECKZ)/.083))>1.) discard; { vec3 a=vec3(abs(vR.x),vR.yz)-ARM0; float t=dot(a,ARMD); if(HERS==0&&vR.y>.98&&a.x>-.05&&t<.26) discard; } // hidden under the kit
+  skin: `if(vR.y<SOCK) discard; if(HERS==0&&vR.y>.685&&vR.y<1.02&&abs(vR.x)<.28) discard; if(HERS==0&&vR.y>1.&&vR.y<NECKY+.012-.075*smoothstep(-.02,-.06,vR.z-NECKZ)&&abs(vR.x)<.19&&length(vec2(vR.x/.071,(vR.z-NECKZ)/.083))>1.) discard; { vec3 a=vec3(abs(vR.x),vR.yz)-ARM0; float t=dot(a,ARMD); if(HERS==0&&vR.y>.98&&a.x>-.05&&t<.26) discard; } // hidden under the kit
  if(uHat>0.&&vR.y>uHat-.03){ float an=atan(vR.x,vR.z-uHatS); vec2 sc=vec2(cos(an),sin(an)); float s1=n3(vec3(sc*62.,vR.y*7.)), s2=n3(vec3(sc*150.,vR.y*12.+4.)); diffuseColor.rgb=mix(diffuseColor.rgb,uCol*vec3(.86,1.02,1.08)*(.85+1.7*(s1*.55+s2*.45)),smoothstep(uHat-.02,uHat-.012,vR.y)); } // hair combed back under the band
  float m=n3(vR*30.)*.6+n3(vR*70.)*.4, pore=n3(vR*1300.), fine2=n3(vR*420.); gB=0.; fab(.024,.5+.3*fine2,1.); diffuseColor.rgb*=.95+.1*m; gR=.4+.2*n3(vR*46.+5.)-.05*smoothstep(1.7,1.76,vR.y);`,
   shirt: `vec3 q=vR; float kx=sin((abs(vN0.x)>.7?q.z:q.x)*5200.), ky=sin(q.y*4200.); float wf=1.-smoothstep(.4,1.4,fwidth(q.y*4200.)+fwidth(q.x*5200.)); gB=0.; fab(.0165,.8,.85); FOLD(foldS,.42) float mesh2=n3(q*vec3(900.,600.,900.)); diffuseColor.rgb*=.8+.3*gA;
@@ -361,7 +361,7 @@ export class Human {
       const m = s === 'R' ? 1 : -1
       const lift = ss(1.75, 2.15, grip.y) * .06
       const sh = at(ch, qc, V(o3.sh.x * m * (this.woman ? .885 : 1), o3.sh.y + lift, o3.sh.z))
-      { const d = V().subVectors(grip, sh).normalize().applyQuaternion(qc.clone().invert()), low = ss(-.2, -.9, d.y); sh.add(V(-m * .032 * low, -.026 * low, 0).applyQuaternion(qc)) } // shoulders settle in when the arm hangs
+      { const d = V().subVectors(grip, sh).normalize().applyQuaternion(qc.clone().invert()), low = ss(.05, -.7, d.y); sh.add(V(-m * .044 * low, -.05 * low, 0).applyQuaternion(qc)) } // shoulders settle in when the arm hangs
       if (tk && tk.w > .001) { // follow the camera: rebuild the arm from its measured directions
         const el = V().copy(sh).addScaledVector(tk['ua' + s], L.ua), g = V().copy(el).addScaledVector(tk['fa' + s], L.fa + .085)
         grip.lerp(g, tk.w); pole = pole ? V().copy(pole).lerp(el, tk.w) : el
