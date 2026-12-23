@@ -26,8 +26,8 @@ body[data-screen=play] #hud{display:block}
 #load span{font:400 16px var(--b);opacity:.7}
 body.busy #load,body[data-screen=load] #load{opacity:1;transition:none}
 /* What you see before anything has loaded: the court draws itself and a rally starts. */
-#intro{position:fixed;inset:0;z-index:10;display:grid;place-content:center;justify-items:center;text-align:center;padding:24px;background:radial-gradient(60% 50% at 50% 58%,#1d2a33,#0a0e12);transition:opacity .5s,visibility 0s .5s;pointer-events:none}
-#intro.gone{opacity:0;visibility:hidden}
+#intro{position:fixed;inset:0;z-index:10;display:grid;place-content:center;justify-items:center;text-align:center;padding:24px;background:radial-gradient(60% 50% at 50% 58%,#1d2a33,#0a0e12);pointer-events:none}
+#intro.gone{display:none} /* a clean cut: the tracker behind has the same background, and a fade would stall while the stadium is built */
 #intro p{font-size:19px;opacity:.85}#intro .t{font:700 clamp(52px,8.4vw,112px)/.95 var(--f);letter-spacing:-.01em;margin-bottom:12px;opacity:1}
 #intro svg{width:min(720px,86vw,90vh);margin-top:36px;overflow:visible;fill:none;stroke:var(--pa);stroke-width:3;stroke-linejoin:round}
 #intro path{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .8s .1s cubic-bezier(.4,0,.2,1) forwards}#intro path:nth-child(2){animation-delay:.3s}#intro path:nth-child(3){animation-delay:.5s}#intro .net{animation-delay:.7s;opacity:.6}
