@@ -90,6 +90,8 @@ export class Actor extends Mover {
   split() { if (this.tw > .5) return; if (!this.stroke || this.stroke.t > .35) this.hop = 0 }
   /** A jump for the fun of it: down into the knees, up, and a heavy landing. */
   jumpUp() { if ((this.jp ?? 9) > JUMP.load + JUMP.air + .15) this.jp = 0 }
+  /** A little hop to the side while waiting, whoever is in charge of the body. */
+  skip() { if (this.stroke || this.air > .03 || this.hop < .4) return; this.hop = 0; this.skips = true }
   dribble() { this.dr = 0 }
   /** World position of a ball resting in the fingers of the free hand. */
   tossHand() { const v = this.h.root.localToWorld(this.h.palmSpot()); return { x: v.x, y: v.y, z: v.z } }
@@ -136,7 +138,8 @@ export class Actor extends Mover {
     this.jp = (this.jp ?? 9) + dt; const mine = own ? min(.95, this.air * (1 + 1.15 * ss(.015, .07, this.air) * (st ? 1 - bump(-.35, -.12, .1, .35, st.t) : 1))) : 0, lj = this.jp - JUMP.load, leapt = lj > 0 && lj < JUMP.air ? 4.905 * lj * (JUMP.air - lj) : 0
     if (mine > .05) this.topAir = max(this.topAir || 0, mine); else if (this.topAir && mine < .012) { this.thud = 0; this.thudBy = min(1, this.topAir / .4); this.topAir = 0 } if (leapt) this.flew = true; else if (this.flew) { this.flew = false; this.thud = 0; this.thudBy = 1 }
     this.thud = (this.thud ?? 9) + dt; const crouch = .17 * bump(0, JUMP.load * .75, JUMP.load * .85, JUMP.load + .07, this.jp) + .2 * (this.thudBy || 0) * bump(0, .09, .13, .5, this.thud) + (own && !st ? min(.2, (this.dipS = (this.dipS || 0) + ((track?.dip || 0) - (this.dipS || 0)) * (1 - exp(-dt * 18)))) * 1.1 : 0)
-    const jmp = leapt + (own ? mine : (sv ? st.serve ? leap(raw) : bump(-.2, -.01, .05, .3, t) * .2 : 0) + heavy + hopLift(this.hop))
+    if (this.hop > .6) this.skips = false
+    const jmp = leapt + (own ? mine + (this.skips ? 1.3 * hopLift(this.hop) : 0) : (sv ? st.serve ? leap(raw) : bump(-.2, -.01, .05, .3, t) * .2 : 0) + heavy + hopLift(this.hop))
     if (st && !sv && st.ball && raw < -.3) { const off = abs(st.ball.x - this.tx), far = max(0, off - (st.f === 'fhv' ? .8 : st.f === 'bhv' ? .7 : st.f[0] === 'f' ? 1.12 : .92)) / .6; st.lg = min(1, max(far, ss(.72, .4, st.ball.y) * (/v$/.test(st.f) ? .4 : .75), ss(3.4, 6, sp) * .55)) }
     if (st && !st.go && (raw > -.62 || raw > -.86 && !sv && sp < 1 && hypot(this.tx - this.x, this.tz - this.z) < .3)) { st.go = true; this.steps(st, f) }
     const side = st?.type === 'bh' ? -1 : 1, act = !st || sv ? 0 : bump(-.5, -.16, .16, .6, t), lg = this.lunge = (st?.lg || 0) * act, sw = !sv && st ? bump(-.55, -.24, -.12, .02, t) : 0, svl = sv ? (st.serve ? bump(-1.0, -.62, -.54, -.33, t) * 1.05 : bump(-.95, -.45, -.27, -.04, t)) : 0
@@ -195,6 +198,16 @@ export class Actor extends Mover {
     if (sv && raw < -.2) p.leftAxis = V(-.9, .35, .1).normalize() // palm up under the ball
     else if (sv || st && !kf.on) p.leftAxis = V(-.1, .85, -.5).normalize()
     p.shapeL = this.tossing || this.holding && this.hw > .3 && (this.dr < .04 || this.dr > .4) ? 'ball' : this.holding ? 'release' : sv ? raw < -.6 ? 'release' : raw < -.1 ? 'open' : 'relax' : this.mood > .25 ? 'fist' : st && !kf.on ? 'open' : null
+    { // walking or standing easy: upper arms swing like pendulums, forearms follow a beat later and fold only as the arm comes forward
+      const A = this.arms ??= { w: 0, R: { x: 0, v: 0 }, L: { x: 0, v: 0 } }, busy = st || this.hw > .3 || this.showT > 0 || this.mood > .25
+      A.w += ((busy ? 0 : max(wk, this.rest ? 1 : 0)) - A.w) * (1 - exp(-dt * (busy ? 14 : 7)))
+      const H = p.hang ??= { uaR: V(0, -1, 0), faR: V(0, -1, 0), uaL: V(0, -1, 0), faL: V(0, -1, 0) }; H.w = A.w
+      for (const [n, m, q, amp, bend, more, out] of [['R', 1, -g * wk, .2, .34, .1, .15], ['L', -1, g * wk, .34, .24, .2, .13]]) {
+        const late = spring(A[n], q, 9, dt), th = .03 + amp * q + breathe * .008, fold = max(.1, bend + more * late + (q > 0 ? .06 * q : 0)), o = out + .02 * breathe
+        H['ua' + n].set(m * Math.sin(o), -Math.cos(o) * Math.cos(th), -Math.cos(o) * Math.sin(th)); const f = th + fold, i = o - .16 - .1 * max(0, late) // the forearm hangs a touch inward of the elbow
+        H['fa' + n].set(m * Math.sin(i), -Math.cos(i) * Math.cos(f), -Math.cos(i) * Math.sin(f))
+      }
+    }
     // springs carry the body from pose to pose; they tighten only through the ball
     const hot = st ? ss(-.34, -.1, raw) * ss(.42, .16, raw) : 0; O.w += ((sv ? 26 : 17) + hot * 95 - O.w) * (1 - exp(-dt * 22))
     O.hand.to(p.handR, O.w, dt); O.rac.to(p.rac, O.w, dt).normalize(); O.left.to(p.handL, max(16, O.w * .7), dt); p.yaw = spring(O.yaw, yaw, 13 + hot * 60, dt); p.pelvisYaw = spring(O.pel, pel, 13 + hot * 50, dt) + hips
@@ -205,7 +218,7 @@ export class Actor extends Mover {
     { const k = loose * (1 - .75 * this.tw), a = k * (this.holding || sv ? .35 : 1), u = p.flex ??= { yaw: 0, pitch: 0, roll: 0 }; u.yaw = wo.twist * k; u.pitch = wo.pitch * k; u.roll = wo.roll * k; p.hipY += wo.dip * loose
       p.handR.x += wo.R[0] * a; p.handR.y += wo.R[1] * a; p.handR.z += wo.R[2] * a; p.handL.x += wo.L[0] * a; p.handL.y += wo.L[1] * a; p.handL.z += wo.L[2] * a; p.rac.x += wo.R[0] * 1.6 * a; p.rac.y += wo.R[1] * a; p.rac.z += wo.R[2] * 1.6 * a; p.rac.normalize() }
     p.hipY -= crouch; p.pitch += crouch * .8
-    p.hipY -= own && this.hop < LAND ? 0 : hopSink(this.hop) * (sv ? 0 : 1)
+    p.hipY -= own && this.hop < LAND && !this.skips ? 0 : hopSink(this.hop) * (sv ? 0 : 1)
     if (!own && !sv) { const h = this.hop, on = .1 * rd + .3 * ss(HOP.load * .5, HOP.load + .05, h) * ss(LAND, LAND - .06, h) + .1 * ss(HOP.load, LAND, h) * ss(LAND + .22, LAND + .04, h); p.toeR -= on + .1 * max(0, -swayX) * rd; p.toeL -= on + .1 * max(0, swayX) * rd } // up on the balls of the feet, lightest on the foot the weight has left
     if (st && !sv && lg < .5) { const heel = (st.f === 'bh1' ? .75 : .5) * bump(-.14, .04, .3, .6, t); p[side > 0 ? 'toeR' : 'toeL'] -= heel } // back heel up, on the toes
     if (sv && st.serve && !own) { const up = .55 * bump(-.42, -.14, -.06, .1, t); p.toeR -= up; p.toeL -= up } // drives up off the toes

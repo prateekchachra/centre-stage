@@ -6,7 +6,7 @@ Webcam tennis at the four Grand Slams. Stand up, step back until the camera sees
 - **Prepare**: turn your shoulders and use your free hand. Skip it and you get a soft, plain ball.
 - **Move**: split steps, hops and jumps lift your player by the same height.
 - **Serve**: push the free hand down to bounce the ball, raise it to toss, then swing from overhead. First-serve returns are best blocked with a short chip.
-- **Net**: a short ball, or a step toward the camera, takes you in. Punch volleys before the bounce and smash the high ones.
+- **Net**: a short ball, or walking closer to the camera, takes you in. Leaning in does not. Punch volleys before the bounce and smash the high ones.
 - **Grand Slam**: a full 128-player draw, seven rounds, tougher opponents each time, saved after every round (`src/draw.js`).
 - **Two players**: send a link to play a match or practise together, and talk while you play. The browsers connect directly after [PeerJS](https://peerjs.com) introduces them; only body movement and voice cross over, never the camera's picture.
 - **Training**: one shot at a time, with your timing in milliseconds.

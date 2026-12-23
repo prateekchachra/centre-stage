@@ -101,7 +101,7 @@ dialog{margin:auto;border:0;border-radius:8px;background:#0d1319;color:var(--pa)
 #drill{display:none;position:absolute;left:28px;top:26px;width:372px;padding:18px 20px 16px;background:rgba(9,14,20,.9);gap:10px}.drill #drill{display:grid}.drill :is(#bug,#ump,#com){display:none}
 .d-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:38px}#d-word{font-size:34px;line-height:1.1}#d-ms{font:500 15px var(--b);opacity:.85;text-align:right}#drill[data-good=true] #d-word{color:var(--ball)}
 .d-bar{position:relative;height:30px;background:rgba(255,255,255,.12);border-radius:4px;overflow:hidden}.d-bar u{position:absolute;inset:0 28.75%;background:rgba(216,242,74,.3)}.d-bar u::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ball)}
-#d-dots i{position:absolute;top:9px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--pa)}#d-dots .now{top:5px;width:20px;height:20px;margin-left:-10px;background:var(--ball);box-shadow:0 0 0 2px #0b1016}
+#d-dots i,#tm .d-bar i{position:absolute;top:9px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--pa)}#d-dots .now,#tm .d-bar .now{top:5px;width:20px;height:20px;margin-left:-10px;background:var(--ball);box-shadow:0 0 0 2px #0b1016}
 .d-ends{display:flex;justify-content:space-between;font:500 13px var(--b);opacity:.8;margin-top:-4px}#d-tip{font:500 15px/1.35 var(--b)}#d-tip:empty{display:none}
 #drill dl{display:grid;grid-template-columns:1.3fr 1fr 1fr .7fr;gap:8px}#drill dt{font:500 12.5px var(--b);opacity:.75}#drill dd{margin:0;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 #drill .seg button{padding:8px 4px;font:500 14px var(--b)}#drill .seg button[aria-pressed=true]{font-weight:650}#d-pace{font:500 13px var(--b);opacity:.75}#d-pace:empty,#drill[data-drill=serve] [data-set=pace],#drill[data-drill=smash] [data-set=pace]{display:none}
@@ -131,3 +131,9 @@ body.stuck #load{opacity:1;pointer-events:auto;padding:24px}
 body.stuck #loadmsg{max-width:44ch;justify-self:center;line-height:1.5;opacity:.85}
 body.slow[data-screen=load] #load{pointer-events:auto}
 body.stuck #load .again,body.slow[data-screen=load] #load .again{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:20px;font-size:16px}
+
+/* the same meter, small, in a match */
+#tm{position:absolute;left:50%;top:26px;width:320px;margin-left:-160px;padding:10px 14px 8px;background:rgba(9,14,20,.86);border-radius:4px;opacity:0;transition:opacity .25s;pointer-events:none}#tm.on{opacity:1}
+#tm p{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0}#tm b{font:700 24px/1.2 var(--f)}#tm[data-good=true] b{color:var(--ball)}#tm p>span{font-size:14px;opacity:.85}#tm .d-bar{height:24px;margin:5px 0 3px}#tm .d-bar::before{content:"";position:absolute;inset:0 33%;background:rgba(216,242,74,.3)}#tm .d-bar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ball)}#tm .d-bar i{top:6px}#tm .d-bar .now{top:2px;z-index:1}#tm .d-ends{font-size:12px}
+.hl #tm,.cer #tm{display:none}
+@media(max-width:760px){#tm{width:250px;margin-left:-125px;top:136px}}

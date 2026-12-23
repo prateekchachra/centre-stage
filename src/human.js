@@ -322,7 +322,7 @@ export class Human {
     return [spring(o.a, best, 30, this.dt), spring(o.b, left * 1.15, 30, this.dt)]
   }
   limb(a, b, from, to, l1, l2, pole, out) {
-    const d = V().subVectors(to, from), L0 = l1 + l2 - .002, raw = d.length(), so = .03, len = max(.06, raw > L0 - so ? L0 - so * Math.exp(-(raw - L0 + so) / so) : raw); d.normalize() // joints ease into full stretch instead of snapping straight
+    const d = V().subVectors(to, from), L0 = l1 + l2 - .002, raw = d.length(), so = a[0] === 'u' ? .03 - .025 * (this.pose.hang?.w || 0) : .03, len = max(.06, raw > L0 - so ? L0 - so * Math.exp(-(raw - L0 + so) / so) : raw); d.normalize() // joints ease into full stretch instead of snapping straight
     const x = (l1 * l1 - l2 * l2 + len * len) / (2 * len), h = Math.sqrt(max(0, l1 * l1 - x * x))
     const p = this.steer(a, d, pole, a[0] === 'u' ? 13 : 22)
     const mid = V().copy(from).addScaledVector(d, x).addScaledVector(p, h), end = V().copy(from).addScaledVector(d, len)
@@ -367,6 +367,8 @@ export class Human {
         grip.lerp(g, tk.w); pole = pole ? V().copy(pole).lerp(el, tk.w) : el
         if (s === 'R' && p.magnet > 0) pull(grip)
       } else if (s === 'R' && p.magnet > 0) pull(grip)
+      const hg = p.hang // arms that simply hang are swung from the shoulder: the elbow and the hand go where the bones take them
+      if (hg?.w > .001) { const el = V().copy(sh).addScaledVector(hg['ua' + s], L.ua); grip.lerp(V().copy(el).addScaledVector(hg['fa' + s], L.fa + .085), hg.w); pole = pole ? V().copy(pole).lerp(el, hg.w) : el }
       const toSh = V().subVectors(pole ? V().copy(pole) : V().copy(sh).add(V(m * .12, -.25, .1).applyQuaternion(Q(p.yaw * .85, 0, 0))), grip)
       if (free > 0) { const d = V().subVectors(grip, sh), l = d.length() || 1, q = max(0, .4 - l); grip.addScaledVector(d, free * q * q / .4 / l * 1.6) } // an idle arm never folds up tight
       const M = this.mem, was = this.dt && M['el' + s]

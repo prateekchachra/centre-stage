@@ -23,7 +23,7 @@ export class Duel extends Game {
     this.dx = (d ? 1 : -1) * me.s; this.box = -this.dx; A.forEach(a => { a.mood = 0; a.stroke = null }); this.toMarks()
     this.sound.hush(true); this.hooks.score(); this.hooks.prompt(null)
     if (this.score.matchPoint(0) || this.score.matchPoint(1)) this.hooks.banner(this.tr('Match point', 'Balle de match'))
-    const at = this.t, n = this.n, go = () => { if (this.n !== n) return; if (!A[0].there && this.t - at < 6) return this.after(.1, go); this.set = n; this.send({ k: 'set', n }); this.meet() }
+    const at = this.t, n = this.n, go = () => { if (this.n !== n) return; if (!A[0].there && !this.wait[0].on && this.t - at < 6) return this.after(.1, go); this.set = n; this.send({ k: 'set', n }); this.meet() }
     this.after(second ? 1.2 : 1.6, go)
   }
   /** The point can start once both of you are in place. */

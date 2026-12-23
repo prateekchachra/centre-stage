@@ -92,7 +92,9 @@ export class Gait {
 /** Getting around the court: how fast, how hard, and when to stop. */
 export class Mover {
   /** by: seconds until you have to be there. Left out, the player recovers at an easy pace. */
-  go(x, z, by = null, wait = 0) { this.tx = x; this.tz = z; this.by = by; this.wait = wait; this.stroll = 0 }
+  go(x, z, by = null, wait = 0) { this.tx = x; this.tz = z; this.by = by; this.wait = wait; this.stroll = 0; this.glide = false }
+  /** Drift there without ever pushing off or braking hard: for shifting about while you wait. */
+  ease(x, z) { this.go(x, z); this.glide = true }
   /** Walk there between points, quicker when it is far. */
   walk(x, z) { this.go(x, z); this.stroll = min(1.35, max(1.22, hypot(x - this.x, z - this.z) / 6)) }
   get there() { return hypot(this.tx - this.x, this.tz - this.z) < .15 }
@@ -100,9 +102,9 @@ export class Mover {
   travel(dt) {
     if (this.wait > 0) { this.wait -= dt } else if (this.by != null) this.by -= dt
     const dx = this.tx - this.x, dz = this.tz - this.z, d = hypot(dx, dz), P = this.stroll ? { v: this.stroll, a: 1.9 } : this.calm ? { v: .72, a: 2.6 } : pace(d, this.by == null ? null : max(0, this.by - .1), this.max)
-    const v = this.wait > 0 || d < .02 ? 0 : min(P.v, sqrt(2 * (this.stroll ? 2 : this.calm ? 1.1 : 15) * d)), wx = d > .001 ? dx / d * v : 0, wz = d > .001 ? dz / d * v : 0
-    const ex = wx - (this.u?.x ?? 0), ez = wz - (this.u?.z ?? 0); const e = hypot(ex, ez), lim = max(P.a, this.stroll ? 1.9 : this.calm ? 2.6 : 16) * dt, k = e > lim ? lim / e : 1, px = this.vx, pz = this.vz
-    const u = this.u ??= { x: this.vx, z: this.vz }; u.x += (wx - u.x) * k; u.z += (wz - u.z) * k; const soft = 1 - exp(-dt * (this.stroll || this.calm ? 9 : 26)) // a push builds up, it does not switch on
+    const v = this.glide ? min(2.8, d * 7.5) : this.wait > 0 || d < .02 ? 0 : min(P.v, sqrt(2 * (this.stroll ? 2 : this.calm ? 1.1 : 15) * d)), wx = d > .001 ? dx / d * v : 0, wz = d > .001 ? dz / d * v : 0
+    const ex = wx - (this.u?.x ?? 0), ez = wz - (this.u?.z ?? 0); const e = hypot(ex, ez), lim = (this.glide ? 9 : max(P.a, this.stroll ? 1.9 : this.calm ? 2.6 : 16)) * dt, k = e > lim ? lim / e : 1, px = this.vx, pz = this.vz
+    const u = this.u ??= { x: this.vx, z: this.vz }; u.x += (wx - u.x) * k; u.z += (wz - u.z) * k; const soft = 1 - exp(-dt * (this.stroll || this.calm ? 9 : this.glide ? 16 : 26)) // a push builds up, it does not switch on
     this.vx += (u.x - this.vx) * soft; this.vz += (u.z - this.vz) * soft; this.x += this.vx * dt; this.z += this.vz * dt
     if (dt > 0) { const q = 1 - exp(-dt * 9); this.ax += ((this.vx - px) / dt - this.ax) * q; this.az += ((this.vz - pz) / dt - this.az) * q }
     return d

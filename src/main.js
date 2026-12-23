@@ -17,7 +17,7 @@ import { loadPeople, loadWomen } from './people.js'
 import { Game } from './game.js'
 import { ROUNDS, ME, enter, mend, bracket, rival as rivalOf, form, played, champion, sessionOf } from './draw.js'
 import { makeTrophy, Confetti } from './trophy.js'
-import { Practice } from './practice.js'
+import { grade as gradeOf, Practice } from './practice.js'
 import { Duel, Rally } from './duel.js'
 import { Link, pack, unpack, guest, mine } from './link.js'
 import { Tracker, captureFace, faceMesh } from './tracker.js'
@@ -31,7 +31,7 @@ import { Recorder, Highlight } from './highlight.js'
 const $ = s => document.querySelector(s), body = document.body
 const params = new URLSearchParams(location.search)
 // ---- saved choices ---------------------------------------------------------------------------
-const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#e4572e' }, opp: { name: 'Nadal', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, winners: true, umpire: 'f', tour: 'm', kept: {}, duo: 'match', talk: true, drill: 'fh', pace: 'auto', bias: 0 }
+const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#e4572e' }, opp: { name: 'Nadal', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, winners: true, ring: true, meter: true, umpire: 'f', tour: 'm', kept: {}, duo: 'match', talk: true, drill: 'fh', pace: 'auto', bias: 0 }
 try { const s = JSON.parse(localStorage.getItem('centre-stage')); if (s) Object.assign(store, s, { look: { ...store.look, ...s.look } }) } catch {}
 const save = () => { try { localStorage.setItem('centre-stage', JSON.stringify(store, (k, v) => k === 'mesh' ? undefined : v)) } catch {} }
 
@@ -92,7 +92,7 @@ const marks = new Marks(scene), lastSq = [0, 0]
   const sq = kind === 'land' ? e.turn > 13 && e.speed > .8 : e.first
   if (sq && T - lastSq[i] > .28 && screen === 'play') { lastSq[i] = T; k === 0 ? sound.squeak(Math.min(1, .4 + e.turn * .025), pan, i) : kind === 'slide' && sound.slide(k, Math.min(1, .35 + e.v * .16), pan, i, .25 + Math.min(.35, e.v * .07)) }
 })
-const ring = new THREE.Mesh(new THREE.RingGeometry(.94, 1, 64), new THREE.MeshBasicMaterial({ color: '#d8f24a', transparent: true, depthTest: false, side: THREE.DoubleSide })); ring.renderOrder = 9; ring.visible = false; scene.add(ring)
+const ring = new THREE.Mesh(new THREE.RingGeometry(.91, 1, 64), new THREE.MeshBasicMaterial({ color: '#d8f24a', transparent: true, depthTest: false, side: THREE.DoubleSide })); ring.renderOrder = 9; ring.visible = false; scene.add(ring)
 const hawk = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1b1f10', transparent: true, opacity: .9, polygonOffset: true, polygonOffsetFactor: -4 })); hawk.visible = false; scene.add(hawk)
 
 function free(o) { o.traverse(k => { if (k.userData.part !== undefined) return k.material.dispose(); if (k.geometry && !k.isSkinnedMesh && k.name !== 'keep') k.geometry.dispose?.(); if (k.material) { k.material.map?.dispose(); k.material.dispose?.() } k.shadow?.map?.dispose() }) }
@@ -237,6 +237,14 @@ const PROMPT = {
   serve: () => useCam ? 'Raise your free arm to toss<small>Push that hand down first to bounce the ball</small>' : 'Click to toss the ball<small>Press F to bounce it</small>', 'swing-serve': () => useCam ? 'Reach up and swing!' : 'Click at the top of the swing',
   challenge: () => `Close call. ${useCam ? 'Raise both hands' : 'Press C'} to challenge<small>${game.challenges[0]} left</small>`,
 }
+// ---- how early or late, in a match ----
+const taps = []; let tapT = 0
+function timed(ms) {
+  if (!store.meter || training || game?.shared || !isFinite(ms)) return; ms = Math.round(ms); taps.push(ms); if (taps.length > 6) taps.shift(); tapT = 3.2
+  const g = gradeOf(ms); $('#tm b').textContent = g; $('#tm span').textContent = Math.abs(ms) <= 40 ? 'right on it' : `${Math.abs(ms)} ms ${ms > 0 ? 'early' : 'late'}`; $('#tm').dataset.good = Math.abs(ms) <= 85; $('#tm').classList.add('on')
+  $('#tm div').replaceChildren(...taps.map((v, i, a) => { const o = document.createElement('i'); o.style.left = 50 - Math.max(-240, Math.min(240, v)) / 5 + '%'; o.style.opacity = .2 + .8 * ((i + 1) / a.length) ** 2; if (i === a.length - 1) o.className = 'now'; return o }))
+}
+const helpUi = () => document.querySelectorAll('[data-help]').forEach(c => { c.checked = store[c.dataset.help]; c.onchange = () => { store[c.dataset.help] = c.checked; if (!store.meter) $('#tm').classList.remove('on'); save(); helpUi() } }); helpUi()
 const box = new Commentary(), remark = e => { const t = store.box && box.point(e); if (!t) return 0; $('#com').textContent = `“${t}”`; $('#com').classList.add('on'); comT = 1.8 + t.length * .05; return sound.comment(t) }
 const endCeremony = () => { if (cer) { cer.stop(); cer = null; crowdU.waveOn.value = 0; body.classList.remove('cer') } }
 const results = () => { endCeremony(); if (rival) advance(); show('result'); body.classList.remove('cam') }
@@ -251,7 +259,7 @@ const hooks = {
   mark: (x, z) => { const b = game.ball, v = Math.hypot(b.vx, b.vz); marks.ball(x, z, Math.atan2(b.vx, b.vz) + Math.PI, 1, .75 + v * .02); puff(x, z, slam.kind === 1 ? 22 : 6, 1, b.vx * .12, b.vz * .12) },
   drill: e => meter(e), learned: b => { store.bias = Math.round(b * 1000) / 1000; save() },
   net: x => venue.netHit(x, T), swing: p => { const i = $('#power i'); i.style.transition = 'none'; i.style.width = p * 100 + '%'; setTimeout(() => { i.style.transition = ''; i.style.width = 0 }, 420) },
-  incoming: () => {}, split: () => { $('#speed em').textContent = 'Split step'; $('#speed b').textContent = ''; $('#speed').classList.add('on'); spdT = .8 }, timing: e => { if (!training && !game?.shared && Math.abs(e) > .62) { $('#call').textContent = e > 0 ? 'Early' : 'Late'; flash($('#call'), 'soft') } },
+  incoming: () => {}, split: () => { $('#speed em').textContent = 'Split step'; $('#speed b').textContent = ''; $('#speed').classList.add('on'); spdT = .8 }, timed, timing: e => { if (!training && !game?.shared && Math.abs(e) > .62) { $('#call').textContent = e > 0 ? 'Early' : 'Late'; flash($('#call'), 'soft') } },
   replay: c => { hawk.visible = false; ball.scale.setScalar(1); $('#verdict').className = ''; if (c) { rep = c; hawk.position.set(c.x, .006, c.z) } else rep = null },
   verdict: c => { hawk.visible = true; hawk.scale.set(.032, 1, .055); const v = $('#verdict'); v.innerHTML = `${c.truth ? 'IN' : 'OUT'}<small>by ${Math.max(1, Math.round(Math.abs(c.m) * 1000))} mm, ${c.line}</small>`; v.className = 'on ' + (c.truth ? 'in' : 'out') },
   done: w => { const s = game.score; $('#resTitle').textContent = w === 0 ? `${store.look.name} wins` : `${foe().name} wins`; $('#resScore').textContent = s.mode === 'tiebreak' ? s.final.join(' to ') : s.games.join(' to '); const [a, b] = game.stats; $('#resStats').innerHTML = `<tr><td></td><th>${esc(store.look.name)}</th><th>${esc(foe().name)}</th></tr>` + [['Points won', 'pts'], ['Winners', 'win'], ['Aces', 'aces'], ['Double faults', 'df'], ['Fastest shot (km/h)', 'fast']].map(([l, k]) => `<tr><td>${l}</td><td>${a[k]}</td><td>${b[k]}</td></tr>`).join(''); tracker.stop(); $('#quit').textContent = 'Skip'; body.classList.add('cer'); if (rival) finishRound(w, s.mode === 'tiebreak' ? s.final.join('-') : s.games.join('-')); const last = !!rival && champion(store.run); ['call', 'verdict', 'prompt', 'banner'].forEach(i => $('#' + i).className = ''); const love = w === 0 ? store.support / 100 : 1 - store.support / 100
@@ -280,7 +288,7 @@ void main(){ float d=length(v); vec2 q=v*2.4+vA.y*40.; float k=n(q)*.6+n(q*2.3)*
 }), PN); dust.frustumCulled = false; scene.add(dust); let pi = 0
 const puff = (x, z, n = 8, s = 1, vx = 0, vz = 0) => { if (slam.kind === 0) return; for (let i = 0; i < n; i++) { const q = pp[pi++ % PN]; q.l = 1; q.s = s * (.5 + Math.random()); dustA.array[(pi - 1) % PN * 2 + 1] = Math.random(); q.p.set(x + (Math.random() - .5) * .05, .012, z + (Math.random() - .5) * .05); q.v.set((Math.random() - .5) * .9 * s + vx * .3, Math.random() * .75 * s, (Math.random() - .5) * .9 * s + vz * .3) } dust.material.uniforms.color.value.set(slam.kind === 1 ? '#cf8259' : '#a3a06c'); dust.material.uniforms.lit.value = slam.sky.night ? .75 : 1.05 }
 function begin(c) {
-  endHighlight(); film = new Recorder([me, opp]); endCeremony(); tones(); useCam = c; body.classList.toggle('cam', c); game?.end(); marks.reset(slam.kind); past.forEach(p => p.y = -5)
+  endHighlight(); film = new Recorder([me, opp]); endCeremony(); tones(); useCam = c; body.classList.toggle('cam', c); game?.end(); taps.length = 0; tapT = 0; marks.reset(slam.kind); past.forEach(p => p.y = -5)
   tracker.canvas = mini; tracker.want = null
   const nm = o => ({ say: o.name.trim() || 'Player', call: `${o.title ? (slam.lang === 'fr' ? { Mr: 'Monsieur', Ms: 'Madame' }[o.title] : o.title) + ' ' : ''}${o.name.trim() || 'Player'}` })
   ;['call', 'verdict', 'prompt', 'banner'].forEach(i => $('#' + i).className = '')
@@ -387,7 +395,7 @@ addEventListener('pagehide', () => link?.send({ k: 'bye' }))
 let mouseX = 0
 function press(side = 'fh') { if (!game) return; if (hl) return endHighlight(); if (cer) { if (cer.t > 1) results(); return } if (game.phase === 'await') return game.raise(); const w = game.want(); if (game.overhead && game.ball.y > 1.9 && !keys.KeyE) { game.under(); return game.swing({ hands: 1, type: 'fh', power: keys.ShiftLeft || keys.ShiftRight ? .92 : .65, shot: 'smash' }) } if (w) game.swing({ hands: 0, type: w === 'serve' ? w : side, power: keys.ShiftLeft || keys.ShiftRight ? .92 : .55, shot: keys.KeyE ? 'drop' : keys.KeyS ? 'slice' : keys.KeyW ? 'topspin' : keys.KeyQ ? 'lob' : 'drive' }) }
 const keys = {}; let hopL = null, pushL = null
-addEventListener('keydown', e => { if (e.target.matches?.('input,select')) return; keys[e.code] = true; if (screen !== 'play' || e.repeat) return; if (e.code === 'Space') { e.preventDefault(); if (!useCam) press() } if (e.code === 'Space' && useCam && hl) endHighlight(); if (e.code === 'KeyB' && !useCam) press('bh'); if (e.code === 'KeyF' && !useCam && game?.server === 0) game.dribble(.4); if (e.code === 'KeyC') game?.both(); if ((e.code === 'KeyJ' || e.code === 'ArrowUp') && !useCam && game && !cer && !hl) { e.preventDefault(); me.jumpUp() } if (e.code === 'Escape') $('#quit').click() }); addEventListener('keyup', e => keys[e.code] = false)
+addEventListener('keydown', e => { if (e.target.matches?.('input,select')) return; keys[e.code] = true; if (screen !== 'play' || e.repeat) return; if (e.code === 'Space') { e.preventDefault(); if (!useCam) press() } if (e.code === 'Space' && useCam && hl) endHighlight(); if (e.code === 'KeyB' && !useCam) press('bh'); if (e.code === 'KeyF' && !useCam && game?.server === 0) game.dribble(.4); if (e.code === 'KeyC') game?.both(); if (e.code === 'KeyM') { store.meter = !store.meter; if (!store.meter) $('#tm').classList.remove('on'); helpUi(); save() } if ((e.code === 'KeyJ' || e.code === 'ArrowUp') && !useCam && game && !cer && !hl) { e.preventDefault(); me.jumpUp() } if (e.code === 'Escape') $('#quit').click() }); addEventListener('keyup', e => keys[e.code] = false)
 tracker.onSwing = ev => hl || game?.swing(ev)
 
 // ---- frame -----------------------------------------------------------------------------------
@@ -435,7 +443,7 @@ export function frame(dt) {
   }
   if (!hl && game && screen === 'play') {
     syncLag()
-    if (useCam) { const l = tracker.live; if (l?.hop && l !== hopL) { hopL = l; game.hop() } tracker.reader.chip = game.returning && !game.second; tracker.reader.punch = !!game.plan?.[0]?.volley; game.step = l?.step || 0; game.lean = l ? THREE.MathUtils.clamp(l.lean, -.5, .5) : 0; tracker.want = game.want(); tracker.reader.over = game.overhead; if (l?.under) game.under(); if (l?.air > .28) game.hopT = -9; if (l?.push && l !== pushL) { pushL = l; game.dribble(l.push) } if (l?.raised) game.raise(); hold = l?.bothUp ? hold + dt : 0; if (hold > .35) game.both() } else { game.aim = mouseX; game.step = keys.KeyF ? 1 : 0 }
+    if (useCam) { const l = tracker.live; if (l?.hop && l !== hopL) { hopL = l; game.hop() } tracker.reader.chip = game.returning && !game.second; tracker.reader.punch = !!game.plan?.[0]?.volley; game.step = l?.step || 0; game.lean = l ? THREE.MathUtils.clamp(l.lean, -.5, .5) * me.m : 0; if (l) game.side = l.pos; tracker.want = game.want(); tracker.reader.over = game.overhead; if (l?.under) game.under(); if (l?.air > .28) game.hopT = -9; if (l?.push && l !== pushL) { pushL = l; game.dribble(l.push) } if (l?.raised) game.raise(); hold = l?.bothUp ? hold + dt : 0; if (hold > .35) game.both() } else { game.aim = mouseX; game.step = keys.KeyF ? 1 : 0; game.side = ((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0)) * .7 }
     if (params.has('auto')) auto()
     if (cer) { cer.step(dt); if (cer.done) results() } else game.update(dt)
     bp = game.view
@@ -452,12 +460,12 @@ export function frame(dt) {
       trU.a.value.copy(past[0]); trU.b.value.copy(past[1]); trU.c.value.copy(past[2])
     }
     const p = on && !hl && game.target, left = p ? p.t - game.t - game.lead : 9
-    ring.visible = !!p && left < .95 && left > -.05 && (training || game.shared || store.level !== 'hard')
+    ring.visible = !!p && left < .95 && left > -.05 && (training || game.shared || store.ring)
     if (ring.visible) { ring.position.set(p.x, p.y, p.z); ring.quaternion.copy(cam.quaternion); ring.scale.setScalar(.13 + Math.max(0, left) * .85); ring.material.opacity = Math.min(1, (.95 - left) * 3); ring.material.color.set(left < .16 ? '#ffffff' : '#d8f24a') }
     pp.forEach((q, i) => { if (q.l > 0) { q.l -= dt * 1.7; q.v.y -= 2.4 * dt; q.v.multiplyScalar(1 - 2.5 * dt); q.v.x += wind.x * 1.1 * dt; q.v.z += wind.z * 1.1 * dt; q.p.addScaledVector(q.v, dt) } dust.setMatrixAt(i, M4.compose(q.p, Q0.identity(), S3.setScalar(q.l > 0 ? (.025 + (1 - q.l) * .13) * q.s : 0))) }); pp.forEach((q, i) => dustA.array[i * 2] = Math.max(0, q.l) ** 1.6 * .3); dustA.needsUpdate = dust.instanceMatrix.needsUpdate = true
     cheer = Math.max(0, cheer - dt * .24); clap = Math.max(0, clap - dt * .2); crowdU.time.value = T; crowdU.cheer.value = cheer; crowdU.clap.value = game?.phase === 'replay' ? .9 : clap; crowdU.ball.value.set(on ? bp.x : 0, 1, on ? bp.z : Math.sin(T * .2) * 9)
     venue.updNet(T); venue.sky.material.uniforms.t.value = T; venue.umpire.pose.look.set(-(on ? bp.z : 0), 0, -7).applyAxisAngle(V3.set(0, 1, 0), 0); venue.umpire.apply()
-    if ((umpT -= dt) < 0) $('#ump').classList.remove('on'); if ((comT -= dt) < 0) $('#com').classList.remove('on'); crowdU.wave.value = (T * 1.15) % (Math.PI * 2); if ((banT -= dt) < 0) $('#banner').classList.remove('on'); if ((spdT -= dt) < 0) $('#speed').classList.remove('on')
+    if ((tapT -= dt) < 0) $('#tm').classList.remove('on'); if ((umpT -= dt) < 0) $('#ump').classList.remove('on'); if ((comT -= dt) < 0) $('#com').classList.remove('on'); crowdU.wave.value = (T * 1.15) % (Math.PI * 2); if ((banT -= dt) < 0) $('#banner').classList.remove('on'); if ((spdT -= dt) < 0) $('#speed').classList.remove('on')
     cameraRig(dt); daylight(dt, !game || screen !== 'play' || cer || ['over', 'ready', 'await', 'query'].includes(game.phase)); grade.uniforms.t.value = T % 10; comp.render()
   }
 }

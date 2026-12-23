@@ -47,12 +47,14 @@
   <label class="slide">Who the crowd is behind<input type="range" id="o-support" min="0" max="100"><span><i id="sup-o">Opponent</i><b id="sup-t"></b><i>You</i></span></label>
   <button class="quiet" id="hear">Hear the crowd when you win a point</button>
   <fieldset><legend>Umpire</legend><div class="seg" id="o-ump"><button data-v="f">Woman</button><button data-v="m">Man</button></div></fieldset>
+  <label class="check"><input type="checkbox" data-help="ring"> Ring closes on the ball when it is time to swing</label>
+  <label class="check"><input type="checkbox" data-help="meter"> Timing meter: how early or late you were</label>
   <label class="check"><input type="checkbox" id="o-voice"> Umpire speaks out loud</label>
   <label class="check"><input type="checkbox" id="o-win"> Replay your winners in slow motion</label>
   <label class="check"><input type="checkbox" id="o-box"> Commentator reacts to big points</label>
   <footer><button class="quiet" data-go="player">Back</button><button class="go" id="useCam">Play with my camera</button></footer>
   <button class="link" id="useMouse">Play with mouse and keyboard instead</button>
-  <p class="keys">Mouse aims. Left click or Space hits a forehand, right click or B a backhand. Hold Shift for power, W topspin, S slice, E drop shot, Q lob. Hold F to come to the net, J to jump.</p>
+  <p class="keys">Mouse aims. Left click or Space hits a forehand, right click or B a backhand. Hold Shift for power, W topspin, S slice, E drop shot, Q lob. Hold F to come to the net, J to jump, and A or D to move between points. M shows or hides the timing meter.</p>
 </section>
 
 <section id="train" class="screen panel" aria-label="Training">
@@ -87,7 +89,7 @@
   <div class="mirror"><canvas id="cam" width="640" height="480"></canvas><span class="spin" aria-hidden="true"></span></div>
   <div class="check-text"><h2 id="setupTitle">Starting your camera</h2><p id="setupText">Allow camera access when your browser asks. Video is read on this computer and is never uploaded.</p>
   <button class="quiet" id="setupBack">Back</button></div>
-  <ul id="moves" hidden><li><b>Return</b> Forehand or backhand, whichever side the ball comes to. Take the racquet back early, then swing through as the ring closes.</li><li><b>Feet</b> Split step as they hit, then step toward the ball. Flat feet leave you late. Jump and sway whenever you like: your player does too.</li><li><b>First serve</b> Chip it back with a short block. Full swings are for second serves.</li><li><b>Serve</b> Lift your free arm to toss, reach up, and swing down through the ball.</li><li><b>Spin</b> Brush up for topspin, carve down for a slice, and for a drop shot chop down softly and stop short. No big take-back needed.</li><li><b>Net</b> A short ball takes you in, or step toward the camera to follow your shot. Up there, punch the ball with a short volley, or reach up and smash a high one. Step back to retreat.</li><li><b>Lob</b> Scoop up from low to high, gently, when they come to the net.</li><li><b>Power</b> Swing hard with clean timing for a winner. Mistime it and it goes out or into the net.</li><li><b>Aim</b> The ball follows your swing. Pull across your body for cross court, finish out in front for the middle, and push through to your hitting side to go down the line.</li><li><b>Challenge</b> Raise both hands after a close call.</li></ul>
+  <ul id="moves" hidden><li><b>Return</b> Forehand or backhand, whichever side the ball comes to. Take the racquet back early, then swing through as the ring closes.</li><li><b>Feet</b> Split step as they hit, then step toward the ball. Flat feet leave you late. Jump and sway whenever you like: your player does too.</li><li><b>First serve</b> Chip it back with a short block. Full swings are for second serves.</li><li><b>Serve</b> Lift your free arm to toss, reach up, and swing down through the ball.</li><li><b>Spin</b> Brush up for topspin, carve down for a slice, and for a drop shot chop down softly and stop short. No big take-back needed.</li><li><b>Net</b> A short ball takes you in, or walk closer to the camera to follow your shot (leaning in does nothing). Up there, punch the ball with a short volley, or reach up and smash a high one. Step back to retreat.</li><li><b>Lob</b> Scoop up from low to high, gently, when they come to the net.</li><li><b>Power</b> Swing hard with clean timing for a winner. Mistime it and it goes out or into the net.</li><li><b>Aim</b> The ball follows your swing. Pull across your body for cross court, finish out in front for the middle, and push through to your hitting side to go down the line.</li><li><b>Challenge</b> Raise both hands after a close call.</li></ul>
 </section>
 
 <section id="draw" class="screen panel" aria-label="Grand Slam">
@@ -100,6 +102,8 @@
     <fieldset><legend>Level in the first round. It gets harder every round</legend><div class="seg" id="dr-level"><button data-v="easy">Club</button><button data-v="normal">Tour</button><button data-v="hard">Champion</button></div></fieldset>
     <fieldset><legend>Length of each match</legend><div class="seg" id="dr-mode"><button data-v="tiebreak">Tie-break</button><button data-v="short">First to 3</button><button data-v="full">Full set</button></div></fieldset>
   </div>
+  <label class="check"><input type="checkbox" data-help="ring"> Ring closes on the ball when it is time to swing</label>
+  <label class="check"><input type="checkbox" data-help="meter"> Timing meter: how early or late you were</label>
   <p id="dr-cups"></p>
   <footer><button class="quiet" id="dr-back">Back</button><button class="go" id="dr-enter"></button><button class="go" id="dr-cam">Play with my camera</button></footer>
   <div class="more"><button class="link" id="dr-mouse">Play with mouse and keyboard instead</button><button class="link" id="dr-player">Change my player</button><button class="link" id="dr-quit">Withdraw</button></div>
@@ -123,6 +127,7 @@
     <div class="seg" data-set="pace"><button data-v="auto">Auto</button><button data-v="0">Slow</button><button data-v="2">Medium</button><button data-v="4">Match</button></div>
     <span id="d-pace"></span>
   </div>
+  <div id="tm"><p><b role="status"></b><span></span></p><div class="d-bar" aria-hidden="true"></div><p class="d-ends"><span>Early</span><span>On time</span><span>Late</span></p></div>
   <canvas id="mini" width="320" height="240"></canvas>
   <div id="power"><i></i></div>
   <button id="mic" class="quiet" aria-pressed="false">Turn on my mic</button>

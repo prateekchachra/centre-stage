@@ -37,8 +37,16 @@ test('a short punch at the camera is a volley, only when there is one to play; a
   }
   let n = 7; const rnd = () => ((n = n * 16807 % 2147483647) / 2147483647 - .5) * .05; assert.equal(feed(Array.from({ length: 200 }, () => [.4 + rnd() / 2, .1 + rnd() / 2, .15 + rnd()]), true, 'fh').length, 0, 'a still hand on a shaky camera')
 })
-test('a step toward the camera shows, turning side-on does not', () => {
-  const r = new SwingReader(), put = (w, i) => { const lm = Array.from({ length: 33 }, () => ({ x: .5, y: .5, z: 0, visibility: 1 })); lm[12] = { ...lm[12], x: .5 - w / 2 }; lm[11] = { ...lm[11], x: .5 + w / 2 }; r.feed(i / 30, lm, 4 / 3, null); return r.live.step }
-  let i = 0, v; for (; i < 60; i++) v = put(.15, i); assert.ok(Math.abs(v) < .02); for (; i < 90; i++) v = put(.09, i); assert.ok(v < .05); for (; i < 110; i++) v = put(.185, i); assert.ok(v > .14, `${v}`)
+// A person seen by a real lens, 2.2 m away. closer: metres walked in. lean: how far the shoulders tip forward. low: a crouch. turn: radians.
+const seen = ({ closer = 0, lean = 0, low = 0, turn = 0 }) => {
+  const lm = Array.from({ length: 33 }, () => ({ x: .5, y: .5, z: 0, visibility: 1 })), at = (i, x, y, fwd) => { const d = 2.2 - closer - fwd; lm[i] = { x: .5 - x / d * .75, y: .5 - (y - 1.1) / d, z: 0, visibility: 1 } }
+  const tip = Math.asin(Math.min(1, lean / .5)), top = 1 - low + .5 * Math.cos(tip), c = Math.cos(turn), n = Math.sin(turn)
+  at(12, .19 * c, top, lean + .19 * n); at(11, -.19 * c, top, lean - .19 * n); at(24, .13 * c, 1 - low, .13 * n); at(23, -.13 * c, 1 - low, -.13 * n); at(0, 0, top + .2, lean); at(16, .2, 1, .1); at(15, -.2, 1, .1); return lm
+}
+const walk = to => { const r = new SwingReader(); let most = -9, least = 9; for (let i = 0; i < 150; i++) { const k = Math.min(1, Math.max(0, (i - 60) / 15)); r.feed(i / 30, seen(Object.fromEntries(Object.entries(to).map(([a, v]) => [a, v * k]))), 4 / 3, null); most = Math.max(most, r.live.step); least = Math.min(least, r.live.step) } return { most, least, end: r.live.step } }
+test('walking closer to the camera takes you in; leaning in, crouching or turning never does', () => {
+  assert.ok(walk({ closer: .45 }).end > .14, 'a good step in: ' + walk({ closer: .45 }).end); assert.ok(walk({ closer: .7 }).end > .25)
+  for (const lean of [.15, .25, .35, .45]) { const w = walk({ lean }); assert.ok(w.most < .06, `leaning ${lean}: ${w.most}`); assert.ok(w.least > -.06, `leaning is not retreating either: ${w.least}`) }
+  assert.ok(walk({ low: .25 }).most < .06); assert.ok(walk({ turn: 1.2 }).most < .06); assert.ok(walk({ lean: .3, low: .2, turn: .6 }).most < .06); assert.ok(walk({ closer: -.5 }).end < -.1, 'a step back')
 })
 test('whole matches still finish, with net play in them', () => { for (const level of ['easy', 'hard']) { const r = play(SLAMS[2], level, .3); assert.ok(r.done !== null) } })
