@@ -27,7 +27,7 @@ def group(o, n):
 
 # ---- the people: same topology, different faces ---------------------------------------------------
 find = lambda kind, name: next(os.path.join(r, f) for r, _, fs in os.walk(os.path.join(PACK, kind, name)) for f in fs if f.endswith('.mhclo'))
-ATHLETE = dict(gender=1.0, age=.5, muscle=.74, weight=.44, proportions=.8, height=.56)
+ATHLETE = dict(gender=1.0, age=.5, muscle=1.0, weight=.38, proportions=.8, height=.56)
 FACES = [dict(race={'asian': .1, 'caucasian': .8, 'african': .1}), dict(race={'asian': .05, 'caucasian': .15, 'african': .8}), dict(race={'asian': .9, 'caucasian': .1, 'african': .0}), dict(race={'asian': .1, 'caucasian': .8, 'african': .1}, gender=.04, muscle=.5), dict(race={'asian': .1, 'caucasian': .85, 'african': .05}, age=.86, weight=.6)]
 DETAIL = [{'chin/chin-prominent-incr': .25, 'nose/nose-scale-horiz-decr': .2}, {}, {}, {}, {}]
 HEADPARTS = [('eyes', 'eyes', 'high-poly', 'Eyes'), ('brow', 'eyebrows', 'eyebrow001', 'Eyebrows'), ('lash', 'eyelashes', 'eyelashes02', 'Eyelashes'), ('hair_short', 'hair', 'short02', 'Hair'), ('hair_crop', 'hair', 'short04', 'Hair'), ('hair_curly', 'hair', 'afro01', 'Hair'), ('hair_long', 'hair', 'long01', 'Hair'), ('hair_ponytail', 'hair', 'ponytail01', 'Hair'), ('hair_bob', 'hair', 'bob01', 'Hair')]

@@ -2,6 +2,7 @@
 // so the same body can follow either scripted strokes or a webcam.
 import * as THREE from 'three'
 import { smin, smax, ball, ell, mesh } from './sdf.js'
+import { spring } from './gait.js'
 import { makeRacquet } from './racquet.js'
 import { RIG, BONES } from './rig.js'
 import { people } from './people.js'
@@ -115,20 +116,29 @@ float rid(vec3 p){ float a=1.-abs(n3(p)*2.-1.); return a*a; }`
 const FABRIC = `uniform sampler2D uFab; vec3 gN=vec3(0.); float gA=1.; varying float vSky;
 void fab(float size,float k,float deep){ vec3 w=pow(abs(vN0),vec3(5.)); w/=w.x+w.y+w.z; vec3 a=texture2D(uFab,vR.xy/size).xyz, b=texture2D(uFab,vR.zy/size).xyz, c=texture2D(uFab,vR.xz/size).xyz;
  gN-=k*(w.z*vec3(a.xy*2.-1.,0.)+w.x*vec3(0.,b.y*2.-1.,b.x*2.-1.)+w.y*vec3(c.x*2.-1.,0.,c.y*2.-1.)); gA*=mix(1.,w.z*a.z+w.x*b.z+w.y*c.z,deep); }`
+// Creases the size of a finger: hanging from the chest, pulling out of the armpits, bunching at the waist and the crotch.
+const FOLDS = `float foldS(vec3 q){ float s=q.x>0.?1.:-1.; vec3 w=vec3(n3(q*5.+3.),n3(q*5.+11.),n3(q*5.+23.))-.5; vec3 u=q+w*.07;
+ float hang=rid(vec3(u.x*15.,u.y*3.2+s,u.z*15.))*smoothstep(1.34,1.05,q.y)*step(abs(q.x),.24); vec2 a=vec2(abs(u.x)-.175,u.y-1.33); float R=length(a), an=atan(a.y,-a.x);
+ float pull=rid(vec3(an*3.4+s*2.,R*5.,q.z>0.?4.:9.))*smoothstep(.27,.07,R)*smoothstep(.015,.06,R); float waist=rid(vec3(u.x*5.+4.,u.y*17.-abs(u.x)*7.,u.z*5.))*smoothstep(.86,.93,q.y)*smoothstep(1.1,.98,q.y);
+ float sleeve=rid(vec3(u.x*16.,u.y*5.+u.x*s*9.,u.z*7.+s))*smoothstep(.2,.25,abs(q.x)); return .0052*hang+.0062*pull+.0042*waist+.0036*sleeve; }
+float foldP(vec3 q){ float s=q.x>0.?1.:-1.; vec3 w=vec3(n3(q*6.+3.),n3(q*6.+11.),n3(q*6.+23.))-.5; vec3 u=q+w*.06; vec2 a=vec2(abs(u.x),u.y-.8); float R=length(a);
+ return .0046*rid(vec3(u.x*13.+s,u.y*3.4,u.z*13.))*smoothstep(.96,.8,q.y)+.0055*rid(vec3(atan(a.y,a.x)*2.6+s*3.,R*6.,q.z>0.?2.:7.))*smoothstep(.17,.05,R)*smoothstep(.01,.04,R); }
+#define FOLD(F,k) { float f0=F(q), e=.0035; vec3 fg=vec3(F(q+vec3(e,0.,0.)),F(q+vec3(0.,e,0.)),F(q+vec3(0.,0.,e)))-f0; float fk=k*(1.-smoothstep(9.,26.,length(vViewPosition))); gN+=fg/e*fk; gA*=1.-.38*fk*(1.-smoothstep(.0002,.0035,f0)); }
+`
 const LOGO = `float logo(vec2 c,float s){ vec2 u=(vec2(-vR.x,vR.y)-c)/s+.5; return all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))?texture2D(uMark,u).a:0.; }`
 // Surface detail in rest-pose space, so pores, weave and seams travel with the body.
 const SURF = {
   skin: `if(vR.y<SOCK) discard; if(vR.y>1.&&vR.y<NECKY+.012-.075*smoothstep(-.02,-.06,vR.z-NECKZ)&&abs(vR.x)<.19&&length(vec2(vR.x/.071,(vR.z-NECKZ)/.083))>1.) discard; { vec3 a=vec3(abs(vR.x),vR.yz)-ARM0; float t=dot(a,ARMD); if(vR.y>.98&&a.x>-.05&&t<.6) discard; } // hidden under the kit
  diffuseColor.rgb=mix(diffuseColor.rgb,uCol*.55,smoothstep(uHat-.006,uHat+.004,vR.y)*step(0.,uHat));
- float m=n3(vR*30.)*.6+n3(vR*70.)*.4, pore=n3(vR*1300.), fine2=n3(vR*420.); gB=0.; fab(.024,.5+.3*fine2,1.); diffuseColor.rgb*=.95+.1*m; gR=.46+.16*n3(vR*46.+5.)-.05*smoothstep(1.7,1.76,vR.y);`,
-  shirt: `vec3 q=vR; float kx=sin((abs(vN0.x)>.7?q.z:q.x)*5200.), ky=sin(q.y*4200.); float wf=1.-smoothstep(.4,1.4,fwidth(q.y*4200.)+fwidth(q.x*5200.)); gB=0.; fab(.0165,.8,.85); float mesh2=n3(q*vec3(900.,600.,900.)); diffuseColor.rgb*=.8+.3*gA;
+ float m=n3(vR*30.)*.6+n3(vR*70.)*.4, pore=n3(vR*1300.), fine2=n3(vR*420.); gB=0.; fab(.024,.5+.3*fine2,1.); diffuseColor.rgb*=.95+.1*m; gR=.4+.2*n3(vR*46.+5.)-.05*smoothstep(1.7,1.76,vR.y);`,
+  shirt: `vec3 q=vR; float kx=sin((abs(vN0.x)>.7?q.z:q.x)*5200.), ky=sin(q.y*4200.); float wf=1.-smoothstep(.4,1.4,fwidth(q.y*4200.)+fwidth(q.x*5200.)); gB=0.; fab(.0165,.8,.85); FOLD(foldS,.62) float mesh2=n3(q*vec3(900.,600.,900.)); diffuseColor.rgb*=.8+.3*gA;
  float side=smoothstep(.052,.05,abs(q.z+.005))*smoothstep(1.262,1.255,q.y)*step(abs(q.x),.24)*step(.09,abs(q.x)), pipe=exp(-pow((abs(q.z+.005)-.051)/.0016,2.))*smoothstep(1.262,1.255,q.y)*step(.09,abs(q.x))*step(abs(q.x),.24);
  float yk=q.y-1.445+abs(q.x)*.12, yoke=exp(-pow(yk/.0011,2.))*step(abs(q.x),.2), arm=exp(-pow((abs(q.x)-.212+(q.y-1.4)*.12)/.0011,2.))*step(1.27,q.y); float seam=clamp(yoke+arm,0.,1.); gB-=seam*.0009; diffuseColor.rgb*=1.-.25*seam;
  diffuseColor.rgb=mix(diffuseColor.rgb,uTrim,side*.88); diffuseColor.rgb=mix(diffuseColor.rgb,uTrim,pipe*.6); if(side>.5) diffuseColor.rgb*=.86+.2*step(.5,fract(q.y*260.))*step(.5,fract(q.z*260.+floor(q.y*260.)*.5));
  float tr=smoothstep(.45,.55,vU.x)*smoothstep(2.6,2.4,vU.x); diffuseColor.rgb=mix(diffuseColor.rgb,uTrim,tr);  float hem=smoothstep(2.5,2.9,vU.x); diffuseColor.rgb*=1.-.1*hem;
  if(q.z<-.02) diffuseColor.rgb=mix(diffuseColor.rgb,uInk,logo(vec2(.082,1.36),.062)*step(abs(q.x),.17)); if(q.z>.0) diffuseColor.rgb=mix(diffuseColor.rgb,uInk,logo(vec2(0.,1.47),.045)*step(.02,q.z));
  float sw=smoothstep(.55,.75,n3(q*vec3(9.,5.,9.))*.6+.45*exp(-pow(q.x/.07,2.))*smoothstep(1.,1.35,q.y)-.05); diffuseColor.rgb*=(1.-.13*sw)*(.96+.06*mesh2); gR=.93-.16*sw;`,
-  shorts: `vec3 q=vR; gB=0.; fab(.0135,.55,.7); diffuseColor.rgb*=.85+.22*gA; float st=smoothstep(.0,.001,.016-abs(q.z-.004))*step(.12,abs(q.x)), pin=exp(-pow((abs(q.z-.004)-.023)/.0016,2.))*step(.12,abs(q.x)); diffuseColor.rgb=mix(diffuseColor.rgb,uTrim,clamp(st+pin,0.,1.)*.92);
+  shorts: `vec3 q=vR; gB=0.; fab(.0135,.55,.7); FOLD(foldP,.65) diffuseColor.rgb*=.85+.22*gA; float st=smoothstep(.0,.001,.016-abs(q.z-.004))*step(.12,abs(q.x)), pin=exp(-pow((abs(q.z-.004)-.023)/.0016,2.))*step(.12,abs(q.x)); diffuseColor.rgb=mix(diffuseColor.rgb,uTrim,clamp(st+pin,0.,1.)*.92);
  float sm=exp(-pow((q.y-.638)/.0012,2.))+exp(-pow(q.x/.0014,2.))*step(.78,q.y); gB-=sm*.0008; diffuseColor.rgb*=1.-.25*clamp(sm,0.,1.); if(q.z<0.) diffuseColor.rgb=mix(diffuseColor.rgb,uInk,logo(vec2(.15,.69),.05)); diffuseColor.rgb*=.93+.1*n3(q*vec3(700.)); gR=.74;`,
   hat: `gB=0.; fab(uWeave,.95,.9); diffuseColor.rgb*=.72+.36*gA; gR=.92; diffuseColor.rgb*=.95+.08*n3(vR*300.); if(vR.z<-.06) diffuseColor.rgb=mix(diffuseColor.rgb,uInk,logo(vec2(0.,uHat),uHatS)*step(.0,uHat));`,
   hair: `float tl=texture2D(map,vMapUv).r/.42; vec3 q=vR-vec3(0.,0.,uHatS); float an=atan(q.x,q.z)+.22*n3(vR*22.), fall=vR.y*7.; // strands run out from the crown
@@ -149,15 +159,15 @@ function detail(m, kind, extra = {}) {
     Object.assign(sh.uniforms, u); if (extra.uRing) flowing(sh, kind, extra)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float sky; varying float vSky; varying vec3 vR,vN0; varying vec2 vU;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=position; vN0=normal; vU=uv; vSky=sky;')
     if (kind === 'face') sh.vertexShader = sh.vertexShader.replace('varying vec2 vU;', 'varying vec2 vU; attribute vec3 fuv; varying vec3 vF;').replace('vU=uv;', 'vU=uv; vF=fuv;')
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${hidden()}${kind === 'face' ? 'varying vec3 vF; uniform sampler2D uFace;' : ''}varying vec3 vR,vN0; varying vec2 vU; float gB=0.,gR=.6; uniform sampler2D uMark; uniform vec3 uTrim,uInk,uCol; uniform float uHat,uHatS,uDirtK,uWeave; uniform vec3 uDirt; ${N3} ${FABRIC} ${LOGO}`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n#define BODYSUN 1.16\n#define BODYSKY .56 // a body in the sun has a bright side and a dark side\n${hidden()}${kind === 'face' ? 'varying vec3 vF; uniform sampler2D uFace;' : ''}varying vec3 vR,vN0; varying vec2 vU; float gB=0.,gR=.6; uniform sampler2D uMark; uniform vec3 uTrim,uInk,uCol; uniform float uHat,uHatS,uDirtK,uWeave; uniform vec3 uDirt; ${N3} ${FABRIC} ${kind === 'shirt' || kind === 'shorts' ? FOLDS : ''} ${LOGO}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat nearK=1.-smoothstep(1.8,6.,length(vViewPosition)); {${SURF[kind]}}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gR;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
  { vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,normal), r2=cross(normal,sx); float dt=dot(sx,r1); vec2 dh=vec2(dFdx(gB)+dot(dFdx(vR),gN),dFdy(gB)+dot(dFdy(vR),gN)); vec3 gr=sign(dt)*(dh.x*r1+dh.y*r2); normal=normalize(abs(dt)*normal-gr); }`)
       .replace('#include <lights_physical_pars_fragment>', () => kind === 'skin' || kind === 'face' ? SKINLIT : THREE.ShaderChunk.lights_physical_pars_fragment)
-      .replace('#include <aomap_fragment>', `{ float o=gA*mix(1.,vSky,.95), c=mix(1.,vSky,.45)*mix(1.,gA,.5); vec3 al=diffuseColor.rgb, m=max(vec3(o),((o*(2.0404*al-.3324)-(4.7951*al-.6417))*o+(2.7552*al+.6903))*o); reflectedLight.indirectDiffuse*=m; reflectedLight.indirectSpecular*=o*o; reflectedLight.directDiffuse*=c; reflectedLight.directSpecular*=o; } // folds, armpits and hems keep light out, tinted by the cloth itself`)
+      .replace('#include <aomap_fragment>', `{ float o=gA*mix(1.,vSky,.95), c=mix(1.,vSky,.45)*mix(1.,gA,.5); vec3 al=diffuseColor.rgb, m=max(vec3(o),((o*(2.0404*al-.3324)-(4.7951*al-.6417))*o+(2.7552*al+.6903))*o); reflectedLight.indirectDiffuse*=m; reflectedLight.indirectSpecular*=o*o; reflectedLight.directDiffuse*=c*BODYSUN; reflectedLight.directSpecular*=o; reflectedLight.indirectDiffuse*=BODYSKY; } // folds, armpits and hems keep light out, tinted by the cloth itself`)
   }
-  m.customProgramCacheKey = () => 'p8-' + kind + !!extra.uRing
+  m.customProgramCacheKey = () => 'p9-' + kind + !!extra.uRing
   return m
 }
 const C = c => new THREE.Color(c), val = v => ({ value: v })
@@ -269,9 +279,13 @@ export class Human {
     const b = this.bone
     b.pelvis.position.copy(pel); b.pelvis.quaternion.copy(qp); b.spine.position.copy(sp); b.spine.quaternion.copy(qs); b.chest.position.copy(ch); b.chest.quaternion.copy(qc)
     // head looks at the ball, within what a neck can do
-    const inv = qc.clone().invert(), l = V().copy(p.look).sub(nk).applyQuaternion(inv).normalize()
-    const hy = clamp(Math.atan2(l.x, -l.z), -1.15, 1.15), hx = clamp(Math.asin(clamp(l.y, -1, 1)), -.6, .9)
-    this.head.position.copy(nk); this.head.quaternion.copy(qc).multiply(Q(hy, -hx, 0))
+    // The eyes hold the head level and steady while the body moves under it.
+    const l = V().copy(p.look).sub(nk).normalize(), H = (this.mem ??= {}).hd ??= { y: null, x: null, far: 0 }, TAU = Math.PI * 2
+    let rel = Math.atan2(l.x, -l.z) - p.yaw; rel -= Math.round((rel - H.far) / TAU) * TAU; if (abs(rel) > 4) rel -= Math.sign(rel) * TAU; H.far = rel // something passing behind never flips the head from one shoulder to the other
+    const hy = p.yaw + 1.25 * Math.tanh(rel / 1.25), hx = clamp(Math.asin(clamp(l.y, -1, 1)), -.75, .85 - pit * .4), dt = this.dt
+    if (dt && H.y) { spring(H.y, hy, 11, dt); spring(H.x, hx, 10, dt) } else { H.y = { x: hy, v: 0 }; H.x = { x: hx, v: 0 } }
+    const neck = clamp(H.y.x - p.yaw, -1.3, 1.3)
+    this.head.position.copy(nk); this.head.quaternion.copy(Q(p.yaw + neck, -H.x.x, (p.roll + side) * .3))
     // near impact the strings are drawn onto the ball
     const pull = grip => {
       const to = V().subVectors(p.ballAt, grip), d = to.length() || 1; to.divideScalar(d)

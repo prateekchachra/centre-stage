@@ -81,7 +81,7 @@ async function loadSlam(id, session = store.session) {
   if (venue) { scene.remove(venue.root); free(venue.root); venue.env.dispose() }
   slam = atSession(SLAMS.find(s => s.id === id), session); store.session = session; venue = buildStadium(slam, gl); scene.add(venue.root); await surfacesReady(); for (const n of ['hard', 'clay', 'grass'].slice(slam.kind, slam.kind + 1).flatMap(k => [k + '_n', k + '_c']).concat('knit_n', 'weave_n', 'terry_n', 'skin_n', 'concrete_n', 'concrete_c', 'felt_n')) gl.initTexture(surf(n).value)
   scene.environment = venue.env; scene.environmentIntensity = slam.env; scene.fog = new THREE.FogExp2(slam.sky.horizon, slam.haze); gl.toneMappingExposure = slam.exposure
-  bloom.strength = slam.sky.night ? .3 : .12; bloom.threshold = slam.sky.night ? 1.4 : 1.15; grade.uniforms.tint.value.set(...slam.grade)
+  bloom.strength = slam.sky.night ? .3 : .12; bloom.threshold = slam.sky.night ? 1.4 : 1.5; grade.uniforms.tint.value.set(...slam.grade)
   document.documentElement.style.setProperty('--a', slam.accent)
   me.slides = opp.slides = slam.kind === 1; me.setLook(soil(store.look))
   if (slam.white) { opp.setLook({ ...soil(opp.h.look), shirt: '#f7f7f4', shorts: '#f3f3ef' }) } else opp.setLook({ ...soil(opp.h.look), shirt: { ao: '#f0463a', rg: '#1fa39a', uso: '#e9ff4d' }[id], shorts: '#1c2530' })
@@ -103,7 +103,7 @@ function board() {
 
 // ---- menus -----------------------------------------------------------------------------------
 let screen = 'load'
-function show(s) { screen = s; me.showT = 0; body.dataset.screen = s; if (s === 'player') { me.place(0, 7); spin = 0 } if (s === 'menu' || s === 'match') { me.place(0, 12.6); opp.place(0, -12.6) } }
+function show(s) { screen = s; me.showT = 0; body.dataset.screen = s; const e = s === 'play' || s === 'result' ? 1 : -1; me.s = e; opp.s = -e; if (s === 'player') { me.place(0, 7 * e); opp.place(0, -12.6 * e); spin = 0 } if (s === 'menu' || s === 'match') { me.place(0, 12.6 * e); opp.place(0, -12.6 * e) } if (s === 'play' || s === 'result') { me.place(0, 12.6); opp.place(0, -12.6) } } // away from play, stand at the end where the sun is on your face
 SLAMS.forEach(s => { const b = document.createElement('button'); b.dataset.id = s.id; b.innerHTML = `${s.name}<span>${s.city}, ${s.surface.toLowerCase()}</span>`; b.onclick = () => loadSlam(s.id); $('#slams').append(b) })
 const menuState = () => { document.querySelectorAll('#slams button').forEach(b => b.setAttribute('aria-current', b.dataset.id === slam.id)); $('#venue').textContent = `${slam.arena}, ${slam.city}, ${slam.session} session. ${venue.people.toLocaleString('en')} in their seats.` }
 $('#toPlayer').onclick = () => { sound.init(); show('player') }
@@ -219,14 +219,14 @@ tracker.onSwing = ev => game?.swing(ev)
 let T = 0, last = performance.now(), fpsN = 0, fpsT = 0, warm = 0; const cp = new THREE.Vector3(0, 3, 18), cl = new THREE.Vector3(), wantP = new THREE.Vector3(), wantL = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q0 = new THREE.Quaternion(), S3 = new THREE.Vector3(), V3 = new THREE.Vector3(), idle = { x: 0, y: 1.4, z: 0 }
 function cameraRig(dt) {
   let k = 1 - Math.exp(-dt * 5), fov = 46
-  if (screen === 'player') { const o = cam.aspect > 1 ? .62 : 0; wantP.set(o, 1.5, 3.2); wantL.set(o, 1.0, 7); fov = 36 }
+  if (screen === 'player') { const o = cam.aspect > 1 ? .62 : 0; wantP.set(-o, 1.5, -3.2); wantL.set(-o, 1.0, -7); fov = 36 }
   else if (screen === 'play' && rep && game.phase === 'replay') { const a = Math.min(1, game.rt / 3.2), s = Math.sign(rep.x) || 1; wantP.set(rep.x + s * (1.5 - a * .9), 1.5 - a * 1.0, rep.z + (rep.z > 0 ? -1 : 1) * -(1.7 - a * 1.15)); wantL.set(rep.x, .02, rep.z); fov = 36; k = game.rt < .1 ? 1 : 1 - Math.exp(-dt * 7) }
   else if (screen === 'play' && game.phase === 'await' && game.server === 0) { // step in behind the server's shoulder and follow the bouncing ball
     const m = me.m, y = game.ball.y; wantP.set(me.x - 1.25 * m, 1.72, me.z + 2.5); wantL.set(me.x - .05 * m, .72 + y * .3, me.z - 2.2); fov = cam.aspect < 1 ? 58 : 45; k = 1 - Math.exp(-dt * 3.2) }
   else if (screen === 'play') { const nar = cam.aspect < 1 ? 1.5 : 0; wantP.set(me.x * .78, 2.45 + nar * .5, Math.min(me.z + 4.6 + nar, slam.hz - .4)); wantL.set(me.x * .34 + game.ball.x * .06, .38, -3.2); fov = cam.aspect < 1 ? 62 : 47 }
   else if (screen === 'result') { wantP.set(-1.4, 1.7, 7.4); wantL.set(-1.2, 1.3, 13); fov = 44 }
   else { // your player waiting to receive, seen from inside the court, on the open side of the menu
-    const a = Math.sin(T * .09) * .2 - .3, w = cam.aspect > 1 ? 1.05 : 0, d = cam.aspect > 1 ? 5.6 : 7.4; wantP.set(Math.sin(a) * d, 1.35 + Math.sin(T * .13) * .15, 12.6 - Math.cos(a) * d); wantL.set(w * Math.cos(a), cam.aspect > 1 ? 1.02 : .7, 12.6 + w * Math.sin(a)); fov = 36; k = warm < 3 ? 1 : 1 - Math.exp(-dt * 2.2) }
+    const a = Math.sin(T * .09) * .2 - .3, w = cam.aspect > 1 ? 1.05 : 0, d = cam.aspect > 1 ? 5.6 : 7.4; wantP.set(-Math.sin(a) * d, 1.35 + Math.sin(T * .13) * .15, Math.cos(a) * d - 12.6); wantL.set(-w * Math.cos(a), cam.aspect > 1 ? 1.02 : .7, -12.6 - w * Math.sin(a)); fov = 36; k = warm < 3 ? 1 : 1 - Math.exp(-dt * 2.2) }
   cp.lerp(wantP, k); cl.lerp(wantL, k); cam.position.copy(cp); cam.lookAt(cl); if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * k; cam.updateProjectionMatrix() }
 }
 export function frame(dt) {
@@ -240,8 +240,8 @@ export function frame(dt) {
   }
   const tr = useCam && screen === 'play' ? tracker.track : null
   if (venue) {
-    me.spin = screen === 'player' ? spin : 0; me.rest = screen === 'player' || screen === 'result'; me.calm = screen === 'menu' || screen === 'match' || screen === 'setup'; if (me.calm) me.ready(dt); else if (!(me.showT > 0)) me.h.pose.twirl = 0
-    me.update(dt, screen === 'player' ? { x: 0, y: 1.5, z: -5 } : bp, tr); opp.update(dt, bp); suns()
+    me.spin = screen === 'player' ? spin : 0; me.rest = screen === 'result'; me.calm = screen !== 'play' && screen !== 'result'; if (me.calm) me.ready(dt, screen !== 'player'); else if (!(me.showT > 0)) me.h.pose.twirl = 0
+    me.update(dt, screen === 'player' ? { x: 0, y: 1.5, z: 5 } : bp, tr); opp.update(dt, bp); suns()
     const on = game && screen === 'play' && game.show; ball.visible = !!on && !hawk.visible; blob.visible = !!on && !rep; trail.visible = !!on && game.phase !== "replay" && Math.hypot(bp.vx, bp.vz) > 5
     if (on) {
       ball.position.set(bp.x, Math.max(R, bp.y), bp.z); const w = Math.hypot(bp.wx, bp.wy, bp.wz); if (w > 1) ball.quaternion.premultiply(Q0.setFromAxisAngle(V3.set(bp.wx / w, bp.wy / w, bp.wz / w), w * dt))

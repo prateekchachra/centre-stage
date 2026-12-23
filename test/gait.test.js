@@ -20,3 +20,9 @@ for (const [name, go, sec] of [['shuffle', m => m.go(1.6, 0, .9), 1.6], ['sprint
 test('walking pace and stride are human', () => {
   const r = run(m => m.walk(0, 6), 6); assert.ok(r.peak > 1.2 && r.peak < 2.05); assert.equal(r.air, 0); const stride = 6 / r.steps; assert.ok(stride > .5 && stride < .95, 'stride ' + stride)
 })
+test('the split step is low, quick and joins up without a jolt', async () => {
+  const { hopLift, hopSink, LAND } = await import('../src/gait.js'), y = t => hopLift(t) - hopSink(t), d = 1e-4
+  let top = 0, low = 0; for (let t = 0; t < 1; t += .002) { top = Math.max(top, hopLift(t)); low = Math.max(low, hopSink(t)) }
+  assert.ok(top > .03 && top < .06, 'height ' + top); assert.ok(low > .04 && low < .08, 'give ' + low); assert.ok(hopSink(LAND + .8) < .012)
+  for (const t of [.1, LAND]) assert.ok(Math.abs((y(t + d) - y(t)) / d - (y(t) - y(t - d)) / d) < .1, 'speed jumps at ' + t)
+})

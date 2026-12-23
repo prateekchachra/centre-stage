@@ -13,6 +13,13 @@ export function pace(d, left, top) {
   const A = 12, L = max(.02, left), q = L * L - 2 * d / A, v = q > 0 ? A * (L - sqrt(q)) : 99
   return v < top * .8 ? { v: max(v * 1.12, .9), a: A * 1.25 } : { v: top, a: 25 }
 }
+// The split step: a short dip and push, free flight, then knees and hips give with the landing.
+// Every part joins the next at the same speed, so the body is weightless in the air and never jolts.
+export const HOP = { load: .1, air: .2 }, LAND = HOP.load + HOP.air, UP = 9.81 * HOP.air / 2
+/** Height off the ground, `t` seconds after the call. */
+export const hopLift = t => { const u = t - HOP.load; return u > 0 && u < HOP.air ? UP * u - 4.905 * u * u : 0 }
+/** How far the hips sink towards the feet. */
+export const hopSink = t => { if (t < HOP.load) { const q = max(0, t / HOP.load); return UP * HOP.load * q * q * (1 - q) } const u = (t - LAND) / .16; return u > 0 ? UP * .16 * u * exp(-u) : 0 }
 export class Gait {
   constructor() { this.turn = { x: 0, v: 0 }; this.body = { x: 0, v: 0 }; this.hip = { x: .88, v: 0 }; this.sway = { x: 0, v: 0 }; this.c = 0; this.f = {}; this.place(0, 0) }
   place(x, z) {
@@ -30,11 +37,11 @@ export class Gait {
     if (abs(T0) > PI) { const w = sign(T0) * 2 * PI; this.turn.x -= w; this.body.x -= w } const turn = this.turn.x
     const T = this.T = mix(mix((s.calm ? .74 : .44) + .02 * sp, .64, rn), clamp(1.42 - .24 * sp, .84, 1.3), wk), duty = this.duty = mix(mix(.56, clamp(.95 / (max(1, sp) * T), .3, .5), rn), .62, wk)
     const perp = abs(s.vx * cos(turn) + s.vz * sin(turn)), wide = mix(mix(max(.17, (perp * T / 2 + .1) / 2), .055, rn), .08, wk), still = sp < .28 && s.left < .12
-    const spot = f => s.stance && still ? [s.x + s.stance[f.n][0], s.z + s.stance[f.n][1], s.stance[f.n][2]] : (() => { const w = still ? (wk > .5 ? .13 : s.calm ? .3 : .23) : wide + (s.calm ? .07 : 0), [a, b] = out(f.m * w, still ? f.m * .03 : 0, turn); return [s.x + a, s.z + b, turn + f.m * (still ? .28 : mix(.12, .02, rn))] })()
+    const spot = f => s.stance && still ? [s.x + s.stance[f.n][0], s.z + s.stance[f.n][1], s.stance[f.n][2]] : (() => { const w = still ? (wk > .5 ? .13 : s.calm ? .27 : .23) : wide + (s.calm ? .07 : 0), [a, b] = out(f.m * w, still ? f.m * .03 : 0, turn); return [s.x + a, s.z + b, turn + f.m * (still ? .28 : mix(.12, .02, rn))] })()
     this.spot = spot; this.sp = sp
     // the split step: both feet leave together and land wide
-    if (s.split && this.hop < 0) { this.hop = 0; for (const n of 'RL') this.lift(F[n], .27, f => { const r = f.sw.dur * (1 - f.sw.k); return [s.x + s.vx * r + f.m * .32, s.z + s.vz * r + .02, f.m * .3] }, null, .015) }
-    if (this.hop >= 0) { this.hop += dt; if (this.hop > .3) { this.hop = -1; this.go = false } }
+    if (s.split && this.hop < 0) { this.hop = 0; for (const n of 'RL') this.lift(F[n], HOP.air, f => { const r = f.sw.dur * (1 - f.sw.k); return [s.x + s.vx * r + f.m * .33, s.z + s.vz * r + .02, f.m * .3] }, null, .015) }
+    if (this.hop >= 0) { this.hop += dt; if (this.hop > HOP.air + .02) { this.hop = -1; this.go = false } }
     // set off with the foot nearest to where you are going
     const moving = !still && (sp > .28 || s.left > .1); if (moving && !this.go && this.hop < 0) { const lead = (s.vx || 0) * cos(turn) + (s.vz || 0) * sin(turn) > 0 ? 0 : .5; this.c = (duty - lead + 1.001) % 1 } this.go = moving
     this.c = (this.c + dt / T) % 1

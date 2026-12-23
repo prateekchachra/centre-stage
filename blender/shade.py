@@ -95,7 +95,25 @@ def plug(F):
     if len(caps) > 12: raise SystemExit(f'too many caps: {len(caps)}')
     blob += b'\0' * (-len(blob) % 4); a = np.concatenate([f, np.array(caps, int).reshape(-1, 3)]).astype('<u2'); m['idx'] = [len(blob), int(a.size)]; blob += a.tobytes(); blob += b'\0' * (-len(blob) % 4)
     H['plugged'] = 1; hj = json.dumps(H).encode(); hj += b' ' * (-(len(hj) + 4) % 4); open(F, 'wb').write(gzip.compress(len(hj).to_bytes(4, 'little') + hj + bytes(blob), 6))
-if PART is None: mend(F); plug(F)
+def carve(F):
+    """Deepens muscle and fold: compares every surface with a smoothed copy of itself, turns the normals further the way
+    the relief already goes, and keeps how sunken each point is for the shading below."""
+    raw = gzip.open(F).read(); n = int.from_bytes(raw[:4], 'little'); H = json.loads(raw[4:4 + n]); blob = bytearray(raw[4 + n:])
+    if H.get('carved'): return
+    for k, rounds, gain in [('body', 40, 1.3), ('shirt', 60, .8), ('shorts', 60, .9)] + [(k, 14, .7) for k in H['meshes'] if k.startswith('head')]:
+        m = H['meshes'][k]; g = lambda q, t: np.frombuffer(bytes(blob), t, q[1], q[0]); P = g(m['pos'], '<u2').reshape(-1, 3) / 65535 * m['span'] + m['lo']; old = g(m['nor'], '<i2').reshape(-1, 3) / 32767; f0 = g(m['idx'], '<u2').reshape(-1, 3).astype(int)
+        _, first, w = np.unique(np.round(P, 4), axis=0, return_index=True, return_inverse=True); w = w.ravel(); p = P[first]; f = w[f0]; N = len(p); E = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); E = np.concatenate([E, E[:, ::-1]]); I, J = E.T; cnt = np.maximum(np.bincount(I, minlength=N), 1)
+        und, c1 = np.unique(np.sort(E[:len(E) // 2], 1), axis=0, return_counts=True); rim = np.zeros(N, bool); rim[und[c1 == 1].ravel()] = True; near = rim.astype(float)
+        mean = lambda a: np.stack([np.bincount(I, a[J, d], N) for d in range(a.shape[1])], 1) / cnt[:, None]
+        for _ in range(6): near = np.maximum(near, mean(near[:, None])[:, 0])
+        q = p.copy()
+        for _ in range(rounds): z = mean(q); z[rim] = q[rim]; q = z
+        def normals(v): fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]); o = np.stack([sum(np.bincount(f[:, a], fn[:, d], N) for a in range(3)) for d in range(3)], 1); return o / np.maximum(np.linalg.norm(o, axis=1, keepdims=True), 1e-12)
+        base = normals(p); sg = np.sign((base[w] * old).sum(1).mean()); keep = (1 - near)[:, None]; deep = normals(p + (p - q) * gain * keep); add = (deep - base) * sg
+        nn = old + add[w]; nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9); h = ((p - q) * base * sg).sum(1) * (1 - near); h = h / (np.percentile(np.abs(h), 92) + 1e-9)
+        a = np.round(np.clip(nn, -1, 1) * 32767).astype('<i2').tobytes(); blob[m['nor'][0]:m['nor'][0] + len(a)] = a; m['cav'] = [len(blob), len(P)]; blob += np.round(np.clip(.5 + .5 * h, 0, 1)[w] * 255).astype('u1').tobytes(); print('CARVE', k, 'turned', round(float(np.degrees(np.arccos(np.clip((nn * old).sum(1), -1, 1))).mean()), 1), 'deg')
+    blob += b'\0' * (-len(blob) % 4); H['carved'] = 1; hj = json.dumps(H).encode(); hj += b' ' * (-(len(hj) + 4) % 4); open(F, 'wb').write(gzip.compress(len(hj).to_bytes(4, 'little') + hj + bytes(blob), 6))
+if PART is None: mend(F); plug(F); carve(F)
 if PART is None:
     for q in [subprocess.Popen([bpy.app.binary_path, '-b', '-P', os.path.abspath(__file__), '--', F, str(i)], stdout=subprocess.DEVNULL) for i in range(CORES)]: assert q.wait() == 0
 raw = gzip.open(F).read(); n = int.from_bytes(raw[:4], 'little'); H = json.loads(raw[4:4 + n]); blob = bytearray(raw[4 + n:]); M = H['meshes']
@@ -126,5 +144,6 @@ else:
     for k in M:
         a = np.load(f'{F}.{k}.npy'); os.remove(f'{F}.{k}.npy')
         while len(blob) % 4: blob.append(0)
+        if 'cav' in M[k]: c = np.frombuffer(bytes(blob), 'u1', M[k]['cav'][1], M[k]['cav'][0]) / 255; a = a * (1 - .42 * np.clip(1 - 2 * c, 0, 1)) # hollows sit darker
         M[k]['ao'] = [len(blob), len(a)]; blob.extend(np.round(np.clip(a, 0, 1) * 255).astype('u1').tobytes()); print('SHADE', k, round(float(a.mean()), 3), round(float(a.min()), 3))
     hj = json.dumps(H).encode(); hj += b' ' * (-(len(hj) + 4) % 4); open(F, 'wb').write(gzip.compress(len(hj).to_bytes(4, 'little') + hj + bytes(blob), 9))
