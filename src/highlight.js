@@ -38,7 +38,7 @@ export class Highlight {
   constructor(rec, { hit, serve, hooks = {} }) {
     this.rec = rec; this.hit = hit; this.hooks = hooks; this.end = rec.at(rec.size - 1).t; this.first = rec.at(0).t; this.live = this.end
     let land = this.end; for (let k = 1; k < rec.size - 1; k++) { const p = rec.at(k - 1).b[1], q = rec.at(k), n = rec.at(k + 1).b[1]; if (q.t > hit + .12 && q.b[1] < .16 && q.b[1] <= p && q.b[1] <= n) { land = q.t; break } }
-    this.shots = [[max(this.first, hit - (serve ? 1.15 : .8)), hit + .42], [max(hit + .1, land - .75), min(this.end, land + .4)]]
+    this.shots = [[max(this.first, hit - (serve ? 1.15 : .8)), hit + (serve ? .66 : .42)], [max(hit + .1, land - .75), min(this.end, land + .4)]]
     this.t = this.shots[0][0]; this.n = 0; this.cut = true; this.ball = { x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 }; this.old = null; this.done = false
     const near = t => { let b = rec.at(0); for (let k = 0; k < rec.size; k++) if (abs(rec.at(k).t - t) < abs(b.t - t)) b = rec.at(k); return b }
     this.from = near(hit); this.to = near(land); this.side = sign(this.from.b[0] - this.from.p[0][10]) || 1; this.tall = serve ? .35 : 0

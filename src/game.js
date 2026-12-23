@@ -88,10 +88,10 @@ export class Game {
     if (this.phase !== 'await' || this.server === 0 && this.hand && this.hand !== 'held') return
     const a = this.A[this.server]; a.go(a.x, a.z)
     this.phase = 'toss'; this.tossT = -wind; this.show = true
-    const T = .98, y0 = 1.75, yc = 2.62 // contact on the way down
-    Object.assign(this.ball, makeBall(), { x: a.x - .12 * a.s * a.m, y: y0, z: a.z - .38 * a.s, vx: .3 * a.s * a.m / T, vz: -.12 * a.s / T, vy: (yc - y0 + .5 * 9.81 * T * T) / T })
+    const T = .98, y0 = 1.75, yc = 2.76 // contact on the way down
+    Object.assign(this.ball, makeBall(), { x: a.x - .12 * a.s * a.m, y: y0, z: a.z - .38 * a.s, vx: .14 * a.s * a.m / T, vz: -.04 * a.s / T, vy: (yc - y0 + .5 * 9.81 * T * T) / T })
     this.held0 = false; if (!wind && a.tossHand) { Object.assign(this.ball, a.tossHand()); this.held0 = true }
-    this.tossAt = T; this.sc = { x: this.ball.x + .3 * a.s * a.m, y: yc, z: this.ball.z - .12 * a.s }; if (this.held0) Object.assign(this.sc, { x: a.x + .18 * a.s * a.m, z: a.z - .5 * a.s })
+    this.tossAt = T; this.sc = { x: this.ball.x + .14 * a.s * a.m, y: yc, z: this.ball.z - .04 * a.s }; if (this.held0) Object.assign(this.sc, { x: a.x + .02 * a.s * a.m, z: a.z - .42 * a.s })
     if (this.server === 1 || !this.camera) a.swing('sv', T + wind, this.sc)
     if (this.server === 1) this.hooks.prompt(this.second ? 'attack' : 'chip')
     if (this.server === 1) this.after(T + wind, () => this.phase === 'toss' && this.oppServe())

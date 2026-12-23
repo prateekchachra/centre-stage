@@ -51,7 +51,7 @@ export class Gait {
     for (const [n, ph] of [['R', 0], ['L', .5]]) {
       const f = F[n], o = F[n === 'R' ? 'L' : 'R'], u = (this.c + ph) % 1
       let held = false
-      if (s.plan) for (const e of s.plan[n] || []) { if (s.plan.t >= e[0] && !e.on) { e.on = true; this.lift(f, max(.15, e[1] - s.plan.t), () => { const sl = e[6], q = sl ? 1 - ss(e[1], e[1] + .36, max(e[1], s.plan ? s.plan.t + f.sw.dur * (1 - f.sw.k) : e[1])) : 0; return near(e[2] - (sl ? sl[0] * q : 0), e[3] - (sl ? sl[1] * q : 0), e[4]) }, null, e[5] || .05); f.plan = e } held ||= e.on && s.plan.t < e[1] + .3 } 
+      if (s.plan) for (const e of s.plan[n] || []) { if (s.plan.t >= e[0] && !e.on) { e.on = true; this.lift(f, max(.15, e[1] - s.plan.t), () => { const sl = e[6], q = sl ? 1 - ss(e[1], e[1] + .36, max(e[1], s.plan ? s.plan.t + f.sw.dur * (1 - f.sw.k) : e[1])) : 0; return near(e[2] - (sl ? sl[0] * q : 0), e[3] - (sl ? sl[1] * q : 0), e[4]) }, null, e[5] || .05); f.sw.arc = e[7]; f.plan = e } held ||= e.on && s.plan.t < e[1] + .3 } 
       if (!s.plan) f.plan = null
       const far = hypot(f.x - s.x, f.z - s.z)
       if (!f.sw && this.hop < 0) {
@@ -64,7 +64,7 @@ export class Gait {
       if (f.sw) {
         const w = f.sw; w.k = min(1, w.k + dt / w.dur * (1 + wk * 2.2 * ss(.5, .7, hypot(o.x - s.x, o.z - s.z)))); // hurry when the other leg is running out of reach
          const k = w.k, e = k * k * k * (k * (k * 6 - 15) + 10), q0 = w.to(f), q = w.ahead === undefined ? q0 : w.q = w.q ? q0.map((v, i) => w.q[i] + (v - w.q[i]) * (1 - exp(-dt * 24))) : q0; let dy = q[2] - w.yaw; dy -= Math.round(dy / (2 * PI)) * 2 * PI
-        f.x = mix(w.x, q[0], e); f.z = mix(w.z, q[1], e); f.yaw = w.yaw + dy * e; f.y = w.y * (1 - e) + w.h * sin(PI * k * (1 + (w.h > .1 ? .3 + .4 * rn : 0) * (1 - k))) ** 2;
+        f.x = mix(w.x, q[0], e); f.z = mix(w.z, q[1], e); if (w.arc) { const a = sin(PI * k) ** 2; f.x += w.arc[0] * a; f.z += w.arc[1] * a } f.yaw = w.yaw + dy * e; f.y = w.y * (1 - e) + w.h * sin(PI * k * (1 + (w.h > .1 ? .3 + .4 * rn : 0) * (1 - k))) ** 2;
         if (w.ahead !== undefined && sp > .6 && wk < .5) { // the foot travels with the body and only reaches as far ahead as it will land: the knee leads, the shin follows
           const vx = s.vx / sp, vz = s.vz / sp, p0 = this.spot(f), D = (p0[0] - s.x) * vx + (p0[1] - s.z) * vz + duty * T * mix(.5, .34, rn) * sp - .05, over = (f.x - s.x) * vx + (f.z - s.z) * vz - D; if (over > 0) { const q = (over - .2 * (1 - exp(-over / .2))) * ss(.6, 1.8, sp); f.x -= vx * q; f.z -= vz * q }
         } f.toe = mix(w.toe, mix(.16, .3, wk) * amp, ss(mix(.15, .05, wk), mix(.85, .8, wk), k)) - (w.h > .1 ? (.5 + .6 * rn) * sin(PI * min(1, k * 1.6)) * (k < .625 ? 1 : 0) : 0)
