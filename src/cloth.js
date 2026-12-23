@@ -8,7 +8,7 @@ export const wind = { base: 1.6, dir: .7, x: 0, z: 0, gust: 0, step(t) {
   const g = max(0, .55 + .45 * sin(t * .31) + .35 * sin(t * .83 + 1.7) + .22 * sin(t * 2.1 + .4)), a = this.dir + .35 * sin(t * .17) + .15 * sin(t * .9)
   this.gust = g; this.x = sin(a) * this.base * g; this.z = cos(a) * this.base * g; return this } }
 // how far each hem hangs free, how quickly it answers, and how far out it can go
-const HEMS = [{ bone: 'pelvis', len: .30, w: 11, z: .22, out: .075, give: 1 }, { bone: 'thR', len: .26, w: 13, z: .24, out: .06, give: .9 }, { bone: 'thL', len: .26, w: 13, z: .24, out: .06, give: .9 }]
+const HEMS = [{ bone: 'pelvis', len: .30, w: 12, z: .3, out: .045, give: .7 }, { bone: 'thR', len: .22, w: 15, z: .32, out: .026, give: .5 }, { bone: 'thL', len: .22, w: 15, z: .32, out: .026, give: .5 }]
 export class Cloth {
   constructor() {
     this.r = Array.from({ length: 3 }, () => ({ x: new Float32Array(N), v: new Float32Array(N), p: null, vel: V(), acc: V(), sw: V(), sv: V() }))

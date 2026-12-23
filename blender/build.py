@@ -159,19 +159,19 @@ def tidy(o, near=.0045, rounds=6): # weld slivers left by the scissors and even 
     bm.to_mesh(o.data); bm.free()
 # shorts first, then the shirt falls over them
 leg = lambda s: (lambda p: (p[:, 0] * s > .004) & (np.abs(p[:, 0]) < .36) & (p[:, 2] < .84)); hip = lambda p: np.abs(p[:, 0]) < .26
-shorts = solid('shorts', [tube(.86, 1.06, lambda z: .009, hip)] + [tube(.54, .82, lambda z: .016 + .034 * float(ss(.84, .6, z)), leg(s)) for s in (1, -1)], lambda c: .52 < c.z < 1.09 and abs(c.x) < .36 and not (c.z > .8 and abs(c.x) > .3), .011, .0095)
-cut(shorts, [((0, 0, 1.03), (0, 0, 1), lambda c: True), ((0, 0, .605), (0, -.05, -1), lambda c: True)])
+shorts = solid('shorts', [tube(.86, 1.06, lambda z: .009, hip)] + [tube(.54, .82, lambda z: .012 + .012 * float(ss(.84, .66, z)), leg(s)) for s in (1, -1)], lambda c: .52 < c.z < 1.09 and abs(c.x) < .36 and not (c.z > .8 and abs(c.x) > .3), .011, .0095)
+cut(shorts, [((0, 0, 1.03), (0, 0, 1), lambda c: True), ((0, 0, .66), (0, -.05, -1), lambda c: True)])
 largest(shorts); tidy(shorts)
 drape(shorts, lambda co: ss(.965, 1.0, co[:, 2]), 34)
 tidy(shorts, .003, 4)
 finish(shorts, [('hem', lambda c: c.z < .75, [(.0, .0022), (-.014, .0004)])])
 shorts.modifiers.new('c', 'COLLISION'); shorts.collision.thickness_outer = .003
 trunk = lambda p: (np.abs(p[:, 0]) < .19 + .05 * ss(1.0, .9, p[:, 2]))
-shirt = solid('shirt', [tube(.80, 1.30, lambda z: .024 + .016 * float(ss(1.2, .98, z)), trunk)], lambda c: c.z > .78 and c.z < NK[2] + .015 and (abs(c.x) < .2 or c.z > 1.0 and armT(np.array([c[:]]))[0] < .98), .0125, .0105)
+shirt = solid('shirt', [tube(.80, 1.30, lambda z: .024 + .004 * float(ss(1.2, .98, z)), trunk)], lambda c: c.z > .78 and c.z < NK[2] + .015 and (abs(c.x) < .2 or c.z > 1.0 and armT(np.array([c[:]]))[0] < .98), .0125, .0105)
 co = coords(shirt); t = armT(co) # let the sleeves out
 nn = np.array([v.normal[:] for v in shirt.data.vertices]); setco(shirt, co + nn * (.012 * ss(.3, .8, t) * (np.abs(co[:, 0]) > .22))[:, None])
 P = SH + AD * AL * .7; q = lambda s: Vector((P.x * s, P.y, P.z))
-cut(shirt, [((0, 0, .868), (0, 0, -1), lambda c: abs(c.x) < .3), (q(1), (AD.x, AD.y, AD.z), lambda c: c.x > .25), (q(-1), (-AD.x, AD.y, AD.z), lambda c: c.x < -.25)])
+cut(shirt, [((0, 0, .892), (0, 0, -1), lambda c: abs(c.x) < .3), (q(1), (AD.x, AD.y, AD.z), lambda c: c.x > .25), (q(-1), (-AD.x, AD.y, AD.z), lambda c: c.x < -.25)])
 def collar(o, rx=.08, ry=.076): # a round neck opening, trimmed exactly to an ellipse leaning with the neck
     bm = bmesh.new(); bm.from_mesh(o.data); cy = lambda z: NK[1] - .006; f = lambda c: math.hypot(c.x / rx, (c.y - cy(c.z)) / ry)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co.z > 1.36 and f(v.co) < 1.05) or (abs(v.co.x) < .17 and v.co.z > 1.545)], context='VERTS')
@@ -248,7 +248,7 @@ def export(name, o, W=None, keep=None, drop=None):
     head['meshes'][name] = d; print('EXPORT', name, len(vs), 'verts', len(tri) // 3, 'tris')
 # skin under the kit is never seen: drop it so it can never poke through
 t = armT(base); z = base[:, 2]; ax = np.abs(base[:, 0])
-torso = (z > .9) & (z < NK[2] - .06 + (base[:, 1] - NK[1]) * .42) & ~((ax > .2) & (t > .58)); legs = (z <= .95) & (z > .67) & (ax < .33)
+torso = (z > .9) & (z < NK[2] - .06 + (base[:, 1] - NK[1]) * .42) & ~((ax > .2) & (t > .58)); legs = (z <= .95) & (z > .77) & (ax < .33)
 hands = np.abs(base[:, 0]) > .47
 shoeco = coords(parts['shoes']) if 'shoes' in parts else np.zeros((1, 3)); foot = z < min(.085, shoeco[:, 2].max() - .02)
 export('shirt', shirt, borrow(shirt, {'pelvis', 'spine', 'chest', 'uaR', 'uaL', 'thR', 'thL'}, 26)); sc = coords(shorts)
@@ -267,8 +267,10 @@ hm = hd[:, 0] > 0; ED = body.data; tri_head = None
 export('head0', body, WB, shown & hm)
 def fine_hands(): # a finer mesh from the wrist down, slimmer fingers, and knuckles that bend round instead of pinching
     o = body.copy(); o.data = body.data.copy(); C.collection.objects.link(o); active(o); bm = bmesh.new(); bm.from_mesh(o.data); tag = bm.verts.layers.int.new('keep'); bm.verts.ensure_lookup_table()
-    for v in bm.verts: v[tag] = int(shown[v.index] and not hm[v.index])
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v[tag]], context='VERTS'); wr = abs(joints['hand_r'][0])
+    for v in bm.verts: v[tag] = int(shown[v.index]) + int(shown[v.index] and not hm[v.index])
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v[tag]], context='VERTS')
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v[tag] == 1 for v in f.verts)], context='FACES') # the faces that join body and head stay with the body
+    wr = abs(joints['hand_r'][0])
     ed = [e for e in bm.edges if all(abs(v.co.x) > wr - .01 for v in e.verts)]; bmesh.ops.subdivide_edges(bm, edges=ed, cuts=1, use_grid_fill=True, smooth=0)
     near = [v for v in bm.verts if abs(v.co.x) > wr]; bmesh.ops.smooth_vert(bm, verts=near, factor=.35, use_axis_x=True, use_axis_y=True, use_axis_z=True); bm.to_mesh(o.data); bm.free(); o.data.update()
     W = weights(o); co = coords(o); ix = BONES.index

@@ -138,8 +138,8 @@ const SURF = {
  float tr=smoothstep(.45,.55,vU.x)*smoothstep(2.6,2.4,vU.x); diffuseColor.rgb=mix(diffuseColor.rgb,uTrim,tr);  float hem=smoothstep(2.5,2.9,vU.x); diffuseColor.rgb*=1.-.1*hem;
  if(q.z<-.02) diffuseColor.rgb=mix(diffuseColor.rgb,uInk,logo(vec2(.082,1.36),.062)*step(abs(q.x),.17)); if(q.z>.0) diffuseColor.rgb=mix(diffuseColor.rgb,uInk,logo(vec2(0.,1.47),.045)*step(.02,q.z));
  float sw=smoothstep(.55,.75,n3(q*vec3(9.,5.,9.))*.6+.45*exp(-pow(q.x/.07,2.))*smoothstep(1.,1.35,q.y)-.05); diffuseColor.rgb*=(1.-.13*sw)*(.96+.06*mesh2); gR=.93-.16*sw;`,
-  shorts: `vec3 q=vR; gB=0.; fab(.0135,.55,.7); FOLD(foldP,.65) diffuseColor.rgb*=.85+.22*gA; float st=smoothstep(.0,.001,.016-abs(q.z-.004))*step(.12,abs(q.x)), pin=exp(-pow((abs(q.z-.004)-.023)/.0016,2.))*step(.12,abs(q.x)); diffuseColor.rgb=mix(diffuseColor.rgb,uTrim,clamp(st+pin,0.,1.)*.92);
- float sm=exp(-pow((q.y-.638)/.0012,2.))+exp(-pow(q.x/.0014,2.))*step(.78,q.y); gB-=sm*.0008; diffuseColor.rgb*=1.-.25*clamp(sm,0.,1.); if(q.z<0.) diffuseColor.rgb=mix(diffuseColor.rgb,uInk,logo(vec2(.15,.69),.05)); diffuseColor.rgb*=.93+.1*n3(q*vec3(700.)); gR=.74;`,
+  shorts: `vec3 q=vR; gB=0.; fab(.0135,.55,.7); FOLD(foldP,.65) diffuseColor.rgb*=.85+.22*gA; float st=smoothstep(.0,.001,.016-abs(q.z-.004))*step(.12,abs(q.x)), pin=exp(-pow((abs(q.z-.004)-.023)/.0016,2.))*step(.12,abs(q.x)); diffuseColor.rgb=mix(diffuseColor.rgb,uTrim,gl_FrontFacing?clamp(st+pin,0.,1.)*.92:0.);
+ float sm=exp(-pow((q.y-.69)/.0012,2.))+exp(-pow(q.x/.0014,2.))*step(.78,q.y); gB-=sm*.0008; diffuseColor.rgb*=1.-.25*clamp(sm,0.,1.); if(q.z<0.) diffuseColor.rgb=mix(diffuseColor.rgb,uInk,logo(vec2(.145,.735),.045)); diffuseColor.rgb*=.93+.1*n3(q*vec3(700.)); gR=.74;`,
   hat: `gB=0.; fab(uWeave,.95,.9); diffuseColor.rgb*=.72+.36*gA; gR=.92; diffuseColor.rgb*=.95+.08*n3(vR*300.); if(vR.z<-.06) diffuseColor.rgb=mix(diffuseColor.rgb,uInk,logo(vec2(0.,uHat),uHatS)*step(.0,uHat));`,
   hair: `float tl=texture2D(map,vMapUv).r/.42; vec3 q=vR-vec3(0.,0.,uHatS); float an=atan(q.x,q.z)+.22*n3(vR*22.), fall=vR.y*7.; // strands run out from the crown
  vec2 sc=vec2(cos(an),sin(an)); float s1=n3(vec3(sc*62.,fall)), s2=n3(vec3(sc*150.,fall*1.7+4.)), s3=n3(vec3(sc*330.,fall*2.3+9.)), far3=1.-smoothstep(1.2,3.5,length(vViewPosition)); float s=uHat>.5?n3(vR*260.)*.5+n3(vR*120.)*.5:s1*.4+s2*.35+mix(.5,s3,far3*(1.-smoothstep(.3,1.,fwidth(an)*330.)))*.25;
@@ -371,7 +371,7 @@ export class Human {
     for (const [s, m] of [['R', 1], ['L', -1]]) {
       const f = p['foot' + s], toe = p['toe' + s], hip = at(pel, qp, V(o3.hip.x * m, o3.hip.y - .02, o3.hip.z))
       const fy = p['fy' + s] ?? (p.pelvisYaw ?? p.yaw * .5) * .5 + m * .2, [fw, up] = roll(toe), an = V(f.x + sin(fy) * fw, f.y + people.ankle + up, f.z + .02 - Math.cos(fy) * fw), end = V()
-      const ky = ((p.pelvisYaw ?? p.yaw * .5) + fy) / 2, kp = p['knee' + s] ? V().copy(p['knee' + s]).sub(hip) : V(m * .1 + sin(ky), 0, -Math.cos(ky))
+      const ky = (p.pelvisYaw ?? p.yaw * .5) * .3 + fy * .7, kp = p['knee' + s] ? V().copy(p['knee' + s]).sub(hip) : V(m * .06 + sin(ky), 0, -Math.cos(ky)) // a knee bends over the toes
       this.limb('th' + s, 'sh' + s, hip, an, L.th, L.sh, kp, end)
       const ft = s === 'R' ? this.footR : this.footL
       ft.position.copy(end); ft.quaternion.copy(Q(fy, -toe, 0))
