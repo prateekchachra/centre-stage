@@ -4,7 +4,7 @@ const SHOULDER = 0.38
 export class SwingReader {
   constructor({ lefty = false, sensitivity = 1 } = {}) {
     this.lefty = lefty; this.sensitivity = sensitivity
-    this.scale = 0; this.hist = []; this.cool = 0; this.raise = 0; this.live = null; this.home = null; this.high = -9; this.wrong = 0; this.chip = false; this.cy = null; this.up = 0; this.hopAt = -9; this.ys = []; this.offs = []; this.pushAt = -9; this.armed = true; this.low = 9; this.cur = null; this.gr = []; this.air = 0; this.top = -9; this.over = false; this.prep = { fh: { turn: 0, free: 0, back: 0 }, bh: { turn: 0, free: 0, back: 0 } }
+    this.scale = 0; this.hist = []; this.cool = 0; this.raise = 0; this.live = null; this.home = null; this.high = -9; this.wrong = 0; this.chip = this.punch = false; this.far = null; this.cy = null; this.up = 0; this.hopAt = -9; this.ys = []; this.offs = []; this.pushAt = -9; this.armed = true; this.low = 9; this.cur = null; this.gr = []; this.air = 0; this.top = -9; this.over = false; this.prep = { fh: { turn: 0, free: 0, back: 0 }, bh: { turn: 0, free: 0, back: 0 } }
   }
   /** want: 'fh' | 'bh' | 'serve' | null */
   feed(t, lm, aspect, want) {
@@ -13,6 +13,8 @@ export class SwingReader {
     if (sl.v < 0.5 || sr.v < 0.5) { this.live = null; this.hist = []; this.raise = 0; return null }
     // Turning side-on narrows the shoulders, so hold the widest recent reading.
     this.scale = Math.max(Math.hypot(sl.x - sr.x, sl.y - sr.y), this.scale * 0.9985)
+    // Closer to the camera you look bigger, and turning can only make you look smaller: that is a step toward the net, or back.
+    this.far = this.far === null ? this.scale : this.far + (this.scale - this.far) * 0.002
     const k = SHOULDER / Math.max(0.02, this.scale)
     const cx = (sl.x + sr.x) / 2, cy = (sl.y + sr.y) / 2, cz = (sl.z + sr.z) / 2
     const m = this.lefty ? -1 : 1
@@ -20,7 +22,7 @@ export class SwingReader {
     const [w, e, ow, oe] = this.lefty ? [L(15), L(13), L(16), L(14)] : [L(16), L(14), L(15), L(13)]
     const nose = rel(L(0))
     this.home = this.home === null ? cx : this.home + (cx - this.home) * 0.004
-    const s = { hand: rel(w), elbow: rel(e), off: rel(ow), offElbow: rel(oe), lean: (cx - this.home) * k * m, speed: 0, vx: 0, vy: 0 }
+    const s = { hand: rel(w), elbow: rel(e), off: rel(ow), offElbow: rel(oe), lean: (cx - this.home) * k * m, speed: 0, vx: 0, vy: 0, step: this.scale / this.far - 1 }
     this.hist.push({ t, x: s.hand.x, y: s.hand.y, z: s.hand.z, v: 0 })
     while (this.hist.length > 5 && t - this.hist[0].t > 0.42) this.hist.shift() // by the clock, so a fast camera remembers as much as a slow one
     const n = this.hist.length
@@ -65,6 +67,11 @@ export class SwingReader {
     // Where the hand has gone by the time the arm is furthest forward is where the ball goes.
     if (this.line) { const l = this.line; if (t > l.until) this.line = null; else if (s.hand.z > l.best) { l.best = s.hand.z; l.ev.aim = this.aimOf(l.ev.type, l.from, s.hand) ?? l.ev.aim } }
     let ev = null
+    // The volley: a short punch out toward the ball, much of it straight at the camera, so depth counts here.
+    if (this.punch && (want === 'fh' || want === 'bh') && t > this.cool && n >= 4 && s.speed <= thr) {
+      const near = this.hist.filter(h => t - h.t < 0.26), old = near.reduce((a, h) => h.z < a.z ? h : a), dx = (s.hand.x - old.x) * (want === 'fh' ? -1 : 1), dz = s.hand.z - old.z, dy = s.hand.y - old.y, went = Math.hypot(Math.max(0, dx), Math.max(0, dz)), T = Math.max(0.05, t - old.t), pace = Math.hypot(went, dy) / T
+      if (went > 0.15 && dz > 0.05 && dx > -0.08 && pace > 0.9) { this.cool = t + 0.5; ev = { type: want, prep: 1, power: Math.min(0.5, 0.2 + pace * 0.09), rise: dy / Math.hypot(went, dy), hands: 1, shot: dy < -0.09 && pace < 1.5 ? 'drop' : 'volley' }; this.follow(ev, t, 0.3); return ev }
+    }
     // The smash: racquet hand from above the head, thrown down through the ball.
     if ((this.over || want === 'fh' || want === 'bh') && t > this.cool && s.speed > thr && t - this.top < 0.25 && s.vy < -0.42 * s.speed && n >= 3) {
       const old = this.hist.find(h => t - h.t < 0.2)

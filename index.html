@@ -52,13 +52,13 @@
   <label class="check"><input type="checkbox" id="o-box"> Commentator reacts to big points</label>
   <footer><button class="quiet" data-go="player">Back</button><button class="go" id="useCam">Play with my camera</button></footer>
   <button class="link" id="useMouse">Play with mouse and keyboard instead</button>
-  <p class="keys">Mouse aims. Left click or Space hits a forehand, right click or B a backhand. Hold Shift for power, W topspin, S slice, E drop shot, Q lob.</p>
+  <p class="keys">Mouse aims. Left click or Space hits a forehand, right click or B a backhand. Hold Shift for power, W topspin, S slice, E drop shot, Q lob. Hold F to come to the net./p>
 </section>
 
 <section id="train" class="screen panel" aria-label="Training">
   <h2>Training</h2>
   <p>The same ball, again and again. No score, no umpire. After each swing you see how early or late it was.</p>
-  <fieldset><legend>Practise</legend><div class="seg" data-set="drill"><button data-v="fh">Forehand</button><button data-v="bh">Backhand</button><button data-v="both">Mix</button><button data-v="serve">Serve</button></div></fieldset>
+  <fieldset><legend>Practise</legend><div class="seg" data-set="drill"><button data-v="fh">Forehand</button><button data-v="bh">Backhand</button><button data-v="both">Mix</button><button data-v="volley">Volley</button><button data-v="smash">Smash</button><button data-v="serve">Serve</button></div></fieldset>
   <fieldset><legend>Ball speed</legend><div class="seg" data-set="pace"><button data-v="auto">Grows with you</button><button data-v="0">Slow</button><button data-v="2">Medium</button><button data-v="4">Match</button></div></fieldset>
   <p>Swing as the ring closes around the ball. On camera, the first few swings also teach the game your own timing.</p>
   <div id="t-learned" hidden><p id="t-ms"></p><button class="link" id="t-reset">Forget my timing</button></div>
@@ -86,7 +86,7 @@
 <section id="setup" class="screen" aria-label="Camera check">
   <div class="mirror"><canvas id="cam" width="640" height="480"></canvas></div>
   <div class="check-text"><h2 id="setupTitle">Starting your camera</h2><p id="setupText">Allow camera access when your browser asks. Video is read on this computer and is never uploaded.</p>
-  <ul id="moves" hidden><li><b>Return</b> Forehand or backhand, whichever side the ball comes to. Take the racquet back early, then swing through as the ring closes.</li><li><b>Feet</b> Split step as they hit, then step toward the ball. Flat feet leave you late.</li><li><b>First serve</b> Chip it back with a short block. Full swings are for second serves.</li><li><b>Serve</b> Lift your free arm to toss, reach up, and swing down through the ball.</li><li><b>Spin</b> Brush up for topspin, carve down for a slice, and for a drop shot take it back as usual, then chop down softly and stop.</li><li><b>Power</b> Swing hard with clean timing for a winner. Mistime it and it goes out or into the net.</li><li><b>Aim</b> The ball follows your swing. Pull across your body for cross court, finish out in front for the middle, and push through to your hitting side to go down the line.</li><li><b>Challenge</b> Raise both hands after a close call.</li></ul>
+  <ul id="moves" hidden><li><b>Return</b> Forehand or backhand, whichever side the ball comes to. Take the racquet back early, then swing through as the ring closes.</li><li><b>Feet</b> Split step as they hit, then step toward the ball. Flat feet leave you late.</li><li><b>First serve</b> Chip it back with a short block. Full swings are for second serves.</li><li><b>Serve</b> Lift your free arm to toss, reach up, and swing down through the ball.</li><li><b>Spin</b> Brush up for topspin, carve down for a slice, and for a drop shot take it back as usual, then chop down softly and stop.</li><li><b>Net</b> A short ball takes you in, or step toward the camera to follow your shot. Up there, punch the ball with a short volley, or reach up and smash a high one. Step back to retreat.</li><li><b>Lob</b> Scoop up from low to high, gently, when they come to the net.</li><li><b>Power</b> Swing hard with clean timing for a winner. Mistime it and it goes out or into the net.</li><li><b>Aim</b> The ball follows your swing. Pull across your body for cross court, finish out in front for the middle, and push through to your hitting side to go down the line.</li><li><b>Challenge</b> Raise both hands after a close call.</li></ul>
   <button class="quiet" id="setupBack">Back</button></div>
 </section>
 
@@ -104,7 +104,7 @@
     <div class="d-bar" aria-hidden="true"><u></u><div id="d-dots"></div></div><div class="d-ends"><span>Early</span><span>On time</span><span>Late</span></div>
     <p id="d-tip"></p>
     <dl><div><dt>Well timed</dt><dd id="d-timed"></dd></div><div><dt id="d-inT">In</dt><dd id="d-in"></dd></div><div><dt>In a row</dt><dd id="d-run"></dd></div><div><dt>Best</dt><dd id="d-best"></dd></div></dl>
-    <div class="seg" data-set="drill"><button data-v="fh">Forehand</button><button data-v="bh">Backhand</button><button data-v="both">Mix</button><button data-v="serve">Serve</button></div>
+    <div class="seg" data-set="drill"><button data-v="fh">Forehand</button><button data-v="bh">Backhand</button><button data-v="both">Mix</button><button data-v="volley">Volley</button><button data-v="smash">Smash</button><button data-v="serve">Serve</button></div>
     <div class="seg" data-set="pace"><button data-v="auto">Auto</button><button data-v="0">Slow</button><button data-v="2">Medium</button><button data-v="4">Match</button></div>
     <span id="d-pace"></span>
   </div>

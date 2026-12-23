@@ -7,7 +7,7 @@ export const median = a => { const s = [...a].sort((p, q) => p - q), n = s.lengt
 export const grade = ms => abs(ms) <= 40 ? 'Perfect' : abs(ms) <= 85 ? (ms > 0 ? 'A touch early' : 'A touch late') : ms > 0 ? 'Early' : 'Late'
 /**
  * Free practice. The other player feeds the same ball again and again, nobody keeps score, and every swing is timed.
- * drill: 'fh' | 'bh' | 'both' | 'serve'. pace: 0 to 4, or 'auto' to grow with you.
+ * drill: 'fh' | 'bh' | 'both' | 'volley' | 'smash' | 'serve'. pace: 0 to 4, or 'auto' to grow with you.
  */
 export class Practice extends Game {
   constructor(o) {
@@ -28,8 +28,8 @@ export class Practice extends Game {
       const at = this.t, go = () => { if (this.dead || this.drill !== 'serve') return this.next(); if (!me.there && this.t - at < 4) return this.after(.1, go); this.phase = 'await'; this.hand = 'held'; this.hooks.prompt('serve') }
       return this.after(.3, go)
     }
-    this.server = 1; this.hooks.prompt(null); me.go(0, 12.7 * me.s, 1); op.go(0, 12.6 * op.s, .6)
-    const side = this.drill === 'both' ? (random() < .5 ? 'fh' : 'bh') : this.drill
+    this.server = 1; this.hooks.prompt(null); const net = this.drill === 'volley' || this.drill === 'smash'; this.up = [net, false]; me.go(0, (net ? this.drill === 'smash' ? 5 : 3.5 : 12.7) * me.s, 1); op.go(0, 12.6 * op.s, .6)
+    const side = this.drill === 'both' || net ? (random() < .5 ? 'fh' : 'bh') : this.drill
     this.after(.45, () => {
       if (this.dead || this.phase !== 'over') return
       const T = .6, c = { x: op.x + 1.1 * op.s * op.m, y: 1, z: op.z - .42 * op.s }; this.show = true; this.phase = 'feed'
@@ -38,6 +38,8 @@ export class Practice extends Game {
       this.after(T, () => {
         if (this.dead || this.phase !== 'feed') return
         this.rally = 2; this.count.balls++
+        if (this.drill === 'smash') return this.strike(1, { x: .3 + (random() - .5) * 1.6, z: 7.6 + random() * .8 }, 17, 40, { from: c, margin: .5, lob: true, pow: .3 })
+        if (net) return this.strike(1, { x: (side === 'fh' ? 1.5 : -1.5) * me.m + (random() - .5) * .4, z: 9.4 + random() }, this.speed, 120, { from: c, margin: .45, pow: .35 })
         this.strike(1, { x: (side === 'fh' ? 1.75 : -1.6) * me.m + (random() - .5) * .3, z: 7.4 + (random() - .5) * .5 }, this.speed, 190, { from: c, margin: .35, pow: .35 })
       })
     })
@@ -47,7 +49,7 @@ export class Practice extends Game {
     const p = this.plan[0], b = this.phase === 'rally' && this.last === 1 && !this.pending && p, toss = this.phase === 'toss' && this.server === 0
     if (toss) { const ms = round((this.tossAt - this.tossT + this.lat) * 1000); this.count.balls++; this.judge(ms, false); this.shotE = ms; return super.swing(ev) }
     if (!b) return super.swing(ev)
-    const seen = p.t - this.t - this.early, off = seen + this.lat - .06, right = ev.type === p.side && !ev.wrong // seconds before (+) or after (-) the perfect moment
+    const sm = ev.shot === 'smash' && this.high, seen = (sm || p).t - this.t - (sm && !sm.go ? 0 : this.early), off = seen + this.lat - .06, right = sm || ev.type === p.side && !ev.wrong // seconds before (+) or after (-) the perfect moment
     super.swing(ev)
     if (!right || this.verdict) return
     if (this.pending) this.judge(round(off * 1000), true)

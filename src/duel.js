@@ -7,7 +7,7 @@ const KEYS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz'], LIM = { x: 12,
 /** Each of you sees yourself at the near end, so what crosses the wire is turned half way round the net post. */
 export const turn = b => ({ x: -b.x, y: b.y, z: -b.z, vx: -b.vx, vy: b.vy, vz: -b.vz, wx: -b.wx, wy: b.wy, wz: -b.wz })
 export const cleanBall = b => { const o = makeBall(); for (const k of KEYS) o[k] = num(b?.[k], k === 'y' ? 0 : -LIM[k], LIM[k]); return o }
-const SHOTS = ['drive', 'topspin', 'slice', 'drop', 'lob', 'chip', 'basic', 'smash'], TYPES = ['fh', 'bh', 'sv'], WHY = ['ace', 'winner', 'double', 'net', 'out', 'end'], LINES = ['mid', 'line', 'cross']
+const SHOTS = ['drive', 'topspin', 'slice', 'drop', 'lob', 'chip', 'basic', 'smash', 'volley'], TYPES = ['fh', 'bh', 'sv'], WHY = ['ace', 'winner', 'double', 'net', 'out', 'end'], LINES = ['mid', 'line', 'cross']
 const one = (v, a) => a.includes(v) ? v : a[0]
 /**
  * Two people, two browsers. Whoever is about to receive the ball is in charge of it: their game judges their swing and calls
@@ -19,7 +19,7 @@ export class Duel extends Game {
   get n() { return this._n ?? 0 } set n(v) { this._n = v }
   ready(second = false) {
     const s = this.server = this.score.server, d = this.score.deuceSide, A = this.A, me = A[s]
-    this.n++; this.phase = 'ready'; this.second = second; this.last = null; this.plan = [null, null]; this.pending = null; this.high = null; this.rally = 0; this.closeCall = null; this.show = false; this.off = null; this.drag = 1; this.hand = 'held'
+    this.n++; this.phase = 'ready'; this.second = second; this.last = null; this.plan = [null, null]; this.pending = null; this.high = null; this.rally = 0; this.closeCall = null; this.show = false; this.off = null; this.drag = 1; this.hand = 'held'; this.up = [false, false]
     this.dx = (d ? 1 : -1) * me.s; this.box = -this.dx; A.forEach(a => { a.mood = 0; a.stroke = null }); this.toMarks()
     this.sound.hush(true); this.hooks.score(); this.hooks.prompt(null)
     if (this.score.matchPoint(0) || this.score.matchPoint(1)) this.hooks.banner(this.tr('Match point', 'Balle de match'))
@@ -37,16 +37,16 @@ export class Duel extends Game {
   oppServe() {} oppHit() {}
   swing(ev) {
     const had = this.pending, st = this.A[0].stroke; super.swing(ev)
-    if (this.pending && this.pending !== had) { const p = this.pending, b = this.plan[0] || this.ball; this.send({ k: 'swing', y: p.smash ? 'sv' : p.side, w: p.t - this.t, c: { x: -b.x, y: b.y, z: -b.z }, p: ev.power, s: ev.shot }) }
+    if (this.pending && this.pending !== had) { const p = this.pending, b = this.plan[0] || this.ball; this.send({ k: 'swing', y: p.smash ? 'sv' : p.side, w: p.t - this.t, c: { x: -b.x, y: b.y, z: -b.z }, p: ev.power, s: p.volley ? 'volley' : ev.shot }) }
     else if (this.server === 0 && this.camera && this.A[0].stroke !== st && this.A[0].stroke?.type === 'sv') this.send({ k: 'swing', y: 'sv', w: 0, c: null, p: ev.power, s: 'drive' })
   }
   struck(who, serve, pow) {
     if (who === 0) this.send({ k: 'hit', n: this.n, b: turn(this.ball), v: serve ? 1 : 0, p: pow, s: this.shot, l: this.line, g: this.plan0, r: this.rally + 1 })
     super.struck(who, serve, pow); this.drag = 1
-    if (who === 0) { this.rec = () => this.A[0].go(this.A[0].x * .35, 12.7); this.stretch() } // nobody reads your habits here: they can see you
+    if (who === 0) { this.stretch() } // nobody reads your habits here: they can see you
   }
   /** Your ball takes a moment longer on the far side: exactly as long as the news takes to get there and back. */
-  stretch() { const D = max(.45, abs(this.ball.z + 12.6) / max(8, abs(this.ball.vz)) * 1.15); this.drag = max(.72, D / (D + this.rtt)) }
+  stretch() { const D = max(.45, abs(this.ball.z - (this.A[1].z > -8 ? this.A[1].z : -12.6)) / max(8, abs(this.ball.vz)) * 1.15); this.drag = max(.72, D / (D + this.rtt)) }
   planFor(i) { if (i === 0) super.planFor(0); else this.plan[1] = null } // their own game moves them, and tells us
   get mine() { return this.last === 1 } // is the ball ours to judge?
   bounceAt(x, z, v) {
@@ -114,7 +114,7 @@ export class Rally extends Duel {
   feet() { this.A[0].max = this.run0 * 1.12 }
   speak(l, done) { done?.() }
   ready() {
-    const A = this.A; this.n++; this.phase = 'ready'; this.server = this.turn ??= this.score.server; this.second = true; this.last = null; this.plan = [null, null]; this.pending = null; this.high = null; this.closeCall = null; this.off = null; this.drag = 1; this.rally = 0; this.verdict = null; this.show = false
+    const A = this.A; this.n++; this.phase = 'ready'; this.server = this.turn ??= this.score.server; this.second = true; this.last = null; this.plan = [null, null]; this.pending = null; this.high = null; this.closeCall = null; this.off = null; this.drag = 1; this.rally = 0; this.verdict = null; this.show = false; this.up = [false, false]
     A.forEach(a => { a.mood = 0; a.stroke = null }); A[0].go(0, 12.6); this.sound.hush(true); this.hooks.prompt(null)
     const n = this.n; this.after(.9, () => { if (this.n !== n) return; this.set = n; this.send({ k: 'set', n }); this.meet() })
   }

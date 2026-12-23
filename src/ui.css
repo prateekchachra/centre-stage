@@ -101,7 +101,7 @@ dialog{margin:auto;border:0;border-radius:8px;background:#0d1319;color:var(--pa)
 #d-dots i{position:absolute;top:9px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--pa)}#d-dots .now{top:5px;width:20px;height:20px;margin-left:-10px;background:var(--ball);box-shadow:0 0 0 2px #0b1016}
 .d-ends{display:flex;justify-content:space-between;font:500 13px var(--b);opacity:.8;margin-top:-4px}#d-tip{font:500 15px/1.35 var(--b)}#d-tip:empty{display:none}
 #drill dl{display:grid;grid-template-columns:1.3fr 1fr 1fr .7fr;gap:8px}#drill dt{font:500 12.5px var(--b);opacity:.75}#drill dd{margin:0;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-#drill .seg button{padding:8px 4px;font:500 14px var(--b)}#drill .seg button[aria-pressed=true]{font-weight:650}#d-pace{font:500 13px var(--b);opacity:.75}#d-pace:empty,#drill[data-drill=serve] [data-set=pace]{display:none}
+#drill .seg button{padding:8px 4px;font:500 14px var(--b)}#drill .seg button[aria-pressed=true]{font-weight:650}#d-pace{font:500 13px var(--b);opacity:.75}#d-pace:empty,#drill[data-drill=serve] [data-set=pace],#drill[data-drill=smash] [data-set=pace]{display:none}
 @media(max-width:760px){#drill{left:12px;right:12px;top:12px;width:auto;padding:12px 14px;gap:7px}.drill #speed{display:none}.drill #quit{top:auto;bottom:12px;right:auto;left:12px}#d-word{font-size:26px}#drill dl{display:none}#d-pace{display:none}}
 
 /* two players */

@@ -27,7 +27,7 @@ export class Game {
     this.A = [me, opp]; this.score = new Score({ mode, first: first ?? (random() < .5 ? 0 : 1) })
     this.ball = makeBall(); this.show = false; this.t = 0; this.acc = 0; this.scale = 1; this.challenges = [3, 3]; this.tally = { fh: [0, 0], bh: [0, 0] }; this.habit = 0
     this.stats = [{ aces: 0, df: 0, win: 0, fast: 0, pts: 0 }, { aces: 0, df: 0, win: 0, fast: 0, pts: 0 }]
-    this.trail = []; this.timers = []; this.aim = 0; this.lean = 0; this.phase = 'intro'; this.early = this.lead = 0; this.drag = 1
+    this.trail = []; this.timers = []; this.aim = 0; this.lean = 0; this.phase = 'intro'; this.early = this.lead = 0; this.drag = 1; this.step = 0; this.up = [false, false]
     this.A[0].max = level === 'easy' ? 8.5 : level === 'normal' ? 7.5 : 6.8; this.A[1].max = this.L.run; this.run0 = this.A[0].max
     this.A[0].place(0, 12.6); this.A[1].place(0, -12.6)
     const srv = names[this.score.server], fr = slam.lang === 'fr'
@@ -47,7 +47,7 @@ export class Game {
   // ---- serving -----------------------------------------------------------------------------
   ready(second = false) {
     const s = this.server = this.score.server, d = this.score.deuceSide, A = this.A, me = A[s], re = A[1 - s]
-    this.phase = 'ready'; this.second = second; this.last = null; this.plan = [null, null]; this.pending = null; this.high = null; this.rally = 0; this.closeCall = null; this.show = false
+    this.phase = 'ready'; this.second = second; this.last = null; this.plan = [null, null]; this.pending = null; this.high = null; this.rally = 0; this.closeCall = null; this.show = false; this.up = [false, false]
     this.dx = (d ? 1 : -1) * me.s; this.box = -this.dx
     A.forEach(a => { a.mood = 0; a.stroke = null })
     this.toMarks()
@@ -126,7 +126,9 @@ export class Game {
   /** A ball is about to pass at smashing height. */
   get overhead() { return this.phase === 'rally' && this.last === 1 && !this.pending && !!this.high && abs(this.high.t - this.t) < this.L.window + .2 }
   /** Racquet up under a high ball: move to meet it in the air. */
-  under() { const h = this.high; if (this.phase === 'rally' && this.last === 1 && !this.pending && h && h.t > this.t && !h.go) { h.go = true; this.A[0].go(h.ax, h.az, h.t - this.t) } }
+  under() { const h = this.high; if (this.phase === 'rally' && this.last === 1 && !this.pending && h && h.t > this.t && !h.go) { h.go = true; const T = h.t - this.t; this.A[0].go(h.ax, h.az, T); if (this.camera) { this.flight = T; this.early = clamp(.02 + this.lat, 0, min(.22, T * .3)) } } }
+  /** What you are about to hit, on the bounce, in the air or above your head. */
+  get target() { return this.phase === 'rally' && this.last === 1 ? this.high?.go && this.high.t > this.t - .05 ? this.high : this.plan[0] : null }
   raise() { if (this.phase === 'await' && this.server === 0) this.toss() }
   swing(ev) {
     const cam = this.camera, lat = this.lat, slow = cam ? lat - LATENCY : 0 // slow: how much further behind this camera is than a quick one
@@ -147,7 +149,7 @@ export class Game {
     if (ev.shot === 'smash') {
       const h = this.high, a = this.A[0], b = this.ball, left = h ? h.t - this.t : 9
       if (h && left < this.L.window + .2 && left > -.12 && hypot(b.x + b.vx * max(0, left) - a.x, (b.z + b.vz * max(0, left) - a.z) * .8) < this.L.reach + .5) {
-        const wait = clamp(left, cam ? .055 : 0, .3); this.pending = { t: this.t + wait, ev, e: clamp((left + lat - .06) / (this.L.window * .75), -1, 1), side: h.side, smash: true }
+        const wait = clamp(left, cam ? .055 : 0, .3); this.pending = { t: this.t + wait, ev, e: clamp((left - (h.go ? this.early : 0) + lat - .06) / (this.L.window * .75), -1, 1), side: h.side, smash: true }
         return a.swing('sv', wait, left > .02 ? h : b, null, ev.power)
       }
       ev = { ...ev, shot: 'drive', low: true } // nothing up there: chopping down at a low ball
@@ -169,8 +171,8 @@ export class Game {
       if (dz > .55 + this.L.assist || dx > this.L.reach + .3 || b.y > 2.6) { if (cam && !ev.wrong && this.toldAt !== this.hitT) { this.toldAt = this.hitT; this.hooks.call(this.tr('Too late', 'Trop tard'), 'soft') } return }
     }
     const e = clamp((seen + lat - .06) / (w * .75), -1, 1)
-    this.pending = { t: this.t + wait, ev, e, side: p.side }
-    const c = left > .02 ? p : b; a.swing(p.side, wait, c, { x: 0 }, ev.power, this.camera && (ev.prep ?? 1) < .34 ? 'basic' : ev.shot)
+    this.pending = { t: this.t + wait, ev, e, side: p.side, volley: p.volley }
+    const c = left > .02 ? p : b; a.swing(p.side, wait, c, { x: 0 }, ev.power, p.volley ? 'volley' : this.camera && (ev.prep ?? 1) < .34 ? 'basic' : ev.shot)
   }
   /** A first serve is coming and it is yours to return. */
   get returning() { return this.phase === 'rally' && this.last === 1 && this.rally === 1 }
@@ -186,7 +188,7 @@ export class Game {
   /** What the other side of the net has learned about each wing. */
   note(side, bad) { const t = this.tally[side]; t[0] = t[0] * .9 + 1; t[1] = t[1] * .9 + bad }
   playerHit() {
-    this.plan0 = this.pending.side; const { ev, e, side, smash } = this.pending, a = this.A[0], b = this.ball, As = this.L.assist; this.pending = null
+    this.plan0 = this.pending.side; const { ev, e, side, smash, volley } = this.pending, a = this.A[0], b = this.ball, As = this.L.assist; this.pending = null
     if (hypot(b.x - a.x, (b.z - a.z) * .8) > this.L.reach + .55 || b.y > (smash ? 3.1 : 2.7)) return
     if (smash) return this.smash(ev, e)
     if (ev.low) { this.shot = 'drive'; this.heat = 0; this.note(side, 1); return this.strike(0, { x: gauss() * 2, z: -8 }, 24, 0, { margin: null, pow: ev.power }) }
@@ -195,6 +197,7 @@ export class Game {
       if (random() < .5) return
       this.shot = null; this.heat = 0; return random() < .5 ? this.strike(0, { x: gauss() * 3, z: -9 }, 13, 0, { margin: null, pow: .2 }) : this.strike(0, { x: sign(gauss()) * (6 + random() * 3), z: -(8 + random() * 5) }, 25, -60, { margin: .2, pow: .2 })
     }
+    if (volley) return this.volley(ev, e, side)
     // No shoulder turn, no free hand, no take-back: the ball just goes back, soft and down the middle.
     const prep = this.camera && !(this.returning && !this.second) ? clamp(ev.prep ?? 1, 0, 1) : 1, plain = prep < .34
     const q = 1 - abs(e) ** 1.6, pull = side === 'fh' ? -1 : 1, pw = ev.power * lerp(.45, 1, clamp((prep - .2) / .5, 0, 1))
@@ -227,6 +230,18 @@ export class Game {
     }
     this.hooks.timing(e)
   }
+  /** Out of the air: a short punch does it. The bigger the swing, the more of them you miss. */
+  volley(ev, e, side) {
+    const a = this.A[0], b = this.ball, As = this.L.assist, q = 1 - abs(e) ** 1.6, pw = ev.power, pull = side === 'fh' ? -1 : 1, v = speedOf(b), soft = ev.shot === 'drop', lob = ev.shot === 'lob', big = soft ? 0 : clamp((pw - .45) / .4, 0, 1)
+    const free = this.camera && ev.aim != null ? clamp((ev.aim * 3.2 + e * .5) * pull * a.m + this.lean * 1.5, -3.7, 3.7) : this.camera ? clamp(e * pull * a.m * 1.6 + this.lean * 5, -3.7, 3.7) : clamp(this.aim * 3.8, -3.8, 3.8)
+    const tough = clamp((.8 - b.y) * .8, 0, .35) + clamp((abs(b.x - a.x) - .9) * .5, 0, .3) + clamp((v - 16) * .025, 0, .3), miss = abs(e) > clamp((lerp(1.05, .5, big) + As * .3) * (1 - tough * .8), .15, 1) && random() < .7 + big * .25
+    this.note(side, miss ? 1 : 0); this.shot = soft ? 'drop' : lob ? 'lob' : 'volley'; this.heat = miss || soft ? 0 : clamp((b.y - .8) * .9, 0, 1) * q * min(1, pw * 1.5)
+    if (miss) e < 0 || random() < .4 ? this.strike(0, { x: free, z: -7 }, lerp(14, 24, pw), 0, { margin: null, pow: pw * .6 }) : this.strike(0, { x: free, z: -(12.2 + random() * 1.8) }, 25, 0, { margin: .12, pow: pw * .6 })
+    else if (soft) this.strike(0, { x: free + gauss() * .3, z: -(1.8 + (1 - q) * 2 + random() * .5) }, 0, -(220 - 80 * (1 - q)), { drop: true, margin: .1 + (1 - q) * .4, pow: .1 })
+    else if (lob) this.strike(0, { x: free * .7 + gauss() * .5, z: -(10.2 + gauss() * (.4 + (1 - q))) }, 14, 60, { margin: .16, lob: true, pow: .25 })
+    else this.strike(0, { x: clamp(free + gauss() * (.2 + (1 - q) * .7), -3.98, 3.98), z: -clamp(8 + pw * 2.4 + gauss() * (.35 + (1 - q)), 5.2, 11.5) }, 14 + pw * 12 + v * .2, -90, { margin: .1, pow: .25 + pw * .4 })
+    this.hooks.timing(e)
+  }
   smash(ev, e) { // still timing and lean: a smash is over too fast to read a line from
     const q = 1 - abs(e) ** 1.6, pw = max(.35, ev.power), miss = abs(e) > lerp(.72, .5, pw) + this.L.assist * .3 && random() < .85, free = this.camera ? clamp(e * -this.A[0].m * 2 + this.lean * 6, -3.6, 3.6) : clamp(this.aim * 3.8, -3.8, 3.8)
     this.shot = 'smash'; this.heat = miss ? 0 : (.6 + .4 * pw) * q
@@ -250,9 +265,13 @@ export class Game {
     const kmh = Math.round(speedOf(this.ball) * 3.6); this.lastKmh = kmh; this.lastShot = serve ? 'serve' : who === 0 ? this.shot : this.oppShot; this.hooks.speed(who, kmh, serve, who === 0 && !serve ? this.shot : null, this.line); if (serve) this.serveKmh = kmh; this.stats[who].fast = max(this.stats[who].fast, kmh)
     this.sound.hit(pow, who === 1, clamp(this.ball.x / 6, -1, 1))
     this.sound.grunt(who, serve ? .55 + pow * .45 : pow * (1 + (this.A[who].lunge || 0) * .5) + this.rally * .015, clamp(this.ball.x / 6, -1, 1)); if (who === 1) { this.oppT = this.t; this.splitSaid = false } if (who === 0 || !this.camera) this.A[1 - who].split?.()
-    const h = this.A[who]; this.recover = this.t + (serve ? .55 : .3); this.rec = () => h.go(who ? h.x * .3 + this.habit * this.L.iq * .9 : h.x * .35, 12.7 * h.s); h.go(h.x + (h.vx || 0) * .16, h.z + (serve ? -.42 * h.s : (h.vz || 0) * .16)); this.planFor(1 - who)
+    // A short ball takes you to the net, and stepping toward the camera follows any ball in. Stepping back sends you home.
+    const h = this.A[who], deep = this.ball.z * h.s; this.up[who] = who ? !serve && (deep < 7 || !!this.charge) : this.step > .14 || !serve && deep < 8.6 && this.step > -.1; this.charge = false
+    this.recover = this.t + (serve ? .55 : .3); this.rec = () => this.home(who); h.go(h.x + (h.vx || 0) * .16, h.z + (serve ? -.42 * h.s : (h.vz || 0) * .16)); this.planFor(1 - who)
     if (this.rally > 9 && this.rally % 5 === 0) this.sound.ooh(.25)
   }
+  /** Back to where the next ball is best met from: behind the baseline, or up at the net. */
+  home(i) { const h = this.A[i]; if (this.up[i]) h.go(clamp(this.ball.x * .3, -1.3, 1.3), 3.5 * h.s); else h.go(i ? h.x * .3 + this.habit * this.L.iq * .9 : h.x * .35, 12.7 * h.s) }
   planFor(i) {
     const a = this.A[i], s = a.s, S = predict(this.ball, this.surf); let best = null
     const first = S.find(p => p.n === 1), short = first && first.z * s < 5.6 && first.z * s > 0, long = first && margin(first.x, first.z, s, this.serveLive ? this.box : 0).m < -.25
@@ -263,6 +282,17 @@ export class Game {
       const c = abs(p.y - 1) * 1.1 + max(0, need - can) * 4 + (short ? 0 : abs(p.z * s - 12.4) * .12) + p.t * .25 + (p.vy > 0 ? .25 : 0)
       if (!best || c < best.c) best = { c, x: p.x, y: p.y, z: p.z, dt: p.t, t: this.t + p.t, side, ax, az, short: need - can }
     }
+    // up at the net: take it before it lands, if it can be reached
+    if ((this.up[i] || a.z * s < 8) && !this.serveLive && this.rally > 1) {
+      let air = null; for (const p of S) {
+        if (p.n || p.z * s < .9 || p.z * s > 8.5) continue
+        const over = i === 1 && p.vy < 0 && p.y > 2 && p.y < 2.65; if (!over && (p.y < .28 || p.y > 2)) continue
+        const side = p.x * s * a.m > a.x * s * a.m - .1 ? 'fh' : 'bh', ax = p.x - (over ? .22 : side === 'fh' ? .78 : -.66) * s * a.m, az = p.z + (over ? .3 : .56) * s, need = hypot(ax - a.x, az - a.z), can = a.max * max(0, p.t - (i ? .2 + (this.heat || 0) * .2 : .04)) * .93 + .3
+        const c = abs(p.y - (over ? 2.35 : 1.25)) * .9 + max(0, need - can) * 4 + need * .25 + p.z * s * .06 + max(0, .45 - p.t) * 3 - (over ? .4 : 0)
+        if (!air || c < air.c) air = { c, x: p.x, y: p.y, z: p.z, dt: p.t, t: this.t + p.t, side, ax, az, short: need - can, volley: true, over }
+      }
+      if (air && air.short < .45) best = air
+    }
     this.plan[i] = best
     if (i === 0) { this.path = S; this.lead = 0; this.flight = best?.dt || 0; this.early = best && this.camera ? clamp(.02 + this.lat, 0, min(.22, best.dt * .3)) : 0 }
     if (i === 0) { // is there a moment when it hangs at overhead height within reach?
@@ -272,26 +302,27 @@ export class Game {
         if (c < hc && c < 1.2) { hc = c; this.high = { t: this.t + p.t, x: p.x, y: p.y, z: p.z, ax, az, side: best?.side || 'fh' } }
       }
     }
+    if (i === 0 && this.high && (this.up[0] || a.z < 8) && !best?.volley) return this.under() // a high one at the net is there to be put away
     if (!best) return
     a.go(best.ax, best.az, best.dt, i ? .16 : .04)
     if (i === 0) this.hooks.incoming(best)
     if (i === 1) {
       best.leave = long && random() < .85; best.ok = best.short < .55 && !best.leave
-      if (best.ok) a.swing(best.side, best.dt, best, { x: 0 }, .45 + random() * .4, this.rally === 1 && !this.second && this.serveKmh > 125 || best.short > .1 && random() < .5 ? 'slice' : undefined)
-    } else if (!this.camera) a.swing(best.side, max(.55, best.dt + .3), null)
+      if (best.ok) a.swing(best.over ? 'sv' : best.side, best.dt, best, { x: 0 }, .45 + random() * .4, best.volley ? 'volley' : this.rally === 1 && !this.second && this.serveKmh > 125 || best.short > .1 && random() < .5 ? 'slice' : undefined)
+    } else if (!this.camera) a.swing(best.side, max(.55, best.dt + .3), null, null, .55, best.volley ? 'volley' : undefined)
   }
   oppHit() {
     const p = this.plan[1], a = this.A[1], me = this.A[0], L = this.L, b = this.ball; this.plan[1] = null
     if (!p.ok || hypot(b.x - p.x, b.z - p.z) > 1.2) return
     const st = clamp(hypot(a.vx, a.vz) / a.max, 0, 1), ret = this.rally === 1, weakX = -me.m * 2.6
     // their returns follow the same rule: chip the first serve deep, step into the second
-    const P = ret && !this.second && this.serveKmh > 125 ? { kind: 'chip', x: random() < L.iq ? weakX : gauss() * 2.5, z: 9.9, pace: .78, spin: -170, risk: clamp((this.serveKmh - 140) * .03, 0, 3) } : ret && this.second && random() < L.iq ? { kind: 'attack', x: weakX * 1.25, z: 9.5, pace: 1.18, spin: 220, risk: .7 } : p.P || this.pick(st, b)
+    const away = sign(-me.x || gauss()), P = p.over ? { kind: 'smash', x: away * 3, z: 8, pace: 1.5, spin: 60, risk: .2 } : p.volley ? { kind: me.z > 12.4 && random() < .3 * L.iq ? 'drop' : 'volley', x: random() < .35 + L.iq * .6 ? away * 2.9 : gauss() * 2.5, z: p.y < .7 ? 9.6 : 8.6, pace: p.y < .7 ? .68 : .88, spin: -90, risk: .5 + clamp((.8 - p.y) * 3, 0, 1.6) } : ret && !this.second && this.serveKmh > 125 ? { kind: 'chip', x: random() < L.iq ? weakX : gauss() * 2.5, z: 9.9, pace: .78, spin: -170, risk: clamp((this.serveKmh - 140) * .03, 0, 3) } : ret && this.second && random() < L.iq ? { kind: 'attack', x: weakX * 1.25, z: 9.5, pace: 1.18, spin: 220, risk: .7 } : p.P || this.pick(st, b)
     // unforced errors: more when stretched, late in a rally, or facing a heavy ball
     const err = random() < L.miss * (.6 + st * 1.6 + P.risk) + min(.1, this.rally * .003) * (1.1 - L.iq) + max(0, speedOf(b) - 17) * .009 * (1.3 - L.iq * .6), how = random(), sd = L.err * (.45 + st * .7)
     const to = { x: clamp(P.x, -3.75, 3.75) + gauss() * sd, z: P.z + gauss() * sd * (P.kind === 'drop' ? .4 : .8) }
     if (err && how < .4) to.z = 11.9 + random() ** 1.5 * 1.3; else if (err && how < .7) to.x = sign(P.x || 1) * (4.13 + random() ** 1.5 * .9)
-    this.heat = 0; this.oppShot = P.kind
-    if (P.kind === 'drop') this.strike(1, to, 0, -280, { drop: true, margin: err ? null : .15, pow: .12 })
+    this.heat = 0; this.oppShot = P.kind; this.charge = P.kind === 'attack' && random() < .5 * L.iq // a good approach shot is followed in
+    if (P.kind === 'drop') this.strike(1, p.volley ? { x: to.x, z: 1.9 + random() * .8 } : to, 0, -280, { drop: true, margin: err ? null : .15, pow: .12 })
     else if (P.kind === 'lob') this.strike(1, to, 17, 150, { margin: .2, lob: true, pow: .4 })
     else this.strike(1, to, max(err ? 25 : 0, lerp(...L.pace, random()) * P.pace), P.spin, { margin: err && how >= .7 ? null : .16, pow: clamp(.55 * P.pace, .3, .9) })
   }
@@ -385,7 +416,7 @@ export class Game {
   // ---- frame -------------------------------------------------------------------------------
   update(dt) {
     dt *= this.scale; this.t += dt; this.feet()
-    { const p = this.plan?.[0], k = p && this.last === 1 && !this.high?.go ? this.leadAt(p.t - this.t) : 0; this.lead = this.last === 1 ? max(k, (this.lead || 0) - dt * 1.3) : 0 }
+    { const p = this.plan?.[0], tg = this.target, k = p && this.last === 1 && tg ? this.leadAt(tg.t - this.t) : 0; this.lead = this.last === 1 ? max(k, (this.lead || 0) - dt * 1.3) : 0 }
     for (const q of this.timers.filter(q => q.t <= this.t)) { this.timers.splice(this.timers.indexOf(q), 1); if (!this.dead) q.f() }
     const b = this.ball
     if (this.phase === 'query' && this.t > this.queryEnd) this.award(...this.held)
@@ -409,8 +440,9 @@ export class Game {
     }
     if (this.phase === 'challenge' || !this.show) return
     if (this.rec && this.t > this.recover) { this.rec(); this.rec = null }
+    if (this.phase === 'rally' && this.last === 0 && !this.rec && !this.up[0] && this.step > .14 && !this.serveLive) { this.up[0] = true; this.home(0) } // you came forward after your shot
     if (this.pending && this.t >= this.pending.t) this.playerHit()
-    const o = this.plan[1]; if (o?.ok && !o.P && this.last === 0 && this.rally > 1 && o.t - this.t < .3) { const v = this.A[1]; o.P = this.pick(clamp(hypot(v.vx, v.vz) / v.max, 0, 1), this.ball); if (o.P.kind === 'drop') v.soften?.() } // decided late, so the take-back gives nothing away
+    const o = this.plan[1]; if (o?.ok && !o.P && !o.volley && this.last === 0 && this.rally > 1 && o.t - this.t < .3) { const v = this.A[1]; o.P = this.pick(clamp(hypot(v.vx, v.vz) / v.max, 0, 1), this.ball); if (o.P.kind === 'drop' || o.P.kind === 'lob') v.soften?.(o.P.kind === 'lob' ? 'o' : 'd') } // decided late, so the take-back gives nothing away
     if (o && this.t >= o.t && this.last === 0) this.oppHit()
     this.acc += dt; const h = 1 / 240
     this.acc -= dt * (1 - this.drag) // the far half of a friend's court runs a hair slow, to hide the distance between you

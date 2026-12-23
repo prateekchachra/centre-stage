@@ -200,7 +200,7 @@ function meter(e) {
   if (e.kind === 'swing') { put('#d-word', e.g); put('#d-ms', Math.abs(ms) <= 5 ? 'right on it' : `${Math.abs(ms)} ms ${ms > 0 ? 'early' : 'late'}`); $('#drill').dataset.good = good; $('#d-dots').replaceChildren(...g.log.map((v, i, a) => { const o = document.createElement('i'); o.style.left = 50 - Math.max(-200, Math.min(200, v)) / 4 + '%'; o.style.opacity = .2 + .8 * ((i + 1) / a.length) ** 2; if (i === a.length - 1) o.className = 'now'; return o })) }
   else if (e.why === 'none') { put('#d-word', 'No swing seen'); put('#d-ms', useCam ? 'Swing right through the ball' : 'Click as the ring closes'); $('#drill').dataset.good = false }
   else if (e.why !== 'in') put('#d-ms', `${$('#d-ms').textContent.split(' · ')[0]} · ${WORDS[e.why] || 'Missed it'}`)
-  put('#d-timed', `${c.timed} of ${c.balls}`); put('#d-in', g.shared ? c.in : `${c.in} of ${c.balls}`); put('#d-run', c.streak); put('#d-best', c.best); put('#d-pace', g.drill === 'serve' ? '' : `${Math.round(g.speed * 3.6)} km/h balls`)
+  put('#d-timed', `${c.timed} of ${c.balls}`); put('#d-in', g.shared ? c.in : `${c.in} of ${c.balls}`); put('#d-run', c.streak); put('#d-best', c.best); put('#d-pace', g.drill === 'serve' || g.drill === 'smash' ? '' : `${Math.round(g.speed * 3.6)} km/h balls`)
   if (e.kind === 'end' && g.log.length >= 4) { const m = g.log.reduce((a, b) => a + b, 0) / g.log.length, wild = Math.max(...g.log) - Math.min(...g.log) > 260; put('#d-tip', m > 60 ? 'You are swinging early. Let the ring close all the way.' : m < -60 ? 'You are swinging late. Start your take-back as they hit it.' : wild ? 'Good on average, but it varies. Same take-back every time.' : g.drill === 'serve' || g.pace === 'auto' || g.pace > 3 ? 'Your timing is grooved. Keep it going.' : 'Your timing is grooved. Try a faster ball.') }
 }
 /** Keep the match's idea of the camera's delay honest: what is measured, and the screen's own. */
@@ -242,7 +242,7 @@ const hooks = {
   prompt: k => { const e = $('#prompt'); e.classList.toggle('on', !!k); if (k) e.innerHTML = PROMPT[k]() },
   call: (t, c) => { $('#call').textContent = t; flash($('#call'), c) },
   banner: t => { $('#banner').textContent = t; $('#banner').classList.add('on'); banT = 4 },
-  speed: (w, v, serve, shot, line) => { if (serve || w === 0) { $('#speed b').textContent = v; $('#speed em').textContent = shot ? { drop: 'Drop shot', slice: 'Slice', topspin: 'Topspin', chip: 'Chip', smash: 'Smash', lob: 'Lob', drive: 'Drive', basic: 'No preparation' }[shot] + (shot === 'basic' || shot === 'smash' || !line ? '' : { mid: ', middle', line: ', down the line', cross: ', cross court' }[line]) : ''; $('#speed').classList.add('on'); spdT = 2.4 } },
+  speed: (w, v, serve, shot, line) => { if (serve || w === 0) { $('#speed b').textContent = v; $('#speed em').textContent = shot ? { drop: 'Drop shot', slice: 'Slice', topspin: 'Topspin', chip: 'Chip', smash: 'Smash', lob: 'Lob', volley: 'Volley', drive: 'Drive', basic: 'No preparation' }[shot] + (shot === 'basic' || shot === 'smash' || !line ? '' : { mid: ', middle', line: ', down the line', cross: ', cross court' }[line]) : ''; $('#speed').classList.add('on'); spdT = 2.4 } },
   mark: (x, z) => { const b = game.ball, v = Math.hypot(b.vx, b.vz); marks.ball(x, z, Math.atan2(b.vx, b.vz) + Math.PI, 1, .75 + v * .02); puff(x, z, slam.kind === 1 ? 22 : 6, 1, b.vx * .12, b.vz * .12) },
   drill: e => meter(e), learned: b => { store.bias = Math.round(b * 1000) / 1000; save() },
   net: x => venue.netHit(x, T), swing: p => { const i = $('#power i'); i.style.transition = 'none'; i.style.width = p * 100 + '%'; setTimeout(() => { i.style.transition = ''; i.style.width = 0 }, 420) },
@@ -256,7 +256,7 @@ const hooks = {
 const esc = s => s.replace(/[<>&"]/g, c => `&#${c.charCodeAt(0)};`)
 let rep = null
 // ---- a second look at your winners -----------------------------------------------------------
-const WON = { drop: 'Drop shot winner', slice: 'Slice winner', topspin: 'Topspin winner', smash: 'Smash winner', lob: 'Lob winner' }
+const WON = { drop: 'Drop shot winner', slice: 'Slice winner', topspin: 'Topspin winner', smash: 'Smash winner', volley: 'Volley winner', lob: 'Lob winner' }
 let snap = false, film = null, hl = null, hlNext = null
 function roll() {
   const n = hlNext; hlNext = null; if (!film || film.size < 60) return
@@ -393,7 +393,7 @@ export function frame(dt) {
   }
   if (!hl && game && screen === 'play') {
     syncLag()
-    if (useCam) { const l = tracker.live; if (l?.hop && l !== hopL) { hopL = l; game.hop() } tracker.chip = game.returning && !game.second; game.lean = l ? THREE.MathUtils.clamp(l.lean, -.5, .5) : 0; tracker.want = game.want(); tracker.reader.over = game.overhead; if (l?.under) game.under(); if (l?.air > .28) game.hopT = -9; if (l?.push && l !== pushL) { pushL = l; game.dribble(l.push) } if (l?.raised) game.raise(); hold = l?.bothUp ? hold + dt : 0; if (hold > .35) game.both() } else game.aim = mouseX
+    if (useCam) { const l = tracker.live; if (l?.hop && l !== hopL) { hopL = l; game.hop() } tracker.reader.chip = game.returning && !game.second; tracker.reader.punch = !!game.plan[0]?.volley; game.step = l?.step || 0; game.lean = l ? THREE.MathUtils.clamp(l.lean, -.5, .5) : 0; tracker.want = game.want(); tracker.reader.over = game.overhead; if (l?.under) game.under(); if (l?.air > .28) game.hopT = -9; if (l?.push && l !== pushL) { pushL = l; game.dribble(l.push) } if (l?.raised) game.raise(); hold = l?.bothUp ? hold + dt : 0; if (hold > .35) game.both() } else { game.aim = mouseX; game.step = keys.KeyF ? 1 : 0 }
     if (params.has('auto')) auto()
     if (cer) { cer.step(dt); if (cer.done) results() } else game.update(dt)
     bp = game.view
@@ -409,7 +409,7 @@ export function frame(dt) {
       if (dt > 0) { past.pop(); past.unshift(ball.position.clone()) }
       trU.a.value.copy(past[0]); trU.b.value.copy(past[1]); trU.c.value.copy(past[2])
     }
-    const p = on && !hl && game.phase === 'rally' && game.last === 1 && game.plan[0], left = p ? p.t - game.t - game.lead : 9
+    const p = on && !hl && game.target, left = p ? p.t - game.t - game.lead : 9
     ring.visible = !!p && left < .95 && left > -.05 && (training || game.shared || store.level !== 'hard')
     if (ring.visible) { ring.position.set(p.x, p.y, p.z); ring.quaternion.copy(cam.quaternion); ring.scale.setScalar(.13 + Math.max(0, left) * .85); ring.material.opacity = Math.min(1, (.95 - left) * 3); ring.material.color.set(left < .16 ? '#ffffff' : '#d8f24a') }
     pp.forEach((q, i) => { if (q.l > 0) { q.l -= dt * 1.7; q.v.y -= 2.4 * dt; q.v.multiplyScalar(1 - 2.5 * dt); q.v.x += wind.x * 1.1 * dt; q.v.z += wind.z * 1.1 * dt; q.p.addScaledVector(q.v, dt) } dust.setMatrixAt(i, M4.compose(q.p, Q0.identity(), S3.setScalar(q.l > 0 ? (.025 + (1 - q.l) * .13) * q.s : 0))) }); pp.forEach((q, i) => dustA.array[i * 2] = Math.max(0, q.l) ** 1.6 * .3); dustA.needsUpdate = dust.instanceMatrix.needsUpdate = true
