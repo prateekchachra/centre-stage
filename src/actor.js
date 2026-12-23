@@ -53,6 +53,12 @@ export class Actor extends Mover {
   place(x, z) { this.x = this.tx = x; this.z = this.tz = z; this.vx = this.vz = this.ax = this.az = 0; this.stroke = null; this.by = null; this.stroll = 0; this.soft = this.u = null; this.h.mem = {}; this.h.cloth?.reset(); this.gait.place(x * this.s * this.m, z * this.s) }
   /** at: seconds until contact; ball: world contact point */
   swing(type, at, ball, dir, power = .55, shot) { this.stroke = { type, k: type !== 'sv' && (shot === 'slice' || shot === 'drop' || shot === 'chip') ? type + 's' : type === 'bh' && this.one ? 'bh1' : type, t: -at, ball: ball && V(ball.x, ball.y, ball.z), dir, plain: shot === 'basic', serve: type === 'sv' && !!this.serving }; this.plan = null; this.moodT = 0; this.power = power }
+  /** Waiting to receive: easy side steps along the baseline, a sway, and the racquet turned over in the fingers. */
+  ready(dt) {
+    const r = this.rd ??= { t: 0, i: -1 }; r.t += dt; const L = 4.6, i = Math.floor(r.t / L), u = r.t - i * L, x = [.55, -.55, .3, -.5][i % 4]
+    if (i !== r.i) { r.i = i; this.go(x * this.s, this.tz) }
+    this.h.pose.twirl = i % 2 || i % 4 === 2 ? ss(2.35, 3.35, u) * Math.PI * 2 * (i % 4 === 2 ? -1 : 1) : 0
+  }
   /** The little hop every player makes as the other one strikes. */
   split() { if (this.tw > .5) return; if (!this.stroke || this.stroke.t > .35) this.hop = 0 }
   dribble() { this.dr = 0 }
@@ -105,7 +111,7 @@ export class Actor extends Mover {
     const post = this.holding || st?.serve ? { L: [-.06, -.26, .75], R: [.1, .2, 1.42] } : this.rest ? { R: [.13, .02, .3], L: [-.13, -.02, -.3] } : null
     p.hipX = side * (.05 * act + .24 * lg); p.hipZ = .08 * sw - .13 * bump(-.12, .06, .2, .5, t) * (sv ? 0 : 1) - .1 * lg - .15 * svl - (sv ? .2 * bump(-.1, .1, .4, .85, t) : 0)
     if (this.plan) this.plan.t = raw
-    const G = this.gait.step(dt, { x: this.x * f, z: this.z * this.s, vx: this.vx * f, vz: this.vz * this.s, left, walk: walking, stance: post, plan: st ? this.plan : null, split: splitNow, low: .08 * sw + .2 * lg + .03 * act + .17 * svl - .055 * this.hw - (this.rest ? .07 : 0) + (this.hop < .6 ? .08 * bump(.22, .32, .38, .6, this.hop) : 0) - (!sv && st ? .035 * bump(-.04, .05, .1, .3, t) * (1 - lg) : 0), hx: p.hipX, hz: p.hipZ })
+    const G = this.gait.step(dt, { x: this.x * f, z: this.z * this.s, vx: this.vx * f, vz: this.vz * this.s, left, walk: walking, stance: post, calm: this.calm, plan: st ? this.plan : null, split: splitNow, low: .08 * sw + .2 * lg + .03 * act + .17 * svl - .055 * this.hw - (this.rest ? .07 : 0) + (this.calm ? .1 : 0) + (this.hop < .6 ? .08 * bump(.22, .32, .38, .6, this.hop) : 0) - (!sv && st ? .035 * bump(-.04, .05, .1, .3, t) * (1 - lg) : 0), hx: p.hipX, hz: p.hipZ })
     const face = G.body.x, hips = G.turn.x - face, X0 = this.x * f, Z0 = this.z * this.s, go = G.run * (st ? ss(-.42, -.62, t) + ss(.42, .7, t) : 1), wk = G.walk * (st ? 0 : 1)
     this.group.position.set(this.x, jmp, this.z); this.group.rotation.y = (this.s < 0 ? Math.PI : 0) - face * this.m + this.spin
     this.group.updateMatrixWorld(true)
@@ -126,6 +132,8 @@ export class Actor extends Mover {
     if (wk > .01) { p.handR.lerp(V(.3, .87 + .02 * abs(g), -.04 + g * .24), wk); p.handL.lerp(V(-.29, .87 + .03 * abs(g), -.05 - g * .28), wk); p.rac.lerp(V(-.06, -.42, -.9), wk).normalize(); if (wk > .4) { p.leftOn = 0; p.leftAxis = V(.1, .1, -1).normalize() } yaw += g * .13 * wk; pel -= g * .13 * wk; roll += G.side * .8 * wk }
     else if (!this.T && !this.rest && this.hw < .01) p.leftAxis = null
     if (this.rest && !st) { p.handR.set(.33, .94, -.14); p.rac.set(.12, -.5, -.85).normalize(); p.handL.set(-.33, .92, -.08); p.leftOn = 0; p.leftAxis = V(0, .2, -1).normalize(); pitch = .02 + breathe * .012 }
+    if (this.calm && !st) { const q = Math.sin(this.t * 1.15); p.handR.set(.13, .98 + .012 * q, -.4); p.rac.set(-.5, .34, -.8).normalize(); pitch += .1 } // racquet out in front, below the chin
+    if (this.showT > 0) { this.showT -= dt; p.handR.set(.3, 1.2, -.34); p.rac.set(.12, 1, -.06).normalize(); p.twirl = ss(2.3, .8, this.showT) * Math.PI * 2 } // a new racquet, held up to look at
     // before the serve: ball in the free hand out in front of the chest, racquet waiting behind it, a push down for each bounce
     if (this.hw > .01) { const q = this.hw, d = bump(0, .16, .24, .55, this.dr); p.handR.lerp(V(.36, .93, .06), q); p.rac.lerp(V(.5, -.3, -.8), q).normalize(); p.handL.lerp(V(.2, 1.05 - .21 * d, -.44), q); p.leftAxis = V(.75, .1, -.65).normalize(); if (q > .5) p.leftOn = 0; pitch += (.12 + .07 * d) * q; yaw += .95 * q; pel += .8 * q }
     // strokes are written in the court's frame; undo however far the body is turned

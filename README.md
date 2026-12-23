@@ -33,4 +33,4 @@ three.js for the scene, MediaPipe for body and face tracking, Blender for the pe
 
 - People, skins and hair: [MakeHuman](http://www.makehumancommunity.org/) system assets, CC0.
 - Court sounds, all CC0 on Freesound: [114052](https://freesound.org/s/114052/) by huubjeroen, [803251](https://freesound.org/s/803251/) by AlexMilsom, [490341](https://freesound.org/s/490341/) by muse88, [438391](https://freesound.org/s/438391/) by craigsmith.
-- "Tramline" kit and shoes are made up for this game. Tournament and venue names belong to their owners; this is an unofficial fan project.
+- "Tramline" kit and shoes, and the Apex, Viento and Forge racquets, are made up for this game. Tournament and venue names belong to their owners; this is an unofficial fan project.

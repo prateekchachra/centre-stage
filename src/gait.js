@@ -28,9 +28,9 @@ export class Gait {
     let to = wk > .5 ? (sp > .3 ? ang : 0) : clamp(ang, -1.4, 1.4) * rn * (s.plan && s.plan.t > -.6 ? 0 : 1); to += Math.round((this.turn.x - to) / (2 * PI)) * 2 * PI
     const T0 = spring(this.turn, to, wk > .5 ? 5.5 : 9, dt); spring(this.body, wk > .5 ? T0 : T0 * .5, 11, dt)
     if (abs(T0) > PI) { const w = sign(T0) * 2 * PI; this.turn.x -= w; this.body.x -= w } const turn = this.turn.x
-    const T = this.T = mix(mix(.44 + .02 * sp, .64, rn), clamp(1.42 - .24 * sp, .84, 1.3), wk), duty = this.duty = mix(mix(.56, clamp(.95 / (max(1, sp) * T), .3, .5), rn), .62, wk)
+    const T = this.T = mix(mix((s.calm ? .74 : .44) + .02 * sp, .64, rn), clamp(1.42 - .24 * sp, .84, 1.3), wk), duty = this.duty = mix(mix(.56, clamp(.95 / (max(1, sp) * T), .3, .5), rn), .62, wk)
     const perp = abs(s.vx * cos(turn) + s.vz * sin(turn)), wide = mix(mix(max(.17, (perp * T / 2 + .1) / 2), .055, rn), .08, wk), still = sp < .28 && s.left < .12
-    const spot = f => s.stance && still ? [s.x + s.stance[f.n][0], s.z + s.stance[f.n][1], s.stance[f.n][2]] : (() => { const w = still ? (wk > .5 ? .13 : .23) : wide, [a, b] = out(f.m * w, still ? f.m * .03 : 0, turn); return [s.x + a, s.z + b, turn + f.m * (still ? .28 : mix(.12, .02, rn))] })()
+    const spot = f => s.stance && still ? [s.x + s.stance[f.n][0], s.z + s.stance[f.n][1], s.stance[f.n][2]] : (() => { const w = still ? (wk > .5 ? .13 : s.calm ? .3 : .23) : wide + (s.calm ? .07 : 0), [a, b] = out(f.m * w, still ? f.m * .03 : 0, turn); return [s.x + a, s.z + b, turn + f.m * (still ? .28 : mix(.12, .02, rn))] })()
     this.spot = spot; this.sp = sp
     // the split step: both feet leave together and land wide
     if (s.split && this.hop < 0) { this.hop = 0; for (const n of 'RL') this.lift(F[n], .27, f => { const r = f.sw.dur * (1 - f.sw.k); return [s.x + s.vx * r + f.m * .32, s.z + s.vz * r + .02, f.m * .3] }, null, .015) }
@@ -80,10 +80,10 @@ export class Mover {
   /** Accelerate like legs do: push off, cruise, brake in time. */
   travel(dt) {
     if (this.wait > 0) { this.wait -= dt } else if (this.by != null) this.by -= dt
-    const dx = this.tx - this.x, dz = this.tz - this.z, d = hypot(dx, dz), P = this.stroll ? { v: this.stroll, a: 3.2 } : pace(d, this.by == null ? null : max(0, this.by - .1), this.max)
-    const v = this.wait > 0 || d < .02 ? 0 : min(P.v, sqrt(2 * (this.stroll ? 2 : 15) * d)), wx = d > .001 ? dx / d * v : 0, wz = d > .001 ? dz / d * v : 0
-    const ex = wx - (this.u?.x ?? 0), ez = wz - (this.u?.z ?? 0); const e = hypot(ex, ez), lim = max(P.a, this.stroll ? 3.2 : 16) * dt, k = e > lim ? lim / e : 1, px = this.vx, pz = this.vz
-    const u = this.u ??= { x: this.vx, z: this.vz }; u.x += (wx - u.x) * k; u.z += (wz - u.z) * k; const soft = 1 - exp(-dt * (this.stroll ? 9 : 26)) // a push builds up, it does not switch on
+    const dx = this.tx - this.x, dz = this.tz - this.z, d = hypot(dx, dz), P = this.stroll ? { v: this.stroll, a: 3.2 } : this.calm ? { v: .72, a: 2.6 } : pace(d, this.by == null ? null : max(0, this.by - .1), this.max)
+    const v = this.wait > 0 || d < .02 ? 0 : min(P.v, sqrt(2 * (this.stroll ? 2 : this.calm ? 1.1 : 15) * d)), wx = d > .001 ? dx / d * v : 0, wz = d > .001 ? dz / d * v : 0
+    const ex = wx - (this.u?.x ?? 0), ez = wz - (this.u?.z ?? 0); const e = hypot(ex, ez), lim = max(P.a, this.stroll ? 3.2 : this.calm ? 2.6 : 16) * dt, k = e > lim ? lim / e : 1, px = this.vx, pz = this.vz
+    const u = this.u ??= { x: this.vx, z: this.vz }; u.x += (wx - u.x) * k; u.z += (wz - u.z) * k; const soft = 1 - exp(-dt * (this.stroll || this.calm ? 9 : 26)) // a push builds up, it does not switch on
     this.vx += (u.x - this.vx) * soft; this.vz += (u.z - this.vz) * soft; this.x += this.vx * dt; this.z += this.vz * dt
     if (dt > 0) { const q = 1 - exp(-dt * 9); this.ax += ((this.vx - px) / dt - this.ax) * q; this.az += ((this.vz - pz) / dt - this.az) * q }
     return d

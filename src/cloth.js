@@ -54,7 +54,7 @@ vec3 flowOf(vec3 p){
 #elif FLOWS==1
  int k=p.x>0.?1:2; float s=p.x>0.?1.:-1., q=min(length(uAir),9.), w=smoothstep(.86,.62,p.y)*smoothstep(.0,.03,abs(p.x)); w*=w*.35+.65; vec2 c=vec2(p.x-s*.125,p.z); float a=atan(c.y,c.x); vec3 o=vec3(cos(a),0.,sin(a));
  vec3 d=o*ringAt(k,a)+uSway[k]*.85; float in1=dot(d,o); if(in1<-.004) d-=o*(in1+.004); d*=1.-.5*smoothstep(.3,.9,-s*o.x); d.y+=length(d.xz)*.3;
- float lee=.35+.65*smoothstep(-.4,.9,dot(normalize(uAir.xz+1e-4),o.xz)); return d*w+o*max(-.002,ripple(vec2(a+s,p.y),q)*.002*q*lee)*w;
+ float lee=.35+.65*smoothstep(-.4,.9,dot(normalize(uAir.xz+1e-4),o.xz)); return d*w+o*max(-.002,ripple(vec2(a+s,p.y),q)*.002*q*lee)*w-normal*.011*smoothstep(.862,.9,p.y); // the waistband stays tucked under the shirt
 #else
  float w=smoothstep(uHairY,uHairY-.24,p.y); w*=w; vec3 d=uTail; if(p.z>0.) d.z=max(d.z,-.01); return d*w+vec3(0.,1.,0.)*length(uTail)*.25*w+vec3(sin(uClock*7.+p.y*40.),0.,cos(uClock*6.1+p.y*33.))*.0011*min(length(uAir),6.)*w;
 #endif

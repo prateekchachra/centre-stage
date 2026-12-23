@@ -42,7 +42,60 @@ def mend(F):
         for _ in range(2): nn = nn + np.stack([np.bincount(I, nn[J, d], N) for d in range(3)], 1) / cnt[:, None]; nn /= np.linalg.norm(nn, axis=1, keepdims=True)
         nn = np.where(near[:, None], nn, old); lo = p.min(0); sp = p.max(0) - lo; m['lo'], m['span'] = lo.tolist(), sp.tolist(); a = np.round((p - lo) / sp * 65535).astype('<u2').tobytes(); blob[m['pos'][0]:m['pos'][0] + len(a)] = a; a = np.round(nn * 32767).astype('<i2').tobytes(); blob[m['nor'][0]:m['nor'][0] + len(a)] = a
     H['mended'] = 1; hj = json.dumps(H).encode(); hj += b' ' * (-(len(hj) + 4) % 4); open(F, 'wb').write(gzip.compress(len(hj).to_bytes(4, 'little') + hj + bytes(blob), 6))
-if PART is None: mend(F)
+def plug(F):
+    """The shorts' centre seam was modelled with a small tunnel through it: closes it at its narrowest."""
+    raw = gzip.open(F).read(); n = int.from_bytes(raw[:4], 'little'); H = json.loads(raw[4:4 + n]); blob = bytearray(raw[4 + n:])
+    if H.get('plugged'): return
+    m = H['meshes']['shorts']; g = lambda q, t: np.frombuffer(bytes(blob), t, q[1], q[0]); p = g(m['pos'], '<u2').reshape(-1, 3) / 65535 * m['span'] + m['lo']; f = g(m['idx'], '<u2').reshape(-1, 3).astype(int); nb = {}; face = set()
+    for t in f.tolist():
+        face.add(frozenset(t))
+        for i in range(3): nb.setdefault(t[i], set()).update((t[i - 1], t[i - 2]))
+    near = [i for i in nb if abs(p[i][0]) < .04 and .74 < p[i][1] < .92]; caps, seen = [], set()
+    ef = {}
+    for k, t in enumerate(f.tolist()):
+        for i in range(3): ef.setdefault(frozenset((t[i], t[i - 1])), []).append(k)
+    def through(r): # a ring round a tunnel leaves the surface in one piece when you cut along it
+        cut = {frozenset((r[i], r[i - 1])) for i in range(len(r))}; two = ef[next(iter(cut))]
+        if len(two) < 2: return False
+        st, got = [two[0]], {two[0]}
+        while st:
+            t = f[st.pop()].tolist()
+            for i in range(3):
+                e = frozenset((t[i], t[i - 1]))
+                if e in cut: continue
+                for k in ef[e]:
+                    if k not in got: got.add(k); st.append(k)
+        return two[1] in got
+    def cap(r):
+        if frozenset(r) in seen: return
+        seen.add(frozenset(r))
+        if not through(r): return
+        caps.extend([[r[0], r[i], r[i + 1]] for i in range(1, len(r) - 1)]); print('PLUG', [p[i].round(3).tolist() for i in r])
+    rings = {}
+    for a in near: # walk out from every point; two walks that meet make a ring
+        up, st = {a: None}, [a]
+        for _ in range(6):
+            nx = []
+            for v in st:
+                for w in nb[v]:
+                    if w not in up and w in nb: up[w] = v; nx.append(w)
+            st = nx
+        def path(v):
+            o = []
+            while v is not None: o.append(v); v = up[v]
+            return o
+        for v in up:
+            for w in nb[v]:
+                if w in up and v < w and up[v] != w and up[w] != v:
+                    P, Q = path(v), path(w)
+                    if len(P) + len(Q) - 1 <= 10 and len(set(P) & set(Q)) == 1: r = P + Q[-2::-1]; rings.setdefault(frozenset(r), r)
+    for r in sorted(rings.values(), key=lambda r: sum(np.linalg.norm(p[r[i]] - p[r[i - 1]]) for i in range(len(r)))):
+        if len(r) > 3 or frozenset(r) not in face: cap(r)
+        if caps: break
+    if len(caps) > 12: raise SystemExit(f'too many caps: {len(caps)}')
+    blob += b'\0' * (-len(blob) % 4); a = np.concatenate([f, np.array(caps, int).reshape(-1, 3)]).astype('<u2'); m['idx'] = [len(blob), int(a.size)]; blob += a.tobytes(); blob += b'\0' * (-len(blob) % 4)
+    H['plugged'] = 1; hj = json.dumps(H).encode(); hj += b' ' * (-(len(hj) + 4) % 4); open(F, 'wb').write(gzip.compress(len(hj).to_bytes(4, 'little') + hj + bytes(blob), 6))
+if PART is None: mend(F); plug(F)
 if PART is None:
     for q in [subprocess.Popen([bpy.app.binary_path, '-b', '-P', os.path.abspath(__file__), '--', F, str(i)], stdout=subprocess.DEVNULL) for i in range(CORES)]: assert q.wait() == 0
 raw = gzip.open(F).read(); n = int.from_bytes(raw[:4], 'little'); H = json.loads(raw[4:4 + n]); blob = bytearray(raw[4 + n:]); M = H['meshes']

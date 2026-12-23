@@ -7,6 +7,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { follow } from './sun.js'
 import { wind } from './cloth.js'
 import { surf, surfacesReady } from './surface.js'
+import { FRAMES } from './racquet.js'
 import { SLAMS, atSession } from './slams.js'
 import { buildStadium, crowdU } from './stadium.js'
 import { Actor } from './actor.js'
@@ -47,7 +48,7 @@ addEventListener('resize', size)
 
 // ---- world -----------------------------------------------------------------------------------
 let venue = null, slam = null, game = null, useCam = false
-const sound = new Sound(), me = new Actor(store.look, false), opp = new Actor({ shirt: '#f6f6f2', shorts: '#26303c', top: 'band', topColor: '#ffffff', skin: '#b98258', person: 2, hair: 'long', hairColor: '#1a110c', racquet: '#e7c21d' }, true)
+const sound = new Sound(), me = new Actor(store.look, false), opp = new Actor({ shirt: '#f6f6f2', shorts: '#26303c', top: 'band', topColor: '#ffffff', skin: '#b98258', person: 2, hair: 'long', hairColor: '#1a110c', racquet: '#f0e02a', frame: 'viento' }, true)
 const mini = $('#mini'), tracker = new Tracker($('#cam'))
 scene.add(me.group, opp.group)
 // ball with felt and seam
@@ -102,7 +103,7 @@ function board() {
 
 // ---- menus -----------------------------------------------------------------------------------
 let screen = 'load'
-function show(s) { screen = s; body.dataset.screen = s; if (s === 'player') { me.place(0, 7); spin = 0 } if (s === 'menu' || s === 'match') { me.place(0, 12.6); opp.place(0, -12.6) } }
+function show(s) { screen = s; me.showT = 0; body.dataset.screen = s; if (s === 'player') { me.place(0, 7); spin = 0 } if (s === 'menu' || s === 'match') { me.place(0, 12.6); opp.place(0, -12.6) } }
 SLAMS.forEach(s => { const b = document.createElement('button'); b.dataset.id = s.id; b.innerHTML = `${s.name}<span>${s.city}, ${s.surface.toLowerCase()}</span>`; b.onclick = () => loadSlam(s.id); $('#slams').append(b) })
 const menuState = () => { document.querySelectorAll('#slams button').forEach(b => b.setAttribute('aria-current', b.dataset.id === slam.id)); $('#venue').textContent = `${slam.arena}, ${slam.city}, ${slam.session} session. ${venue.people.toLocaleString('en')} in their seats.` }
 $('#toPlayer').onclick = () => { sound.init(); show('player') }
@@ -111,6 +112,8 @@ const DIRT = [['#3a4450', .12], ['#b2562f', 1], ['#5d7038', .45]], soil = o => s
 const relook = () => { me.setLook(soil(store.look)); save(); board() }
 for (const k of ['name', 'title', 'person', 'eyes', 'shoes', 'hair', 'top', 'skin', 'hairColor', 'shirt', 'shorts', 'topColor', 'racquet']) { const e = $('#p-' + k); e.value = store.look[k]; e.addEventListener('input', () => { store.look[k] = e.value; relook() }) }
 const seg = (id, get, set) => { const u = () => document.querySelectorAll(id + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(get()))); document.querySelectorAll(id + ' button').forEach(b => b.onclick = () => { set(b.dataset.v); u(); save() }); u() }
+const frameNote = () => $('#frameNote').textContent = 'Racquet: ' + FRAMES[store.look.frame || 'apex'].note.toLowerCase(); frameNote()
+seg('#p-frame', () => store.look.frame || 'apex', v => { store.look.frame = v; store.look.racquet = $('#p-racquet').value = FRAMES[v].color; frameNote(); relook(); if (screen === 'player') me.showT = 3.2 }) // each frame comes in its own paint, which you can then change
 seg('#p-hand', () => +store.look.lefty, v => { store.look.lefty = v === '1'; relook() }); seg('#p-bh', () => store.look.backhand, v => { store.look.backhand = v; relook(); if (screen === 'player') me.swing('bh', .75, null) }); seg('#o-session', () => store.session, v => { store.session = v; loadSlam(slam.id, v) }); seg('#o-ump', () => store.umpire, v => { store.umpire = sound.umpire = v }); sound.umpire = store.umpire; seg('#o-level', () => store.level, v => store.level = v); seg('#o-mode', () => store.mode, v => store.mode = v)
 const tones = () => { sound.voices = [store.look, store.opp].map((o, i) => (o.title === 'Ms' ? 1.12 : 1) - i * .05) }; tones()
 for (const k of ['name', 'title']) { const e = $('#o-' + k); e.value = store.opp[k]; e.oninput = () => { store.opp[k] = e.value; save(); board(); sup() } }
@@ -222,7 +225,8 @@ function cameraRig(dt) {
     const m = me.m, y = game.ball.y; wantP.set(me.x - 1.25 * m, 1.72, me.z + 2.5); wantL.set(me.x - .05 * m, .72 + y * .3, me.z - 2.2); fov = cam.aspect < 1 ? 58 : 45; k = 1 - Math.exp(-dt * 3.2) }
   else if (screen === 'play') { const nar = cam.aspect < 1 ? 1.5 : 0; wantP.set(me.x * .78, 2.45 + nar * .5, Math.min(me.z + 4.6 + nar, slam.hz - .4)); wantL.set(me.x * .34 + game.ball.x * .06, .38, -3.2); fov = cam.aspect < 1 ? 62 : 47 }
   else if (screen === 'result') { wantP.set(-1.4, 1.7, 7.4); wantL.set(-1.2, 1.3, 13); fov = 44 }
-  else { const a = T * .045 + .6; wantP.set(Math.sin(a) * (slam.hx - 1), 6.5 + Math.sin(T * .1) * 1.2, Math.cos(a) * (slam.hz - 1)); wantL.set(2.5 * Math.cos(a) * -1, .5, 2.5 * Math.sin(a)); k = warm < 3 ? 1 : 1 - Math.exp(-dt * 2.2) }
+  else { // your player waiting to receive, seen from inside the court, on the open side of the menu
+    const a = Math.sin(T * .09) * .2 - .3, w = cam.aspect > 1 ? 1.05 : 0, d = cam.aspect > 1 ? 5.6 : 7.4; wantP.set(Math.sin(a) * d, 1.35 + Math.sin(T * .13) * .15, 12.6 - Math.cos(a) * d); wantL.set(w * Math.cos(a), cam.aspect > 1 ? 1.02 : .7, 12.6 + w * Math.sin(a)); fov = 36; k = warm < 3 ? 1 : 1 - Math.exp(-dt * 2.2) }
   cp.lerp(wantP, k); cl.lerp(wantL, k); cam.position.copy(cp); cam.lookAt(cl); if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * k; cam.updateProjectionMatrix() }
 }
 export function frame(dt) {
@@ -236,7 +240,7 @@ export function frame(dt) {
   }
   const tr = useCam && screen === 'play' ? tracker.track : null
   if (venue) {
-    me.spin = screen === 'player' ? spin : 0; me.rest = screen === 'player' || screen === 'result'
+    me.spin = screen === 'player' ? spin : 0; me.rest = screen === 'player' || screen === 'result'; me.calm = screen === 'menu' || screen === 'match' || screen === 'setup'; if (me.calm) me.ready(dt); else if (!(me.showT > 0)) me.h.pose.twirl = 0
     me.update(dt, screen === 'player' ? { x: 0, y: 1.5, z: -5 } : bp, tr); opp.update(dt, bp); suns()
     const on = game && screen === 'play' && game.show; ball.visible = !!on && !hawk.visible; blob.visible = !!on && !rep; trail.visible = !!on && game.phase !== "replay" && Math.hypot(bp.vx, bp.vz) > 5
     if (on) {

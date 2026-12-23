@@ -184,7 +184,7 @@ const o3 = { sh: V().subVectors(J.sh, J.chest), nk: V().subVectors(J.neck, J.che
 /** Which of the five heads suits a look when none was picked. */
 export const personOf = l => l.person ?? (lumOf(C(l.skin)) < .13 ? 1 : l.hair === 'long' || l.hair === 'ponytail' || l.hair === 'bob' ? 3 : 0)
 
-export const DEFAULT_LOOK = { name: 'You', title: 'Mr', skin: '#c68c66', hair: 'short', hairColor: '#1d1410', top: 'band', topColor: '#ffffff', shirt: '#f4f4f1', shorts: '#1c2430', shoes: '#ffffff', racquet: '#c8102e', lefty: false, build: 1, face: null, person: null, eyes: 'brown' }
+export const DEFAULT_LOOK = { name: 'You', title: 'Mr', skin: '#c68c66', hair: 'short', hairColor: '#1d1410', top: 'band', topColor: '#ffffff', shirt: '#f4f4f1', shorts: '#1c2430', shoes: '#ffffff', racquet: '#c8102e', frame: 'apex', lefty: false, build: 1, face: null, person: null, eyes: 'brown' }
 
 export class Human {
   constructor(look = {}, alive = false) {
@@ -212,7 +212,7 @@ export class Human {
     for (const m of this.meshes || []) { m.removeFromParent(); m.material.dispose() }
     this.meshes = []
     if (people.ready) this.dress(l)
-    this.racquet.userData.paint(l.racquet)
+    this.racquet.userData.paint(l.racquet, l.frame)
     this.root.scale.set((l.lefty ? -1 : 1) * l.build, l.build, l.build)
   }
   dress(l) {
@@ -306,6 +306,7 @@ export class Human {
       if (s === 'R') frame(p.rac, this.steer('rq', p.rac, p.face, 16 + 40 * (p.magnet || 0)), rq.quaternion)
     }
     arm('R', p.handR, p.rac, this.handR, p.elbowR, tk)
+    if (p.twirl) rq.rotateY(p.twirl) // turned over in loose fingers
     const on = p.leftW ?? (p.leftOn ? 1 : 0), la = V().copy(p.leftAxis || V(-.25, .75, -.55).normalize()) // the free hand eases on to the handle and off it again
     if (on > .001) { la.lerp(p.rac, on).normalize(); p.handL.lerp(V().copy(rq.position).addScaledVector(p.rac, p.leftOn || .13), on) }
     arm('L', p.handL, la, this.handL, p.elbowL, tk && on < .99 ? { ...tk, w: tk.w * (1 - on) } : null)
