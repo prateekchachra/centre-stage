@@ -25,6 +25,16 @@ body[data-screen=play] #hud{display:block}
 #load{text-align:center;background:radial-gradient(60% 50% at 50% 58%,#1d2a33,#0a0e12)}
 #load span{font:400 16px var(--b);opacity:.7}
 body.busy #load,body[data-screen=load] #load{opacity:1;transition:none}
+/* What you see before anything has loaded: the court draws itself and a rally starts. */
+#intro{position:fixed;inset:0;z-index:10;display:grid;place-content:center;justify-items:center;text-align:center;padding:24px;background:radial-gradient(60% 50% at 50% 58%,#1d2a33,#0a0e12);transition:opacity .5s,visibility 0s .5s;pointer-events:none}
+#intro.gone{opacity:0;visibility:hidden}
+#intro p{font-size:19px;opacity:.85}#intro .t{font:700 clamp(52px,8.4vw,112px)/.95 var(--f);letter-spacing:-.01em;margin-bottom:12px;opacity:1}
+#intro svg{width:min(720px,86vw,90vh);margin-top:36px;overflow:visible;fill:none;stroke:var(--pa);stroke-width:3;stroke-linejoin:round}
+#intro path{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .8s .1s cubic-bezier(.4,0,.2,1) forwards}#intro path:nth-child(2){animation-delay:.3s}#intro path:nth-child(3){animation-delay:.5s}#intro .net{animation-delay:.7s;opacity:.6}
+#intro circle{fill:var(--ball);stroke:none;opacity:0;animation:rally 1.9s .9s infinite,show .2s .9s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}@keyframes show{to{opacity:1}}
+@keyframes rally{0%,100%{transform:translate(300px,320px) scale(1.25);animation-timing-function:cubic-bezier(.2,.6,.5,1)}26%{transform:translate(390px,64px) scale(.8);animation-timing-function:cubic-bezier(.5,0,.8,.5)}50%{transform:translate(455px,96px) scale(.45);animation-timing-function:cubic-bezier(.2,.6,.5,1)}72%{transform:translate(400px,40px) scale(.75);animation-timing-function:cubic-bezier(.5,0,.8,.5)}}
+@media (prefers-reduced-motion:reduce){#intro path{animation:none;stroke-dashoffset:0}#intro circle{display:none}}
 .go{background:var(--ball);color:#12160a;font-weight:650;padding:13px 26px;border-radius:4px;white-space:nowrap}
 .go:hover{background:#e7fb74}.go:disabled{opacity:.45;cursor:default}
 .quiet{padding:12px 18px;border-radius:4px;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.38)}
