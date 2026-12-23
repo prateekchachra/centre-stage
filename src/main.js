@@ -12,7 +12,7 @@ import { SLAMS, atSession } from './slams.js'
 import { buildStadium, crowdU } from './stadium.js'
 import { Actor } from './actor.js'
 import { DEFAULT_LOOK } from './human.js'
-import { loadPeople } from './people.js'
+import { loadPeople, loadWomen } from './people.js'
 import { Game } from './game.js'
 import { Tracker, captureFace, faceMesh } from './tracker.js'
 import { Sound } from './audio.js'
@@ -25,7 +25,7 @@ import { Recorder, Highlight } from './highlight.js'
 const $ = s => document.querySelector(s), body = document.body
 const params = new URLSearchParams(location.search)
 // ---- saved choices ---------------------------------------------------------------------------
-const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#e4572e' }, opp: { name: 'Nadal', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, winners: true, umpire: 'f' }
+const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#e4572e' }, opp: { name: 'Nadal', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, winners: true, umpire: 'f', tour: 'm', kept: {} }
 try { const s = JSON.parse(localStorage.getItem('centre-stage')); if (s) Object.assign(store, s, { look: { ...store.look, ...s.look } }) } catch {}
 const save = () => { try { localStorage.setItem('centre-stage', JSON.stringify(store, (k, v) => k === 'mesh' ? undefined : v)) } catch {} }
 
@@ -60,7 +60,8 @@ function tune() {
 
 // ---- world -----------------------------------------------------------------------------------
 let venue = null, slam = null, game = null, useCam = false
-const sound = new Sound(), me = new Actor(store.look, false), opp = new Actor({ shirt: '#f6f6f2', shorts: '#26303c', top: 'band', topColor: '#ffffff', skin: '#b98258', person: 2, hair: 'long', hairColor: '#1a110c', racquet: '#f0e02a', frame: 'viento' }, true)
+const THEM = { m: { skin: '#b98258', person: 2, hair: 'long', hairColor: '#1a110c' }, f: { skin: '#e0ac8a', person: 5, hair: 'ponytail', hairColor: '#8a5a2c' } } // who is across the net on each tour
+const sound = new Sound(), me = new Actor(store.look, false), opp = new Actor({ ...THEM.m, shirt: '#f6f6f2', shorts: '#26303c', top: 'band', topColor: '#ffffff', racquet: '#f0e02a', frame: 'viento' }, true)
 const mini = $('#mini'), tracker = new Tracker($('#cam'))
 scene.add(me.group, opp.group)
 // ball with felt and seam
@@ -124,12 +125,23 @@ document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (!$('
 const DIRT = [['#3a4450', .12], ['#b2562f', 1], ['#5d7038', .45]], soil = o => slam ? { ...o, dirt: DIRT[slam.kind][0], dirtK: DIRT[slam.kind][1] } : o
 const relook = () => { me.setLook(soil(store.look)); save(); board() }
 for (const k of ['name', 'title', 'person', 'eyes', 'shoes', 'hair', 'top', 'skin', 'hairColor', 'shirt', 'shorts', 'topColor', 'racquet']) { const e = $('#p-' + k); e.value = store.look[k]; e.addEventListener('input', () => { store.look[k] = e.value; relook() }) }
+const FACES = { m: [0, 1, 2, 3, 4], f: [5, 6, 7, 8] }, FRESH = { m: { me: { person: 0, hair: 'short', title: '' }, them: { name: 'Nadal', title: 'Mr', lefty: true } }, f: { me: { person: 5, hair: 'ponytail', title: '' }, them: { name: 'Swiatek', title: 'Ms', lefty: false } } }
+const tourUi = () => { const f = store.tour === 'f'; $('#p-person').innerHTML = FACES[store.tour].map((n, i) => `<option value="${n}">${['One', 'Two', 'Three', 'Four', 'Five'][i]}</option>`).join(''); for (const k of ['person', 'hair', 'title', 'skin', 'hairColor']) $('#p-' + k).value = store.look[k]; for (const k of ['name', 'title']) $('#o-' + k).value = store.opp[k]; $('#legsNote').textContent = f ? 'Skirt' : 'Shorts' }
+/** Men's or women's tour, for both players. Each keeps its own choices, so going back finds yours as you left them. */
+async function setTour(t) {
+  if (t === store.tour) return; const note = $('#tourNote')
+  if (t === 'f') { note.textContent = 'Tour: getting the players ready…'; try { await loadWomen() } catch { return note.textContent = 'Tour: the players could not be loaded. Try again.' } note.textContent = 'Tour' }
+  const pick = (o, k) => Object.fromEntries(k.map(n => [n, o[n]])), was = { me: pick(store.look, ['person', 'hair', 'title', 'skin', 'hairColor']), them: { ...pick(store.opp, ['name', 'title']), lefty: store.opp.lefty ?? store.tour === 'm' } }
+  store.kept = { ...store.kept, [store.tour]: was }; const now = store.kept[t] || FRESH[t]; store.tour = t; Object.assign(store.look, now.me); Object.assign(store.opp, now.them); tourUi(); them(); relook(); tones(); sup()
+  document.querySelectorAll('#o-hand button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(+(store.opp.lefty ?? true))))
+}
+const them = () => opp.setLook({ ...opp.h.look, ...THEM[store.tour], lefty: store.opp.lefty ?? true })
 const seg = (id, get, set) => { const u = () => document.querySelectorAll(id + ' button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(get()))); document.querySelectorAll(id + ' button').forEach(b => b.onclick = () => { set(b.dataset.v); u(); save() }); u() }
 const frameNote = () => $('#frameNote').textContent = 'Racquet: ' + FRAMES[store.look.frame || 'apex'].note.toLowerCase(); frameNote()
 seg('#p-frame', () => store.look.frame || 'apex', v => { store.look.frame = v; store.look.racquet = $('#p-racquet').value = FRAMES[v].color; frameNote(); relook(); if (screen === 'player') me.showT = 3.2 }) // each frame comes in its own paint, which you can then change
-seg('#p-hand', () => +store.look.lefty, v => { store.look.lefty = v === '1'; relook(); if (screen === 'player') me.swing('fh', .75, null) }); seg('#o-hand', () => +(store.opp.lefty ?? true), v => { store.opp.lefty = v === '1'; oppHand() }); seg('#p-bh', () => store.look.backhand, v => { store.look.backhand = v; relook(); if (screen === 'player') me.swing('bh', .75, null) }); seg('#o-session', () => store.session, v => { store.session = v; loadSlam(slam.id, v) }); seg('#o-ump', () => store.umpire, v => { store.umpire = sound.umpire = v }); sound.umpire = store.umpire; seg('#o-level', () => store.level, v => store.level = v); seg('#o-mode', () => store.mode, v => store.mode = v)
+seg('#p-tour', () => store.tour, async v => { await setTour(v); document.querySelectorAll('#p-tour button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === store.tour)); save() }); seg('#p-hand', () => +store.look.lefty, v => { store.look.lefty = v === '1'; relook(); if (screen === 'player') me.swing('fh', .75, null) }); seg('#o-hand', () => +(store.opp.lefty ?? true), v => { store.opp.lefty = v === '1'; oppHand() }); seg('#p-bh', () => store.look.backhand, v => { store.look.backhand = v; relook(); if (screen === 'player') me.swing('bh', .75, null) }); seg('#o-session', () => store.session, v => { store.session = v; loadSlam(slam.id, v) }); seg('#o-ump', () => store.umpire, v => { store.umpire = sound.umpire = v }); sound.umpire = store.umpire; seg('#o-level', () => store.level, v => store.level = v); seg('#o-mode', () => store.mode, v => store.mode = v)
 const oppHand = () => { const lefty = store.opp.lefty ?? true; if (!!opp.h.look.lefty !== lefty) opp.setLook({ ...opp.h.look, lefty }) }; oppHand()
-const tones = () => { sound.voices = [store.look, store.opp].map((o, i) => (o.title === 'Ms' ? 1.12 : 1) - i * .05) }; tones()
+const tones = () => { sound.voices = [store.look, store.opp].map((o, i) => (store.tour === 'f' ? 1.3 : o.title === 'Ms' ? 1.12 : 1) - i * .05) }; tones()
 for (const k of ['name', 'title']) { const e = $('#o-' + k); e.value = store.opp[k]; e.oninput = () => { store.opp[k] = e.value; save(); board(); sup() } }
 const sup = () => { const v = store.support; sound.support = v / 100; $('#sup-o').textContent = store.opp.name || 'Opponent'; $('#sup-t').textContent = v > 88 ? 'All yours' : v > 60 ? 'Mostly you' : v > 40 ? 'Split' : v > 12 ? 'Mostly them' : 'All theirs' }
 $('#o-support').value = store.support; $('#o-support').oninput = e => { store.support = +e.target.value; sup(); save() }; sup()
@@ -194,7 +206,7 @@ const box = new Commentary(), remark = e => { const t = store.box && box.point(e
 const endCeremony = () => { if (cer) { cer.stop(); cer = null; crowdU.waveOn.value = 0; body.classList.remove('cer') } }
 const results = () => { endCeremony(); show('result'); body.classList.remove('cam') }
 const hooks = {
-  point: e => { if (store.winners && e.w === 0 && (e.why === 'winner' || e.why === 'ace')) hlNext = { in: .75, hit: game.hitT, serve: e.why === 'ace', kmh: e.kmh, shot: e.why === 'ace' ? 'Ace' : WON[e.shot] || 'Winner' }; return e.match ? 0 : remark({ ...e, title: (e.why === 'winner' || e.why === 'ace' ? [store.look, store.opp][e.w] : {}).title }) },
+  point: e => { if (store.winners && e.w === 0 && (e.why === 'winner' || e.why === 'ace')) hlNext = { in: .75, hit: game.hitT, serve: e.why === 'ace', kmh: e.kmh, shot: e.why === 'ace' ? 'Ace' : WON[e.shot] || 'Winner' }; return e.match ? 0 : remark({ ...e, title: (e.why === 'winner' || e.why === 'ace' ? [store.look, store.opp][e.w] : {}).title || (store.tour === 'f' ? 'Ms' : '') }) },
   umpire: t => { $('#ump p').textContent = t; $('#ump').classList.add('on'); umpT = 1.6 + t.length * .06 },
   score: () => { const s = game.score; board(); document.querySelectorAll('#bug .r').forEach((r, i) => { r.classList.toggle('sv', s.server === i && s.winner === null); r.querySelector('.n').textContent = [store.look.name, store.opp.name][i]; r.querySelector('.g').textContent = s.games[i]; r.querySelector('.p').textContent = s.winner === null ? s.label(i) : '' }); if (game.cheer) { cheerTo(game.cheer); game.cheer = 0 } },
   prompt: k => { const e = $('#prompt'); e.classList.toggle('on', !!k); if (k) e.innerHTML = PROMPT[k]() },
@@ -234,7 +246,7 @@ const puff = (x, z, n = 8, s = 1, vx = 0, vz = 0) => { if (slam.kind === 0) retu
 function begin(c) {
   endHighlight(); film = new Recorder([me, opp]); endCeremony(); tones(); useCam = c; body.classList.toggle('cam', c); game?.end(); marks.reset(slam.kind); past.forEach(p => p.y = -5)
   tracker.canvas = mini; tracker.want = null
-  const nm = o => ({ say: o.name.trim() || 'Player', call: `${o.title ? o.title + ' ' : ''}${o.name.trim() || 'Player'}` })
+  const nm = o => ({ say: o.name.trim() || 'Player', call: `${o.title ? (slam.lang === 'fr' ? { Mr: 'Monsieur', Ms: 'Madame' }[o.title] : o.title) + ' ' : ''}${o.name.trim() || 'Player'}` })
   ;['call', 'verdict', 'prompt', 'banner'].forEach(i => $('#' + i).className = '')
   show('play'); game = new Game({ slam, me, opp, names: [nm(store.look), nm(store.opp)], level: store.level, mode: store.mode, sound, hooks, camera: c }); hooks.score(); cheerTo(.5); if (sound.ctx) sound.play(sound.S.clap?.[1] || sound.dense, .6, { dur: 5 })
 }
@@ -325,5 +337,5 @@ function loop(now) {
   if (!dbg.freeze) frame(dt)
   requestAnimationFrame(loop)
 }
-export const dbg = window.centreStage = { comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get cer() { return cer }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, loadSlam, wearFace, captureFace, cam, scene, gl, frame, daylight, draw: () => { suns(); comp.render() }, get screen() { return screen } }
-;(async () => { size(); await loadPeople(p => $('#loadmsg').textContent = `Getting the players ready, ${Math.round(p * 100)}%`); if (store.look.face) try { await wearFace(store.look.face) } catch { store.look.face = null } relook(); faceUi(); await loadSlam(SLAMS.some(s => s.id === params.get('slam')) ? params.get('slam') : store.slam); show('menu'); requestAnimationFrame(loop); if (params.has('auto')) { sound.voice = false; begin(false) } })()
+export const dbg = window.centreStage = { setTour, loadWomen, comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get cer() { return cer }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, loadSlam, wearFace, captureFace, cam, scene, gl, frame, daylight, draw: () => { suns(); comp.render() }, get screen() { return screen } }
+;(async () => { size(); await loadPeople(p => $('#loadmsg').textContent = `Getting the players ready, ${Math.round(p * 100)}%`); if (params.has('wta')) store.tour = 'f'; if (store.tour === 'f') try { await loadWomen(); if (params.has('wta') && store.look.person < 5) { store.tour = 'm'; await setTour('f') } } catch { store.tour = 'm'; Object.assign(store.look, (store.kept.m || FRESH.m).me); Object.assign(store.opp, (store.kept.m || FRESH.m).them) } tourUi(); them(); document.querySelectorAll('#p-tour button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === store.tour)); if (store.look.face) try { await wearFace(store.look.face) } catch { store.look.face = null } relook(); faceUi(); await loadSlam(SLAMS.some(s => s.id === params.get('slam')) ? params.get('slam') : store.slam); show('menu'); requestAnimationFrame(loop); if (params.has('auto')) { sound.voice = false; begin(false) } })()

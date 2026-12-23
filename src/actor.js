@@ -59,6 +59,8 @@ export class Actor extends Mover {
     this.m = look.lefty ? -1 : 1; this.one = look.backhand === 'one'; this.x = 0; this.z = 12.4 * this.s; this.vx = this.vz = 0; this.tx = 0; this.tz = this.z; this.max = 6; this.stroke = null
     this.smooth = null; this.tw = 0; this.hv = V(0, 0, 0); this.lastHand = V(0, 0, 0); this.jump = 0; this.look = V(0, 1, 0); this.mood = 0; this.t = 0; this.hop = 9; this.ax = this.az = 0; this.lunge = 0; this.power = .5; this.gait = new Gait(); this.by = null; this.wait = 0; this.stroll = 0; this.spin = 0; this.style = 0; this.gait.place(0, 12.4)
   }
+  /** How tall next to the average man on tour. */
+  get size() { return this.h.size ?? 1 }
   setLook(l) { this.h.setLook(l); this.m = l.lefty ? -1 : 1; this.one = l.backhand === 'one' }
   place(x, z) { this.x = this.tx = x; this.z = this.tz = z; this.vx = this.vz = this.ax = this.az = 0; this.stroke = null; this.by = null; this.stroll = 0; this.soft = this.u = null; this.h.mem = {}; this.h.cloth?.reset(); this.gait.place(x * this.s * this.m, z * this.s) }
   /** at: seconds until contact; ball: world contact point */
@@ -170,7 +172,7 @@ export class Actor extends Mover {
     const hot = st ? ss(-.34, -.1, raw) * ss(.42, .16, raw) : 0; O.w += ((sv ? 26 : 17) + hot * 95 - O.w) * (1 - exp(-dt * 22))
     O.hand.to(p.handR, O.w, dt); O.rac.to(p.rac, O.w, dt).normalize(); O.left.to(p.handL, max(16, O.w * .7), dt); p.yaw = spring(O.yaw, yaw, 13 + hot * 60, dt); p.pelvisYaw = spring(O.pel, pel, 13 + hot * 50, dt) + hips
     p.pitch = spring(O.pit, pitch, 11 + hot * 16, dt); p.roll = spring(O.rol, roll, 10 + hot * 16, dt); p.face.set(st ? .25 : .7, .1, -.8).normalize(); p.kneeR = p.kneeL = null; p.hipY = G.hipY; p.hipX = spring(O.hx, p.hipX, 12, dt) + G.side; p.hipZ = spring(O.hz, p.hipZ, 12, dt)
-    for (const n of ['R', 'L']) { const q = G.f[n], v = turned(V(q.x - X0, 0, q.z - Z0), face); p['foot' + n].set(v.x, q.y, v.z); p['toe' + n] = q.toe; p['fy' + n] = q.yaw - face }
+    for (const n of ['R', 'L']) { const q = G.f[n], v = turned(V(q.x - X0, 0, q.z - Z0), face).divideScalar(h.size); p['foot' + n].set(v.x, q.y / h.size, v.z); p['toe' + n] = q.toe; p['fy' + n] = q.yaw - face }
     if (p.leftOn) this.onAt = p.leftOn; p.leftW = spring(O.on, p.leftOn ? 1 : 0, 15, dt); p.leftOn = this.onAt || .13; h.dt = dt
     p.hipY -= own && this.hop < LAND ? 0 : hopSink(this.hop) * (sv ? 0 : 1)
     if (!own && !sv) { const h = this.hop, on = .1 * rd + .3 * ss(HOP.load * .5, HOP.load + .05, h) * ss(LAND, LAND - .06, h) + .1 * ss(HOP.load, LAND, h) * ss(LAND + .22, LAND + .04, h); p.toeR -= on + .1 * max(0, -swayX) * rd; p.toeL -= on + .1 * max(0, swayX) * rd } // up on the balls of the feet, lightest on the foot the weight has left

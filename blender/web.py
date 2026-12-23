@@ -16,9 +16,10 @@ def blur(a, r):
     return a
 lum = lambda a: a[..., 0] * .3 + a[..., 1] * .59 + a[..., 2] * .11
 first = lambda d: [p for p in sorted(glob.glob(os.path.join(PACK, d, '*.png'))) if 'normal' not in p][0]
-for i, n in enumerate(['young_caucasian_male', 'young_african_male', 'young_asian_male', 'young_caucasian_female', 'old_caucasian_male']):
+for i, n in enumerate(['young_caucasian_male', 'young_african_male', 'young_asian_male', 'young_caucasian_female', 'old_caucasian_male', None, 'young_african_female', 'young_asian_female', 'young_caucasian_female2']):
+    if not n: continue # the first woman shares skin 3
     a = load(first('skins/' + n), 2048); a[..., 3] = 1; save(a, f'skin{i}', 82)
-for k, n in dict(short='short02', crop='short04', curly='afro01', long='long01', ponytail='ponytail01', bob='bob01').items():
+for k, n in dict(short='short02', crop='short04', curly='afro01', long='long01', ponytail='ponytail01', bob='bob01', braid='braid01').items():
     a = load(first('hair/' + n), 1024); l = lum(a); m = a[..., 3] > .5; l = l / max(1e-3, l[m].mean()) * .42; l[~m & (a[..., 3] < .05)] = .3; save(np.stack([l, l, l, a[..., 3]], 2), 'hair_' + k, 80)
 a = load(first('eyebrows/eyebrow001')); a[..., :3] = .5; save(a, 'brow', 70)
 a = load(first('eyelashes/eyelashes02')); a[..., :3] = .02; save(a, 'lash', 70)

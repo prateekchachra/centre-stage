@@ -1,9 +1,10 @@
 """Builds the game's people in Blender with MPFB: body, eyes, brows, lashes, hair, shoes, and cloth-simulated kit.
-Usage: blender -b -P build.py -- <unpacked makehuman_system_assets_cc0 folder> <output folder>"""
+Usage: blender -b -P build.py -- <unpacked makehuman_system_assets_cc0 folder> <output folder> [<men's people.bin>]
+With the third argument it builds the women: their own body, faces and kit, fitted to the men's joints so every stroke fits both."""
 import bpy, addon_utils, sys, json, importlib, os, math
 import numpy as np
 from mathutils import Vector, Matrix, Quaternion
-PACK, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
+ARG = sys.argv[sys.argv.index('--') + 1:]; PACK, OUT = ARG[:2]; MEN = ARG[2] if len(ARG) > 2 else None; W_ = bool(MEN)
 os.makedirs(OUT, exist_ok=True)
 addon_utils.enable("bl_ext.user_default.mpfb", default_set=False)
 svc = lambda m, c: getattr(importlib.import_module("bl_ext.user_default.mpfb.services." + m), c)
@@ -29,8 +30,13 @@ def group(o, n):
 find = lambda kind, name: next(os.path.join(r, f) for r, _, fs in os.walk(os.path.join(PACK, kind, name)) for f in fs if f.endswith('.mhclo'))
 ATHLETE = dict(gender=1.0, age=.5, muscle=1.0, weight=.38, proportions=.8, height=.56)
 FACES = [dict(race={'asian': .1, 'caucasian': .8, 'african': .1}), dict(race={'asian': .05, 'caucasian': .15, 'african': .8}), dict(race={'asian': .9, 'caucasian': .1, 'african': .0}), dict(race={'asian': .1, 'caucasian': .8, 'african': .1}, gender=.04, muscle=.5), dict(race={'asian': .1, 'caucasian': .85, 'african': .05}, age=.86, weight=.6)]
+if W_:
+    ATHLETE = dict(gender=.0, age=.46, muscle=.86, weight=.42, proportions=.86, height=.56, cupsize=.36, firmness=.9)
+    soft = dict(muscle=.42, weight=.36, age=.4) # the first is only the body: an athlete's muscle would also thicken the jaw
+    FACES = [{}] + [dict(race=r, **soft) for r in ({'asian': .08, 'caucasian': .86, 'african': .06}, {'asian': .05, 'caucasian': .2, 'african': .75}, {'asian': .88, 'caucasian': .12, 'african': .0}, {'asian': .2, 'caucasian': .52, 'african': .28})]
 DETAIL = [{'chin/chin-prominent-incr': .25, 'nose/nose-scale-horiz-decr': .2}, {}, {}, {}, {}]
 HEADPARTS = [('eyes', 'eyes', 'high-poly', 'Eyes'), ('brow', 'eyebrows', 'eyebrow001', 'Eyebrows'), ('lash', 'eyelashes', 'eyelashes02', 'Eyelashes'), ('hair_short', 'hair', 'short02', 'Hair'), ('hair_crop', 'hair', 'short04', 'Hair'), ('hair_curly', 'hair', 'afro01', 'Hair'), ('hair_long', 'hair', 'long01', 'Hair'), ('hair_ponytail', 'hair', 'ponytail01', 'Hair'), ('hair_bob', 'hair', 'bob01', 'Hair')]
+if W_: HEADPARTS.append(('hair_braid', 'hair', 'braid01', 'Hair')); DETAIL = [{}] * 5
 def person(k):
     mac = TS.get_default_macro_info_dict(); mac.update(ATHLETE); mac.update(FACES[k])
     b = HS.create_human(mask_helpers=False, detailed_helpers=True, macro_detail_dict=mac, scale=.1)
@@ -38,7 +44,7 @@ def person(k):
         try: TS.load_target(b, TS.target_full_path(n.split('/')[-1]), weight=v, name=n.split('/')[-1])
         except Exception as e: print('no target', n, repr(e)[:90])
     p = {}
-    for key, kind, name, typ in HEADPARTS + ([('shoes', 'clothes', SHOE, 'Clothes')] if k == 0 else []): p[key] = HS.add_mhclo_asset(find(kind, name), b, asset_type=typ, subdiv_levels=0, material_type='MAKESKIN')
+    for key, kind, name, typ in HEADPARTS + ([('shoes', 'clothes', SHOE, 'Clothes')] if k == 0 and not W_ else []): p[key] = HS.add_mhclo_asset(find(kind, name), b, asset_type=typ, subdiv_levels=0, material_type='MAKESKIN')
     return b, p
 SHOE = 'shoes06'
 def freeze(o):
@@ -75,6 +81,34 @@ for o in [body] + list(parts.values()): freeze(o)
 joints = {b.name: [*b.head_local] for b in rig.data.bones}
 joints['hand'] = {'ax': [*ax], 'ta': [*ta], 'tf': [*tf], 'palm': [*palm], 'fingers': fingers}
 for s in 'lr': joints['grip_' + s] = {k: [*v] for k, v in grips[s].items()}
+if W_: # stretch and turn each limb so that every joint lands where the men's is; thickness and shape stay hers
+    raw = open(MEN, 'rb').read(); JM = json.loads(raw[4:4 + int.from_bytes(raw[:4], 'little')])['joints']; JF = joints; tail = {}
+    def nxt(n):
+        s = n[-2:]; b = n[:-2]
+        t = {'upperarm': 'lowerarm', 'lowerarm': 'hand', 'thigh': 'calf', 'calf': 'foot', 'foot': 'ball', 'hand': 'middle_01'}.get(b)
+        if t: return t + s
+        if b[-3:-1] == '_0' and b[-1] in '12' and 'ball' not in b and 'spine' not in b: return b[:-1] + str(int(b[-1]) + 1) + s
+        return {'pelvis': 'spine_01', 'spine_01': 'spine_02', 'spine_02': 'spine_03', 'spine_03': 'neck_01', 'neck_01': 'head'}.get(n)
+    SC = (JM['neck_01'][2] - JM['foot_l'][2]) / (JF['neck_01'][2] - JF['foot_l'][2]); print('SCALE', SC, 'shoulders', JF['upperarm_l'][0] * SC, JM['upperarm_l'][0], 'hips', JF['thigh_l'][0] * SC, JM['thigh_l'][0])
+    co = coords(body); acc = np.zeros_like(co); tot = np.zeros(len(co)); names = {g.index: g.name for g in body.vertex_groups}; M4 = {}
+    for n in JF:
+        if n in ('hand', 'grip_l', 'grip_r') or n not in JM: continue
+        t = nxt(n); a, A = Vector(JF[n]), Vector(JM[n]); L = Matrix.Scale(SC, 3)
+        if t in JF and t in JM and n not in ('foot_l', 'foot_r'):
+            u, U = Vector(JF[t]) - a, Vector(JM[t]) - A; R = u.rotation_difference(U).to_matrix(); k = U.length / (u.length * SC); uh = u.normalized()
+            L = R @ Matrix.Scale(SC, 3) @ Matrix.Scale(k, 3, uh)
+        M4[n] = (np.array(L), np.array(a), np.array(A))
+    print('bones without a match', [g for g in names.values() if g in JF and g not in M4][:6])
+    for v in body.data.vertices:
+        for g in v.groups:
+            q = M4.get(names[g.group])
+            if q and g.weight > 0: acc[v.index] += g.weight * (q[0] @ (co[v.index] - q[1]) + q[2]); tot[v.index] += g.weight
+    ok = tot > .3; new = np.where(ok[:, None], acc / np.maximum(tot, 1e-9)[:, None], 0); hdM = M4['head'] if 'head' in M4 else M4['neck_01']; on = lambda c: (c - hdM[1]) @ hdM[0].T + hdM[2]
+    new[~ok] = on(co[~ok]); setco(body, new)
+    for o in parts.values(): setco(o, on(coords(o)))
+    for b, p in others:
+        for o in [b, *p.values()]: setco(o, coords(o) * SC)
+    joints = {**JM}; fingers = JM['hand']['fingers']; grips = {s: {k: Vector(v) for k, v in JM['grip_' + s].items()} for s in 'lr'}; JF = None
 
 # ---- the kit: real panels cut round the body, then draped -----------------------------------------
 import bmesh
@@ -157,33 +191,65 @@ def tidy(o, near=.0045, rounds=6): # weld slivers left by the scissors and even 
         q = {v: sum((e.other_vert(v).co for e in v.link_edges if e.is_boundary), Vector()) / 2 for v in bm.verts if v.is_boundary and sum(e.is_boundary for e in v.link_edges) == 2}
         for v, c in q.items(): v.co = v.co.lerp(c, .5)
     bm.to_mesh(o.data); bm.free()
-# shorts first, then the shirt falls over them
-leg = lambda s: (lambda p: (p[:, 0] * s > .004) & (np.abs(p[:, 0]) < .36) & (p[:, 2] < .84)); hip = lambda p: np.abs(p[:, 0]) < .26
-shorts = solid('shorts', [tube(.86, 1.06, lambda z: .009, hip)] + [tube(.54, .82, lambda z: .012 + .012 * float(ss(.84, .66, z)), leg(s)) for s in (1, -1)], lambda c: .52 < c.z < 1.09 and abs(c.x) < .36 and not (c.z > .8 and abs(c.x) > .3), .011, .0095)
-cut(shorts, [((0, 0, 1.03), (0, 0, 1), lambda c: True), ((0, 0, .66), (0, -.05, -1), lambda c: True)])
-largest(shorts); tidy(shorts)
-drape(shorts, lambda co: ss(.965, 1.0, co[:, 2]), 34)
-tidy(shorts, .003, 4)
-finish(shorts, [('hem', lambda c: c.z < .75, [(.0, .0022), (-.014, .0004)])])
-shorts.modifiers.new('c', 'COLLISION'); shorts.collision.thickness_outer = .003
-trunk = lambda p: (np.abs(p[:, 0]) < .19 + .05 * ss(1.0, .9, p[:, 2]))
-shirt = solid('shirt', [tube(.80, 1.30, lambda z: .024 + .004 * float(ss(1.2, .98, z)), trunk)], lambda c: c.z > .78 and c.z < NK[2] + .015 and (abs(c.x) < .2 or c.z > 1.0 and armT(np.array([c[:]]))[0] < .98), .0125, .0105)
-co = coords(shirt); t = armT(co) # let the sleeves out
-nn = np.array([v.normal[:] for v in shirt.data.vertices]); setco(shirt, co + nn * (.012 * ss(.3, .8, t) * (np.abs(co[:, 0]) > .22))[:, None])
-P = SH + AD * AL * .7; q = lambda s: Vector((P.x * s, P.y, P.z))
-cut(shirt, [((0, 0, .892), (0, 0, -1), lambda c: abs(c.x) < .3), (q(1), (AD.x, AD.y, AD.z), lambda c: c.x > .25), (q(-1), (-AD.x, AD.y, AD.z), lambda c: c.x < -.25)])
-def collar(o, rx=.08, ry=.076): # a round neck opening, trimmed exactly to an ellipse leaning with the neck
-    bm = bmesh.new(); bm.from_mesh(o.data); cy = lambda z: NK[1] - .006; f = lambda c: math.hypot(c.x / rx, (c.y - cy(c.z)) / ry)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co.z > 1.36 and f(v.co) < 1.05) or (abs(v.co.x) < .17 and v.co.z > 1.545)], context='VERTS')
-    for v in bm.verts:
-        if v.is_boundary and v.co.z > 1.36 and abs(v.co.x) < .13: k = f(v.co); c = cy(v.co.z); v.co.x /= k; v.co.y = c + (v.co.y - c) / k
-    bm.to_mesh(o.data); bm.free()
-collar(shirt)
-neck = lambda co: co[:, 2] - (NK[2] - .028) + (co[:, 1] - NK[1]) * -.5
-largest(shirt); tidy(shirt)
-drape(shirt, lambda co: np.maximum(ss(-.05, -.02, np.asarray(-np.maximum(0, np.hypot(co[:, 0], co[:, 1] - NK[1] + .006) - .079))) * (co[:, 2] > 1.36), .75 * ss(1.455, 1.475, co[:, 2])), 40)
-tidy(shirt, .003, 4)
-finish(shirt, [('neck', lambda c: c.z > 1.36 and abs(c.x) < .17, [(.002, -.0022), (.015, .001), (.002, .0025), (-.012, .001)]), ('sleeve', lambda c: abs(c.x) > .24 and c.z > 1.05, [(0, .0022), (-.013, .0004)]), ('hem', lambda c: c.z < .95, [(0, .0022), (-.014, .0004)])])
+if not W_:
+    # shorts first, then the shirt falls over them
+    leg = lambda s: (lambda p: (p[:, 0] * s > .004) & (np.abs(p[:, 0]) < .36) & (p[:, 2] < .84)); hip = lambda p: np.abs(p[:, 0]) < .26
+    shorts = solid('shorts', [tube(.86, 1.06, lambda z: .009, hip)] + [tube(.54, .82, lambda z: .012 + .012 * float(ss(.84, .66, z)), leg(s)) for s in (1, -1)], lambda c: .52 < c.z < 1.09 and abs(c.x) < .36 and not (c.z > .8 and abs(c.x) > .3), .011, .0095)
+    cut(shorts, [((0, 0, 1.03), (0, 0, 1), lambda c: True), ((0, 0, .66), (0, -.05, -1), lambda c: True)])
+    largest(shorts); tidy(shorts)
+    drape(shorts, lambda co: ss(.965, 1.0, co[:, 2]), 34)
+    tidy(shorts, .003, 4)
+    finish(shorts, [('hem', lambda c: c.z < .75, [(.0, .0022), (-.014, .0004)])])
+    shorts.modifiers.new('c', 'COLLISION'); shorts.collision.thickness_outer = .003
+    trunk = lambda p: (np.abs(p[:, 0]) < .19 + .05 * ss(1.0, .9, p[:, 2]))
+    shirt = solid('shirt', [tube(.80, 1.30, lambda z: .024 + .004 * float(ss(1.2, .98, z)), trunk)], lambda c: c.z > .78 and c.z < NK[2] + .015 and (abs(c.x) < .2 or c.z > 1.0 and armT(np.array([c[:]]))[0] < .98), .0125, .0105)
+    co = coords(shirt); t = armT(co) # let the sleeves out
+    nn = np.array([v.normal[:] for v in shirt.data.vertices]); setco(shirt, co + nn * (.012 * ss(.3, .8, t) * (np.abs(co[:, 0]) > .22))[:, None])
+    P = SH + AD * AL * .7; q = lambda s: Vector((P.x * s, P.y, P.z))
+    cut(shirt, [((0, 0, .892), (0, 0, -1), lambda c: abs(c.x) < .3), (q(1), (AD.x, AD.y, AD.z), lambda c: c.x > .25), (q(-1), (-AD.x, AD.y, AD.z), lambda c: c.x < -.25)])
+    def collar(o, rx=.08, ry=.076): # a round neck opening, trimmed exactly to an ellipse leaning with the neck
+        bm = bmesh.new(); bm.from_mesh(o.data); cy = lambda z: NK[1] - .006; f = lambda c: math.hypot(c.x / rx, (c.y - cy(c.z)) / ry)
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co.z > 1.36 and f(v.co) < 1.05) or (abs(v.co.x) < .17 and v.co.z > 1.545)], context='VERTS')
+        for v in bm.verts:
+            if v.is_boundary and v.co.z > 1.36 and abs(v.co.x) < .13: k = f(v.co); c = cy(v.co.z); v.co.x /= k; v.co.y = c + (v.co.y - c) / k
+        bm.to_mesh(o.data); bm.free()
+    collar(shirt)
+    neck = lambda co: co[:, 2] - (NK[2] - .028) + (co[:, 1] - NK[1]) * -.5
+    largest(shirt); tidy(shirt)
+    drape(shirt, lambda co: np.maximum(ss(-.05, -.02, np.asarray(-np.maximum(0, np.hypot(co[:, 0], co[:, 1] - NK[1] + .006) - .079))) * (co[:, 2] > 1.36), .75 * ss(1.455, 1.475, co[:, 2])), 40)
+    tidy(shirt, .003, 4)
+    finish(shirt, [('neck', lambda c: c.z > 1.36 and abs(c.x) < .17, [(.002, -.0022), (.015, .001), (.002, .0025), (-.012, .001)]), ('sleeve', lambda c: abs(c.x) > .24 and c.z > 1.05, [(0, .0022), (-.013, .0004)]), ('hem', lambda c: c.z < .95, [(0, .0022), (-.014, .0004)])])
+else:
+    # a pleated skirt over close shorts, and a tank top with a scooped neck
+    skin3 = coords(full); q_ = skin3[(np.abs(skin3[:, 0]) < .3)]
+    def ring(z, n=72):
+        p = skin3[(np.abs(skin3[:, 2] - z) < .022) & (np.abs(skin3[:, 0]) < .34)][:, :2]; c = np.array([0., (p[:, 1].min() + p[:, 1].max()) / 2]); a_ = np.arange(n) / n * math.tau; d = np.stack([np.cos(a_), np.sin(a_)], 1); hs = ((p - c) @ d.T).max(0)
+        return c, np.array([min(hs[(i + k) % n] / max(.2, math.cos(k / n * math.tau)) for k in range(-12, 13)) for i in range(n)])
+    shorts = solid('briefs', [], lambda c: .60 < c.z < 1.04 and abs(c.x) < .36 and not (c.z > .8 and abs(c.x) > .3), .0045, .0085); cut(shorts, [((0, 0, .985), (0, 0, 1), lambda c: True), ((0, 0, .775), (0, -.05, -1), lambda c: True)]); largest(shorts); tidy(shorts); finish(shorts, [('hem', lambda c: c.z < .85, [(.0, .0016), (-.01, .0004)])]); briefs = shorts
+    top, low, rows, n, pl = 1.0, .685, 26, 288, 24; C0, R0 = zip(*[ring(z) for z in np.linspace(top, low, rows)]); R0 = np.array(R0); C0 = np.array(C0)
+    for i in range(1, rows): R0[i] = np.maximum(R0[i], R0[i - 1] + (.0012 if i > 5 else 0)) # hangs from the hips, never pulls in under them
+    for _ in range(5): R0[1:-1] = (R0[:-2] + R0[1:-1] * 2 + R0[2:]) / 4
+    C0[:, 1] = np.polyval(np.polyfit(np.arange(rows), C0[:, 1], 2), np.arange(rows)); vs = []
+    for i in range(rows):
+        t = i / (rows - 1); r = np.interp(np.arange(n) / n * 72, np.arange(73), np.append(R0[i], R0[i][0])); a_ = np.arange(n) / n * math.tau; ph = (np.arange(n) / n * pl) % 1; tri = np.where(ph < .78, ph / .78, (1 - ph) / .22) - .5 # knife pleats: a long face and a quick fold back
+        r = r + .0125 + .026 * t ** 1.3 + tri * (.017 * ss(.12, 1, t)); tw = a_ + .02 * t; vs += [(C0[i, 0] + math.cos(x) * y, C0[i, 1] + math.sin(x) * y, top + (low - top) * t + .004 * math.sin(3 * x) * t) for x, y in zip(tw, r)]
+    me = bpy.data.meshes.new('skirt'); me.from_pydata(vs, [], [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j)[::-1] for i in range(rows - 1) for j in range(n)]); shorts = bpy.data.objects.new('skirt', me); C.collection.objects.link(shorts); me.update()
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+    if sum(p.normal.dot(p.center - Vector((0, 0, p.center.z))) for p in me.polygons) < 0: me.flip_normals()
+    finish(shorts, [('hem', lambda c: c.z < .72, [(.0, .0014), (-.010, .0003)])])
+    trunk = lambda p: np.abs(p[:, 0]) < .17 + .05 * ss(1.0, .9, p[:, 2])
+    shirt = solid('shirt', [tube(.83, 1.27, lambda z: .009 - .006 * float(ss(1.09, 1.0, z)), trunk)], lambda c: c.z > .8 and (c.z < NK[2] + .015 or abs(c.x) > .085) and (abs(c.x) < .2 or c.z > 1.0 and armT(np.array([c[:]]))[0] < .6), .0075, .0095)
+    cut(shirt, [((0, 0, .925), (0, 0, -1), lambda c: abs(c.x) < .3), ((.150, 0, 1.46), (1, 0, .20), lambda c: c.x > .05 and c.z > 1.325), ((-.150, 0, 1.46), (-1, 0, .20), lambda c: c.x < -.05 and c.z > 1.325)])
+    bm = bmesh.new(); bm.from_mesh(shirt.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if abs(v.co.x) > .165 and v.co.z > 1.30], context='VERTS'); bm.to_mesh(shirt.data); bm.free()
+    def scoop(o, rx=.092, fy=.118, by=.085): # deeper in front than behind
+        bm = bmesh.new(); bm.from_mesh(o.data); cy = NK[1] - .004; f = lambda c: math.hypot(c.x / rx, (c.y - cy) / (fy if c.y < cy else by))
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co.z > 1.37 and f(v.co) < 1.05) or (v.co.z > 1.55 and abs(v.co.x) < .09)], context='VERTS')
+        for v in bm.verts:
+            if v.is_boundary and v.co.z > 1.36 and abs(v.co.x) < .1 and f(v.co) < 1.4: k = f(v.co); v.co.x /= k; v.co.y = cy + (v.co.y - cy) / k
+        bm.to_mesh(o.data); bm.free()
+    scoop(shirt); largest(shirt); tidy(shirt)
+    drape(shirt, lambda co: np.maximum(.9 * ss(1.40, 1.45, co[:, 2]), np.maximum(.35 * ss(1.24, 1.32, co[:, 2]), .9 * ss(1.03, .985, co[:, 2]))), 40); tidy(shirt, .003, 4)
+    finish(shirt, [('neck', lambda c: c.z > 1.33 and abs(c.x) < .115 and math.hypot(c.x / .1, (c.y - NK[1]) / .125) < 1.12, [(.001, -.0012), (.009, .0008), (-.008, .001)]), ('sleeve', lambda c: abs(c.x) > .115 and c.z > 1.2, [(.001, .0010), (.007, .0006), (-.007, .0012)]), ('hem', lambda c: c.z < .96, [(0, .0018), (-.012, .0004)])])
 
 # ---- skinning ------------------------------------------------------------------------------------
 BONES = ['pelvis', 'spine', 'chest', 'uaR', 'faR', 'uaL', 'faL', 'thR', 'shR', 'thL', 'shL', 'head', 'handR', 'handL', 'footR', 'footL', 'twR', 'twL'] + [f + i + h + S for S in 'RL' for f in FING for i in '123' for h in ('', 'h')] # 'h': a half-bent helper inside every knuckle
@@ -208,7 +274,7 @@ from mathutils.kdtree import KDTree
 idx = np.where(isbody & (WB.sum(1) > .5))[0]; kd = KDTree(len(idx))
 for i in idx: kd.insert(base[i], int(i))
 kd.balance()
-def borrow(o, only=None, k=10): # nearest-skin weights, softened so cloth bridges the joints
+def borrow(o, only=None, k=10, soft=8): # nearest-skin weights, softened so cloth bridges the joints
     co = coords(o); W = np.zeros((len(co), len(BONES)))
     for i, p in enumerate(co):
         for _, j, d in kd.find_n(p, k): W[i] += WB[j] / (d + .012) ** 2
@@ -217,11 +283,11 @@ def borrow(o, only=None, k=10): # nearest-skin weights, softened so cloth bridge
     W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
     nb = [[] for _ in co]
     for e in o.data.edges: a, b = e.vertices; nb[a].append(b); nb[b].append(a)
-    for _ in range(8): W = np.stack([W[i] * .5 + W[n].mean(0) * .5 if n else W[i] for i, n in enumerate(nb)])
+    for _ in range(soft): W = np.stack([W[i] * .5 + W[n].mean(0) * .5 if n else W[i] for i, n in enumerate(nb)])
     return W
 
 # ---- export: one binary with a JSON header -----------------------------------------------------------
-blob, head = bytearray(), {'bones': BONES, 'joints': joints, 'meshes': {}}
+blob, head = bytearray(), {'bones': BONES, 'joints': joints, 'women': W_, 'meshes': {}}
 flip = lambda a: np.stack([-a[:, 0], a[:, 2], a[:, 1]], 1).astype('<f4') # Blender (faces -y, z up) to the game (faces -z, y up)
 def put(a): 
     while len(blob) % 4: blob.append(0)
@@ -250,21 +316,35 @@ def export(name, o, W=None, keep=None, drop=None):
 t = armT(base); z = base[:, 2]; ax = np.abs(base[:, 0])
 torso = (z > .9) & (z < NK[2] - .06 + (base[:, 1] - NK[1]) * .42) & ~((ax > .2) & (t > .22)); legs = (z <= .95) & (z > .77) & (ax < .33)
 hands = np.abs(base[:, 0]) > .47
+if W_: # skin is dropped only where cloth lies right over it, two rings in from every edge
+    from mathutils.bvhtree import BVHTree
+    def under(o, reach): dg = C.evaluated_depsgraph_get(); T = BVHTree.FromPolygons([v.co[:] for v in o.data.vertices], [p.vertices[:] for p in o.data.polygons]); return np.array([T.ray_cast(v.co + v.normal * -.004, v.normal, reach)[0] is not None for v in body.data.vertices])
+    clear = (z > 1.36) & (np.hypot(base[:, 0] / .1, (base[:, 1] - NK[1]) / .128) < 1); cov = under(shirt, .045) | under(briefs, .03); nb_ = [[] for _ in cov]
+    for e in body.data.edges: a_, b_ = e.vertices; nb_[a_].append(b_); nb_[b_].append(a_)
+    for _ in range(2): cov = np.array([cov[i] and all(cov[j] for j in nb_[i]) for i in range(len(cov))])
+    cov &= (np.abs(base[:, 0]) < .34) & ~clear; torso = cov & (z > .7); legs = cov & (z > .7)
+    print('HIDDEN', int(cov.sum()))
 shoeco = coords(parts['shoes']) if 'shoes' in parts else np.zeros((1, 3)); foot = z < min(.085, shoeco[:, 2].max() - .02)
-export('shirt', shirt, borrow(shirt, {'pelvis', 'spine', 'chest', 'uaR', 'uaL', 'thR', 'thL'}, 26)); sc = coords(shorts)
-export('shorts', shorts, borrow(shorts, {'pelvis', 'spine', 'thR', 'thL', 'shR', 'shL'}, 26), drop=sc[:, 2] > .955) # the shirt hides the waist
+WT = borrow(shirt, {'pelvis', 'spine', 'chest', 'uaR', 'uaL'} | (set() if W_ else {'thR', 'thL'}), 26)
+if W_: k_ = ss(1.09, 1.0, coords(shirt)[:, 2])[:, None]; WT *= 1 - k_; WT[:, BONES.index('pelvis')] += k_[:, 0] # tucked in: the waist moves with the skirt
+if W_: k_ = ss(1.36, 1.43, coords(shirt)[:, 2])[:, None]; WT = WT * (1 - k_) + borrow(shirt, None, 4, 2) * k_ # the straps ride on the shoulder exactly as the skin does
+export('shirt', shirt, WT, drop=coords(shirt)[:, 2] < .95 if W_ else None); sc = coords(shorts)
+if not W_: export('shorts', shorts, borrow(shorts, {'pelvis', 'spine', 'thR', 'thL', 'shR', 'shL'}, 26), drop=sc[:, 2] > .955) # the shirt hides the waist
+else:
+    export('briefs', briefs, borrow(briefs, {'pelvis', 'spine', 'thR', 'thL'}, 14)); WS = np.zeros((len(sc), len(BONES))); I_ = BONES.index; r_ = ss(-.13, .13, sc[:, 0]); dn = ss(.985, .87, sc[:, 2]) * (.95 - .12 * ss(-.02, .1, sc[:, 1])) # the skirt hangs from the hips and is carried by both thighs, more by the nearer one
+    WS[:, I_('pelvis')] = 1 - dn; WS[:, I_('thL')] = dn * r_; WS[:, I_('thR')] = dn * (1 - r_); export('shorts', shorts, WS)
 def exparts(ps, tag):
     for k, o in ps.items():
         W = np.zeros((len(o.data.vertices), len(BONES))); co = coords(o)
         if k == 'shoes': W[:, BONES.index('footL')] = co[:, 0] > 0; W[:, BONES.index('footR')] = co[:, 0] <= 0
-        elif k in ('hair_long', 'hair_ponytail', 'hair_bob'): q = ss(NK[2] - .1, NK[2] + .06, co[:, 2]); W[:, 11] = q; W[:, 2] = 1 - q
+        elif k in ('hair_long', 'hair_ponytail', 'hair_bob', 'hair_braid'): q = ss(NK[2] - .1, NK[2] + .06, co[:, 2]); W[:, 11] = q; W[:, 2] = 1 - q
         else: W[:, 11] = 1
         export(k + tag, o, W)
-exparts(parts, '0')
+if not W_: exparts(parts, '0')
 shown = isbody & ~torso & ~(legs & ~hands) & ~foot
 hd = ss(NK[2] - .01, NK[2] + .07, base[:, 2])[:, None] * (np.abs(base[:, 0]) < .2)[:, None]
 hm = hd[:, 0] > 0; ED = body.data; tri_head = None
-export('head0', body, WB, shown & hm)
+if not W_: export('head0', body, WB, shown & hm)
 def fine_hands(): # a finer mesh from the wrist down, slimmer fingers, and knuckles that bend round instead of pinching
     o = body.copy(); o.data = body.data.copy(); C.collection.objects.link(o); active(o); bm = bmesh.new(); bm.from_mesh(o.data); tag = bm.verts.layers.int.new('keep'); bm.verts.ensure_lookup_table()
     for v in bm.verts: v[tag] = int(shown[v.index]) + int(shown[v.index] and not hm[v.index])
@@ -302,8 +382,8 @@ fo, fw = fine_hands(); export('body', fo, fw)
 for n, (b, p) in enumerate(others): # the head changes, the athlete's body stays
     v = coords(b); nk = isbody & (np.abs(base[:, 2] - NK[2] - .035) < .03) & (np.abs(base[:, 0]) < .1); off = base[nk].mean(0) - v[nk].mean(0); v += off # sit every head on the same neck
     for o in p.values(): setco(o, coords(o) + off)
-    setco(body, base + (v - base) * hd); body.data.update(); export(f'head{n + 1}', body, WB, shown & hm); exparts(p, str(n + 1))
+    setco(body, base + (v - base) * hd); body.data.update(); n += not W_; export(f'head{n}', body, WB, shown & hm); exparts(p, str(n))
 setco(body, base)
 hj = json.dumps(head).encode(); hj += b' ' * (-(len(hj) + 4) % 4)
-raw = len(hj).to_bytes(4, 'little') + hj + bytes(blob); open(os.path.join(OUT, 'people.bin'), 'wb').write(raw); import gzip; open(os.path.join(OUT, 'people.dat'), 'wb').write(gzip.compress(raw, 9)); print('WROTE', len(blob) // 1024, 'KB')
-bpy.data.objects.remove(full); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.dirname(PACK.rstrip('/')), 'people.blend'))
+raw = len(hj).to_bytes(4, 'little') + hj + bytes(blob); open(os.path.join(OUT, 'women.bin' if W_ else 'people.bin'), 'wb').write(raw); import gzip; open(os.path.join(OUT, 'women.dat' if W_ else 'people.dat'), 'wb').write(gzip.compress(raw, 9)); print('WROTE', len(blob) // 1024, 'KB')
+bpy.data.objects.remove(full); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.dirname(PACK.rstrip('/')), 'women.blend' if W_ else 'people.blend'))

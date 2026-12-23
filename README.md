@@ -24,6 +24,7 @@ Video is read in the page and never uploaded. The pose and face models are downl
 three.js for the scene, MediaPipe for body and face tracking, Blender for the people and clothes (`blender/`, output in `public/people`).
 
 - `blender/surfaces.py` bakes the clay, grass, hard court, concrete, skin, felt and fabric textures into `public/tex`.
+- `blender/build.py` makes the men; given their file as a third argument it makes the women instead (own bodies, faces, braid, tank top and pleated skirt), fitted to the same joints so every stroke works for both tours.
 - `blender/shade.py` bakes soft shade into the people and tidies the hems of their clothes.
 - `src/gait.js` plans each footstep, `src/cloth.js` moves shirts and shorts with the wind and the body, `src/pose-worker.js` tracks your body on its own thread.
 - `scripts/shoes.py` makes the shoe sounds for each court.

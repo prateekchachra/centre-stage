@@ -55,11 +55,16 @@ vec3 flowOf(vec3 p){
  int k=p.x>0.?1:2; float s=p.x>0.?1.:-1., q=min(length(uAir),9.), w=smoothstep(.86,.62,p.y)*smoothstep(.0,.03,abs(p.x)); w*=w*.35+.65; vec2 c=vec2(p.x-s*.125,p.z); float a=atan(c.y,c.x); vec3 o=vec3(cos(a),0.,sin(a));
  vec3 d=o*ringAt(k,a)+uSway[k]*.85; float in1=dot(d,o); if(in1<-.004) d-=o*(in1+.004); d*=1.-.5*smoothstep(.3,.9,-s*o.x); d.y+=length(d.xz)*.3;
  float lee=.35+.65*smoothstep(-.4,.9,dot(normalize(uAir.xz+1e-4),o.xz)); return d*w+o*max(-.002,ripple(vec2(a+s,p.y),q)*.002*q*lee)*w-normal*.011*smoothstep(.862,.9,p.y); // the waistband stays tucked under the shirt
+#elif FLOWS==4
+ float q=min(length(uAir),9.), a=atan(p.z,p.x), w=smoothstep(1.04,1.12,p.y)*smoothstep(1.34,1.2,p.y); return normalize(vec3(p.x,0.,p.z)+1e-5)*max(-.001,ripple(vec2(a,p.y),q)*.0013*q)*w; // tucked in, so only the loose part over the ribs stirs
+#elif FLOWS==3
+ float q=min(length(uAir),9.), w=smoothstep(.965,.70,p.y); w*=w*.3+.7; float a=atan(p.z,p.x); vec3 o=vec3(cos(a),0.,sin(a)); vec3 d=o*ringAt(0,a)*1.15+uSway[0]*.95; float in1=dot(d,o); if(in1<-.012) d-=o*(in1+.012); d.y+=length(d.xz)*.4;
+ float lee=.35+.65*smoothstep(-.4,.9,dot(normalize(uAir.xz+1e-4),o.xz)); return d*w+o*max(-.003,ripple(vec2(a*1.6,p.y),q)*.0026*q*lee)*w; // a skirt swings from the waist as one piece
 #else
  float w=smoothstep(uHairY,uHairY-.24,p.y); w*=w; vec3 d=uTail; if(p.z>0.) d.z=max(d.z,-.01); return d*w+vec3(0.,1.,0.)*length(uTail)*.25*w+vec3(sin(uClock*7.+p.y*40.),0.,cos(uClock*6.1+p.y*33.))*.0011*min(length(uAir),6.)*w;
 #endif
 }`
-export const FLOWS = { shirt: 0, shorts: 1, hair: 2 }
+export const FLOWS = { shirt: 0, shorts: 1, hair: 2, skirt: 3, tank: 4 }
 /** Adds the movement to a material, or to the depth material its shadow is drawn with. */
 export function flowing(sh, kind, u) {
   Object.assign(sh.uniforms, u)
