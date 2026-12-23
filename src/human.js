@@ -205,6 +205,7 @@ export const HANDS = {
   ball: [[12, 24, 20, 20], [26, 36, 22, -9], [30, 38, 22, -2], [34, 40, 24, 4], [38, 42, 24, 9]],
   release: [[-8, -8, 2, 4], [-4, 6, 3, -9], [-3, 7, 4, -2], [-2, 8, 4, 5], [0, 10, 5, 12]],
   fist: [[24, 34, 30, 44], [66, 88, 52, 0], [70, 90, 54, 0], [72, 90, 54, 0], [74, 88, 54, 0]],
+  shake: [[10, -6, 18, 22], [22, 26, 14, -5], [26, 30, 16, -1], [30, 34, 18, 3], [34, 36, 18, 6]],
   flat: [[4, 2, 6, 6], [5, 8, 4, 0], [6, 8, 4, 0], [7, 9, 5, 0], [8, 10, 5, 1]],
 }
 const REST = { pelvis: J.pelvis, spine: J.spine, chest: J.chest, uaR: J.sh, faR: J.el, uaL: mir(J.sh), faL: mir(J.el), thR: J.hip, shR: J.kn, thL: mir(J.hip), shL: mir(J.kn), head: J.neck, footR: J.an, footL: mir(J.an), twR: J.el, twL: mir(J.el), handR: HAND.R.c, handL: HAND.L.c }
@@ -365,7 +366,8 @@ export class Human {
     const on = p.leftW ?? (p.leftOn ? 1 : 0), la = V().copy(p.leftAxis || V(-.25, .75, -.55).normalize()) // the free hand eases on to the handle and off it again
     if (on > .001) { la.lerp(p.rac, on).normalize(); p.handL.lerp(V().copy(rq.position).addScaledVector(p.rac, p.leftOn || .13), on) }
     arm('L', p.handL, la, this.handL, p.elbowL, tk && on < .99 ? { ...tk, w: tk.w * (1 - on) } : null, 1 - on)
-    this.fingers('R', p.shapeR || (this.racquet.visible ? p.twirl ? 'loose' : 'grip' : 'relax')); this.fingers('L', on > .72 ? 'grip' : on > .08 && !p.shapeL ? 'open' : p.shapeL || 'relax') // the free hand opens on its way to the handle, then closes
+    if (p.other) { rq.position.copy(this.handL.position); frame(la, this.steer('rq', la, p.face, 16), rq.quaternion) } // carried in the other hand
+    this.fingers('R', p.shapeR || p.other && 'relax' || (this.racquet.visible ? p.twirl ? 'loose' : 'grip' : 'relax')); this.fingers('L', on > .72 || p.other ? 'grip' : on > .08 && !p.shapeL ? 'open' : p.shapeL || 'relax') // the free hand opens on its way to the handle, then closes
     for (const [s, m] of [['R', 1], ['L', -1]]) {
       const f = p['foot' + s], toe = p['toe' + s], hip = at(pel, qp, V(o3.hip.x * m, o3.hip.y - .02, o3.hip.z))
       const fy = p['fy' + s] ?? (p.pelvisYaw ?? p.yaw * .5) * .5 + m * .2, [fw, up] = roll(toe), an = V(f.x + sin(fy) * fw, f.y + people.ankle + up, f.z + .02 - Math.cos(fy) * fw), end = V()

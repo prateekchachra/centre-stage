@@ -226,7 +226,7 @@ export class Game {
     if (margin === null) this.ball.vy -= speed * .075 // into the tape
     this.phase = 'rally'; this.last = who; this.bounces = 0; this.serveLive = serve; this.netTouch = false; this.rally++; this.hitT = this.t
     this.trail = []; this.hooks.prompt(null)
-    const kmh = Math.round(speedOf(this.ball) * 3.6); this.hooks.speed(who, kmh, serve, who === 0 && !serve ? this.shot : null); if (serve) this.serveKmh = kmh; this.stats[who].fast = max(this.stats[who].fast, kmh)
+    const kmh = Math.round(speedOf(this.ball) * 3.6); this.lastKmh = kmh; this.lastShot = serve ? 'serve' : who === 0 ? this.shot : this.oppShot; this.hooks.speed(who, kmh, serve, who === 0 && !serve ? this.shot : null); if (serve) this.serveKmh = kmh; this.stats[who].fast = max(this.stats[who].fast, kmh)
     this.sound.hit(pow, who === 1, clamp(this.ball.x / 6, -1, 1))
     this.sound.grunt(who, serve ? .55 + pow * .45 : pow * (1 + (this.A[who].lunge || 0) * .5) + this.rally * .015, clamp(this.ball.x / 6, -1, 1)); if (who === 1) { this.oppT = this.t; this.splitSaid = false } if (who === 0 || !this.camera) this.A[1 - who].split?.()
     const h = this.A[who]; this.recover = this.t + (serve ? .55 : .3); this.rec = () => h.go(who ? h.x * .3 + this.habit * this.L.iq * .9 : h.x * .35, 12.7 * h.s); h.go(h.x + (h.vx || 0) * .16, h.z + (serve ? -.42 * h.s : (h.vz || 0) * .16)); this.planFor(1 - who)
@@ -353,11 +353,12 @@ export class Game {
     this.sound.hush(false); this.cheer = this.sound.point(w, size, why === 'double' || why === 'net' || why === 'out')
     this.A[w].mood = size; this.A[1 - w].mood = -size
     const T = { ace: 'ACE', winner: this.tr('WINNER', 'GAGNANT'), double: this.tr('DOUBLE FAULT', 'DOUBLE FAUTE') }[why]; if (T) this.hooks.call(T, w ? 'bad' : 'good')
+    const wait = this.hooks.point?.({ w, why, shot: this.lastShot, rally: this.rally, kmh: this.lastKmh || 0, big, match: res.match, game: res.game }) || 0 // the umpire lets the commentator finish
     this.hooks.score()
-    if (res.match) { this.hooks.banner(announce(this.score, res, w, this.names.map(n => n.say), this.slam.lang)); return this.after(.9, () => this.speak(announce(this.score, res, w, this.names.map(n => n.say), this.slam.lang), () => this.hooks.done(w))) }
+    if (res.match) { this.hooks.banner(announce(this.score, res, w, this.names.map(n => n.say), this.slam.lang)); return this.after(.9 + wait, () => this.speak(announce(this.score, res, w, this.names.map(n => n.say), this.slam.lang), () => this.hooks.done(w))) }
     if (res.game) this.hooks.banner(announce(this.score, res, w, this.names.map(n => n.say), this.slam.lang))
     this.after(1 + size * .9, () => this.toMarks())
-    this.after(.8 + size * .7, () => this.speak([announce(this.score, res, w, this.names.map(n => n.say), this.slam.lang), res.game && this.score.tb ? this.tr('Tie-break.', 'Jeu décisif.') : null].filter(Boolean), () => this.after(.4 + (res.game && this.slam.lang === 'en' ? this.sound.seats?.() || 0 : 0), () => this.ready())))
+    this.after(.8 + size * .7 + wait, () => this.speak([announce(this.score, res, w, this.names.map(n => n.say), this.slam.lang), res.game && this.score.tb ? this.tr('Tie-break.', 'Jeu décisif.') : null].filter(Boolean), () => this.after(.4 + (res.game && this.slam.lang === 'en' ? this.sound.seats?.() || 0 : 0), () => this.ready())))
   }
   // ---- frame -------------------------------------------------------------------------------
   update(dt) {

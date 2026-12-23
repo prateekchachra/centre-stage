@@ -112,7 +112,7 @@ export class Actor extends Mover {
     const post = this.holding || st?.serve ? { L: [-.06, -.26, .75], R: [.1, .2, 1.42] } : this.rest ? { R: [.13, .02, .3], L: [-.13, -.02, -.3] } : null
     p.hipX = side * (.05 * act + .24 * lg); p.hipZ = .08 * sw - .13 * bump(-.12, .06, .2, .5, t) * (sv ? 0 : 1) - .1 * lg - .15 * svl - (sv ? .2 * bump(-.1, .1, .4, .85, t) : 0)
     if (this.plan) this.plan.t = raw
-    const G = this.gait.step(dt, { x: this.x * f, z: this.z * this.s, vx: this.vx * f, vz: this.vz * this.s, left, walk: walking, stance: post, calm: this.calm, plan: st ? this.plan : null, split: splitNow, low: .08 * sw + .2 * lg + .03 * act + .17 * svl - .055 * this.hw - (this.rest ? .07 : 0) + .1 * this.rdy - (!sv && st ? .035 * bump(-.04, .05, .1, .3, t) * (1 - lg) : 0), hx: p.hipX, hz: p.hipZ })
+    const G = this.gait.step(dt, { x: this.x * f, z: this.z * this.s, vx: this.vx * f, vz: this.vz * this.s, left, walk: walking, face: this.face, stance: post, calm: this.calm, plan: st ? this.plan : null, split: splitNow, low: .08 * sw + .2 * lg + .03 * act + .17 * svl - .055 * this.hw - (this.rest ? .07 : 0) + .1 * this.rdy - (!sv && st ? .035 * bump(-.04, .05, .1, .3, t) * (1 - lg) : 0), hx: p.hipX, hz: p.hipZ })
     const face = G.body.x, hips = G.turn.x - face, X0 = this.x * f, Z0 = this.z * this.s, go = G.run * (st ? ss(-.42, -.62, t) + ss(.42, .7, t) : 1), wk = G.walk * (st ? 0 : 1)
     this.group.position.set(this.x, jmp, this.z); this.group.rotation.y = (this.s < 0 ? Math.PI : 0) - face * this.m + this.spin
     this.group.updateMatrixWorld(true)
@@ -201,7 +201,8 @@ export class Actor extends Mover {
     if (st?.ball && raw > -.03 && raw < .16) this.look.lerp(st.ball, 1 - exp(-dt * 20)); else if (wk > .4) { const v = max(.3, sp); this.look.lerp(V(this.x + this.vx / v * 6, 1.25, this.z + this.vz / v * 6), 1 - exp(-dt * 5)) } // walkers look where they are going
     else if (!st && !this.holding && ballPos.y < .4 && hypot(ballPos.x - this.x, ballPos.z - this.z) < 3) this.look.lerp(V(this.x * .4, 1.45, -this.z), 1 - exp(-dt * 5)) // a dead ball at your feet is not worth staring at
     else this.look.lerp(V(ballPos.x, ballPos.y, ballPos.z), 1 - exp(-dt * 13))
-    p.look.copy(loc(this.look))
+    if (this.gaze) this.look.lerp(this.gaze, 1 - exp(-dt * 7))
+    p.look.copy(loc(this.look)); this.extra?.(p, loc, dt)
     h.apply(); h.billow(dt)
     if (dt > 0) this.soles(dt)
     if (dt > 0) this.hv.lerp(h.P.R.clone().sub(this.lastHand).divideScalar(dt), .4); this.lastHand.copy(h.P.R)

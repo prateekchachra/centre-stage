@@ -43,6 +43,7 @@
   <button class="quiet" id="hear">Hear the crowd when you win a point</button>
   <fieldset><legend>Umpire</legend><div class="seg" id="o-ump"><button data-v="f">Woman</button><button data-v="m">Man</button></div></fieldset>
   <label class="check"><input type="checkbox" id="o-voice"> Umpire speaks out loud</label>
+  <label class="check"><input type="checkbox" id="o-box"> Commentator reacts to big points</label>
   <footer><button class="quiet" data-go="player">Back</button><button class="go" id="useCam">Play with my camera</button></footer>
   <button class="link" id="useMouse">Play with mouse and keyboard instead</button>
   <p class="keys">Mouse aims. Left click or Space hits a forehand, right click or B a backhand. Hold Shift for power, W topspin, S slice, E drop shot, Q lob.</p>
@@ -61,6 +62,7 @@
   <div id="call" role="status"></div><div id="banner"></div>
   <div id="prompt"></div>
   <div id="ump"><span>Umpire</span><p></p></div>
+  <div id="com" aria-live="polite"></div>
   <div id="verdict"></div>
   <canvas id="mini" width="320" height="240"></canvas>
   <div id="power"><i></i></div>

@@ -16,13 +16,15 @@ import { loadPeople } from './people.js'
 import { Game } from './game.js'
 import { Tracker, captureFace, faceMesh } from './tracker.js'
 import { Sound } from './audio.js'
+import { Ceremony } from './ceremony.js'
+import { Commentary } from './commentary.js'
 import { COURT, R } from './physics.js'
 import { Marks } from './marks.js'
 
 const $ = s => document.querySelector(s), body = document.body
 const params = new URLSearchParams(location.search)
 // ---- saved choices ---------------------------------------------------------------------------
-const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#e4572e' }, opp: { name: 'Nadal', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, umpire: 'f' }
+const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#e4572e' }, opp: { name: 'Nadal', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, umpire: 'f' }
 try { const s = JSON.parse(localStorage.getItem('centre-stage')); if (s) Object.assign(store, s, { look: { ...store.look, ...s.look } }) } catch {}
 const save = () => { try { localStorage.setItem('centre-stage', JSON.stringify(store, (k, v) => k === 'mesh' ? undefined : v)) } catch {} }
 
@@ -95,7 +97,7 @@ async function loadSlam(id, session = store.session) {
   me.slides = opp.slides = slam.kind === 1; me.setLook(soil(store.look))
   if (slam.white) { opp.setLook({ ...soil(opp.h.look), shirt: '#f7f7f4', shorts: '#f3f3ef' }) } else opp.setLook({ ...soil(opp.h.look), shirt: { ao: '#f0463a', rg: '#1fa39a', uso: '#e9ff4d' }[id], shorts: '#1c2530' })
   ball.castShadow = !venue.sun; if (venue.sun) { // the stadium's shadow never changes: draw it once, then leave the shadow maps to the players
-    const dyn = [me.group, opp.group, ball], was = dyn.map(o => o.visible), L = venue.sun[0].shadow; dyn.forEach(o => o.visible = false); L.autoUpdate = false; L.needsUpdate = true; gl.shadowMap.needsUpdate = true; suns(); comp.render(); dyn.forEach((o, i) => o.visible = was[i]); venue.root.traverse(o => { if (o.isMesh) o.castShadow = false })
+    const dyn = [me.group, opp.group, ball], was = dyn.map(o => o.visible), L = venue.sun[0].shadow; dyn.forEach(o => o.visible = false); L.autoUpdate = false; L.needsUpdate = true; gl.shadowMap.needsUpdate = true; suns(); comp.render(); dyn.forEach((o, i) => o.visible = was[i]); casters = []; day = drawn = 0; venue.root.traverse(o => { if (o.isMesh && o.castShadow) { casters.push(o); o.castShadow = false } })
   }
   wind.base = { ao: 2.6, rg: 2.2, wim: 1.7, uso: 3.1 }[id]; wind.dir = { ao: .5, rg: 2.4, wim: 4.1, uso: 5.3 }[id]
   cam.position.set(0, 2.4, 17); cam.lookAt(0, .4, -3); cam.updateMatrixWorld(); suns(); tune()
@@ -129,7 +131,7 @@ const tones = () => { sound.voices = [store.look, store.opp].map((o, i) => (o.ti
 for (const k of ['name', 'title']) { const e = $('#o-' + k); e.value = store.opp[k]; e.oninput = () => { store.opp[k] = e.value; save(); board(); sup() } }
 const sup = () => { const v = store.support; sound.support = v / 100; $('#sup-o').textContent = store.opp.name || 'Opponent'; $('#sup-t').textContent = v > 88 ? 'All yours' : v > 60 ? 'Mostly you' : v > 40 ? 'Split' : v > 12 ? 'Mostly them' : 'All theirs' }
 $('#o-support').value = store.support; $('#o-support').oninput = e => { store.support = +e.target.value; sup(); save() }; sup()
-$('#o-voice').checked = store.voice; sound.voice = store.voice; $('#o-voice').onchange = e => { store.voice = sound.voice = e.target.checked; save() }
+$('#o-voice').checked = store.voice; sound.voice = store.voice; $('#o-voice').onchange = e => { store.voice = sound.voice = e.target.checked; save() }; $('#o-box').checked = sound.box = store.box; $('#o-box').onchange = e => { store.box = sound.box = e.target.checked; save() }
 $('#hear').onclick = () => { sound.init(); cheerTo(sound.point(0, .9)) }
 // drag to turn the player round
 let spin = 0, drag = null
@@ -179,14 +181,18 @@ function setupTick(dt) {
 
 // ---- match -----------------------------------------------------------------------------------
 const flash = (el, cls = '') => { el.className = cls; void el.offsetWidth; el.classList.add('on') }
-let cheer = 0, clap = 0, umpT = 0, banT = 0, spdT = 0
+let cer = null, comT = 0, cheer = 0, clap = 0, umpT = 0, banT = 0, spdT = 0
 const cheerTo = v => { cheer = Math.max(cheer, v); clap = Math.max(clap, Math.min(1, .25 + v)) }
 const PROMPT = {
   chip: () => `First serve<small>${useCam ? 'Split step, then a short chip' : 'Hold S and click: chip it'}</small>`, attack: () => 'Second serve<small>Step in and attack</small>',
   serve: () => useCam ? 'Raise your free arm to toss<small>Push that hand down first to bounce the ball</small>' : 'Click to toss the ball<small>Press F to bounce it</small>', 'swing-serve': () => useCam ? 'Reach up and swing!' : 'Click at the top of the swing',
   challenge: () => `Close call. ${useCam ? 'Raise both hands' : 'Press C'} to challenge<small>${game.challenges[0]} left</small>`,
 }
+const box = new Commentary(), remark = e => { const t = store.box && box.point(e); if (!t) return 0; $('#com').textContent = `“${t}”`; $('#com').classList.add('on'); comT = 1.8 + t.length * .05; return sound.comment(t) }
+const endCeremony = () => { if (cer) { cer.stop(); cer = null; crowdU.waveOn.value = 0; body.classList.remove('cer') } }
+const results = () => { endCeremony(); show('result'); body.classList.remove('cam') }
 const hooks = {
+  point: e => e.match ? 0 : remark({ ...e, title: (e.why === 'winner' || e.why === 'ace' ? [store.look, store.opp][e.w] : {}).title }),
   umpire: t => { $('#ump p').textContent = t; $('#ump').classList.add('on'); umpT = 1.6 + t.length * .06 },
   score: () => { const s = game.score; board(); document.querySelectorAll('#bug .r').forEach((r, i) => { r.classList.toggle('sv', s.server === i && s.winner === null); r.querySelector('.n').textContent = [store.look.name, store.opp.name][i]; r.querySelector('.g').textContent = s.games[i]; r.querySelector('.p').textContent = s.winner === null ? s.label(i) : '' }); if (game.cheer) { cheerTo(game.cheer); game.cheer = 0 } },
   prompt: k => { const e = $('#prompt'); e.classList.toggle('on', !!k); if (k) e.innerHTML = PROMPT[k]() },
@@ -198,7 +204,9 @@ const hooks = {
   incoming: () => {}, split: () => { $('#speed em').textContent = 'Split step'; $('#speed b').textContent = ''; $('#speed').classList.add('on'); spdT = .8 }, timing: e => { if (Math.abs(e) > .62) { $('#call').textContent = e > 0 ? 'Early' : 'Late'; flash($('#call'), 'soft') } },
   replay: c => { hawk.visible = false; ball.scale.setScalar(1); $('#verdict').className = ''; if (c) { rep = c; hawk.position.set(c.x, .006, c.z) } else rep = null },
   verdict: c => { hawk.visible = true; hawk.scale.set(.032, 1, .055); const v = $('#verdict'); v.innerHTML = `${c.truth ? 'IN' : 'OUT'}<small>by ${Math.max(1, Math.round(Math.abs(c.m) * 1000))} mm, ${c.line}</small>`; v.className = 'on ' + (c.truth ? 'in' : 'out') },
-  done: w => { const s = game.score; $('#resTitle').textContent = w === 0 ? `${store.look.name} wins` : `${store.opp.name} wins`; $('#resScore').textContent = s.mode === 'tiebreak' ? s.final.join(' to ') : s.games.join(' to '); const [a, b] = game.stats; $('#resStats').innerHTML = `<tr><td></td><th>${esc(store.look.name)}</th><th>${esc(store.opp.name)}</th></tr>` + [['Points won', 'pts'], ['Winners', 'win'], ['Aces', 'aces'], ['Double faults', 'df'], ['Fastest shot (km/h)', 'fast']].map(([l, k]) => `<tr><td>${l}</td><td>${a[k]}</td><td>${b[k]}</td></tr>`).join(''); setTimeout(() => { show('result'); body.classList.remove('cam'); tracker.stop() }, 2600) },
+  done: w => { const s = game.score; $('#resTitle').textContent = w === 0 ? `${store.look.name} wins` : `${store.opp.name} wins`; $('#resScore').textContent = s.mode === 'tiebreak' ? s.final.join(' to ') : s.games.join(' to '); const [a, b] = game.stats; $('#resStats').innerHTML = `<tr><td></td><th>${esc(store.look.name)}</th><th>${esc(store.opp.name)}</th></tr>` + [['Points won', 'pts'], ['Winners', 'win'], ['Aces', 'aces'], ['Double faults', 'df'], ['Fastest shot (km/h)', 'fast']].map(([l, k]) => `<tr><td>${l}</td><td>${a[k]}</td><td>${b[k]}</td></tr>`).join(''); tracker.stop(); body.classList.add('cer'); ['call', 'verdict', 'prompt', 'banner'].forEach(i => $('#' + i).className = ''); const love = w === 0 ? store.support / 100 : 1 - store.support / 100
+    const ovation = k => { sound.point(w, k); cheerTo(k) }
+    cer = new Ceremony(me, opp, w, { shake: () => { remark({ match: true }); ovation(.75) }, applaud: () => { sound.point(0, .9); sound.point(1, .9); cheerTo(1); crowdU.waveOn.value = love > .3 ? 1 : 0 } }) },
 }
 const esc = s => s.replace(/[<>&"]/g, c => `&#${c.charCodeAt(0)};`)
 let rep = null
@@ -211,16 +219,16 @@ void main(){ float d=length(v); vec2 q=v*2.4+vA.y*40.; float k=n(q)*.6+n(q*2.3)*
 }), PN); dust.frustumCulled = false; scene.add(dust); let pi = 0
 const puff = (x, z, n = 8, s = 1, vx = 0, vz = 0) => { if (slam.kind === 0) return; for (let i = 0; i < n; i++) { const q = pp[pi++ % PN]; q.l = 1; q.s = s * (.5 + Math.random()); dustA.array[(pi - 1) % PN * 2 + 1] = Math.random(); q.p.set(x + (Math.random() - .5) * .05, .012, z + (Math.random() - .5) * .05); q.v.set((Math.random() - .5) * .9 * s + vx * .3, Math.random() * .75 * s, (Math.random() - .5) * .9 * s + vz * .3) } dust.material.uniforms.color.value.set(slam.kind === 1 ? '#cf8259' : '#a3a06c'); dust.material.uniforms.lit.value = slam.sky.night ? .75 : 1.05 }
 function begin(c) {
-  tones(); useCam = c; body.classList.toggle('cam', c); game?.end(); marks.reset(slam.kind); past.forEach(p => p.y = -5)
+  endCeremony(); tones(); useCam = c; body.classList.toggle('cam', c); game?.end(); marks.reset(slam.kind); past.forEach(p => p.y = -5)
   tracker.canvas = mini; tracker.want = null
   const nm = o => ({ say: o.name.trim() || 'Player', call: `${o.title ? o.title + ' ' : ''}${o.name.trim() || 'Player'}` })
   ;['call', 'verdict', 'prompt', 'banner'].forEach(i => $('#' + i).className = '')
   show('play'); game = new Game({ slam, me, opp, names: [nm(store.look), nm(store.opp)], level: store.level, mode: store.mode, sound, hooks, camera: c }); hooks.score(); cheerTo(.5); if (sound.ctx) sound.play(sound.S.clap?.[1] || sound.dense, .6, { dur: 5 })
 }
-$('#quit').onclick = () => { game?.end(); game = null; tracker.stop(); body.classList.remove('cam'); sound.hush(false); hooks.replay(null); board(); show('menu') }
+$('#quit').onclick = () => { if (cer) return results(); game?.end(); game = null; tracker.stop(); body.classList.remove('cam'); sound.hush(false); hooks.replay(null); board(); show('menu') }
 $('#again').onclick = () => useCam ? startCam() : begin(false); $('#resMenu').onclick = () => { game = null; board(); show('menu') }
 let mouseX = 0
-function press(side = 'fh') { if (!game) return; if (game.phase === 'await') return game.raise(); const w = game.want(); if (game.overhead && game.ball.y > 1.9 && !keys.KeyE) { game.under(); return game.swing({ hands: 1, type: 'fh', power: keys.ShiftLeft || keys.ShiftRight ? .92 : .65, shot: 'smash' }) } if (w) game.swing({ hands: 0, type: w === 'serve' ? w : side, power: keys.ShiftLeft || keys.ShiftRight ? .92 : .55, shot: keys.KeyE ? 'drop' : keys.KeyS ? 'slice' : keys.KeyW ? 'topspin' : keys.KeyQ ? 'lob' : 'drive' }) }
+function press(side = 'fh') { if (!game) return; if (cer) { if (cer.t > 1) results(); return } if (game.phase === 'await') return game.raise(); const w = game.want(); if (game.overhead && game.ball.y > 1.9 && !keys.KeyE) { game.under(); return game.swing({ hands: 1, type: 'fh', power: keys.ShiftLeft || keys.ShiftRight ? .92 : .65, shot: 'smash' }) } if (w) game.swing({ hands: 0, type: w === 'serve' ? w : side, power: keys.ShiftLeft || keys.ShiftRight ? .92 : .55, shot: keys.KeyE ? 'drop' : keys.KeyS ? 'slice' : keys.KeyW ? 'topspin' : keys.KeyQ ? 'lob' : 'drive' }) }
 const keys = {}; let hopL = null, pushL = null
 addEventListener('keydown', e => { if (e.target.matches?.('input,select')) return; keys[e.code] = true; if (screen !== 'play' || e.repeat) return; if (e.code === 'Space') { e.preventDefault(); if (!useCam) press() } if (e.code === 'KeyB' && !useCam) press('bh'); if (e.code === 'KeyF' && !useCam && game?.server === 0) game.dribble(.4); if (e.code === 'KeyC') game?.both(); if (e.code === 'Escape') $('#quit').click() }); addEventListener('keyup', e => keys[e.code] = false)
 tracker.onSwing = ev => game?.swing(ev)
@@ -229,7 +237,8 @@ tracker.onSwing = ev => game?.swing(ev)
 let T = 0, last = performance.now(), fpsN = 0, fpsT = 0, warm = 0; const cp = new THREE.Vector3(0, 3, 18), cl = new THREE.Vector3(), wantP = new THREE.Vector3(), wantL = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q0 = new THREE.Quaternion(), S3 = new THREE.Vector3(), V3 = new THREE.Vector3(), idle = { x: 0, y: 1.4, z: 0 }
 function cameraRig(dt) {
   let k = 1 - Math.exp(-dt * 5), fov = 46
-  if (screen === 'player') { const o = cam.aspect > 1 ? .62 : 0; wantP.set(-o, 1.5, -3.2); wantL.set(-o, 1.0, -7); fov = 36 }
+  if (cer) { k = cer.camera(wantP, wantL, cam.aspect < 1) || 1 - Math.exp(-dt * 3); fov = cam.aspect < 1 ? 48 : 34 }
+  else if (screen === 'player') { const o = cam.aspect > 1 ? .62 : 0; wantP.set(-o, 1.5, -3.2); wantL.set(-o, 1.0, -7); fov = 36 }
   else if (screen === 'play' && rep && game.phase === 'replay') { const a = Math.min(1, game.rt / 3.2), s = Math.sign(rep.x) || 1; wantP.set(rep.x + s * (1.5 - a * .9), 1.5 - a * 1.0, rep.z + (rep.z > 0 ? -1 : 1) * -(1.7 - a * 1.15)); wantL.set(rep.x, .02, rep.z); fov = 36; k = game.rt < .1 ? 1 : 1 - Math.exp(-dt * 7) }
   else if (screen === 'play' && game.phase === 'await' && game.server === 0) { // step in behind the server's shoulder and follow the bouncing ball
     const m = me.m, y = game.ball.y; wantP.set(me.x - 1.25 * m, 1.72, me.z + 2.5); wantL.set(me.x - .05 * m, .72 + y * .3, me.z - 2.2); fov = cam.aspect < 1 ? 58 : 45; k = 1 - Math.exp(-dt * 3.2) }
@@ -239,6 +248,23 @@ function cameraRig(dt) {
     const a = Math.sin(T * .09) * .2 - .3, w = cam.aspect > 1 ? 1.05 : 0, d = cam.aspect > 1 ? 5.6 : 7.4; wantP.set(-Math.sin(a) * d, 1.35 + Math.sin(T * .13) * .15, Math.cos(a) * d - 12.6); wantL.set(-w * Math.cos(a), cam.aspect > 1 ? 1.02 : .7, -12.6 - w * Math.sin(a)); fov = 36; k = warm < 3 ? 1 : 1 - Math.exp(-dt * 2.2) }
   cp.lerp(wantP, k); cl.lerp(wantL, k); cam.position.copy(cp); cam.lookAt(cl); if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * k; cam.updateProjectionMatrix() }
 }
+// The day goes by four times faster than it should: the sun and its shadows creep round, and clouds pass in front of it.
+const SPEED = 4; let day = 0, drawn = 0, casters = null, sunN = 0
+const dot = new THREE.WebGLRenderTarget(1, 1), away = new THREE.PerspectiveCamera(1, 1, .1, 2); away.position.set(0, 900, 0); away.lookAt(0, 990, 1) // looks at nothing, so that only the shadow is drawn
+const bumpy = x => Math.sin(x) * .5 + Math.sin(x * 2.3 + 1.7) * .3 + Math.sin(x * .41 + 4) * .4
+export function daylight(dt, still) {
+  if (!venue?.sun) return
+  day = Math.min(day + dt * SPEED, slam.session === 'evening' ? 1500 : 5400) /* stop before the stands put the whole court in shade */; const u = venue.sky.material.uniforms, veil = THREE.MathUtils.smoothstep(bumpy(T * .11 + 28), .42, .85) * (slam.id === 'wim' ? 1 : .8); u.veil.value = veil
+  if (day - drawn > 8 && still && ++sunN % 5 === 0) { // the big shadow is only redrawn between points, a hair at a time
+    drawn = Math.min(day, drawn + 24); const s = atSession(SLAMS.find(q => q.id === slam.id), slam.session, drawn), a = s.sky.az * Math.PI / 180, e = s.sky.el * Math.PI / 180, L = venue.sun[0]
+    if (s.sky.el > 6) {
+      u.sun.value.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)); u.top.value.set(s.sky.top); u.hor.value.set(s.sky.horizon); u.sunC.value.set(s.sky.sun); L.color.set(s.sky.sun); slam.key = s.key; venue.sun.slice(1).forEach(l => l.userData.dir.copy(u.sun.value)); suns()
+      L.position.copy(u.sun.value).multiplyScalar(110); L.updateMatrixWorld()
+      const dyn = [me.group, opp.group, ball], was = dyn.map(o => o.visible); dyn.forEach(o => o.visible = false); casters.forEach(o => o.castShadow = true); L.shadow.needsUpdate = gl.shadowMap.needsUpdate = true; const rt = gl.getRenderTarget(); gl.setRenderTarget(dot); gl.render(scene, away); gl.setRenderTarget(rt); L.shadow.needsUpdate = false; casters.forEach(o => o.castShadow = false); dyn.forEach((o, i) => o.visible = was[i])
+    }
+  }
+  venue.sun[0].intensity = slam.key * (1 - .38 * veil)
+}
 export function frame(dt) {
   T += dt; warm++; wind.step(T)
   if (screen === 'setup') setupTick(dt)
@@ -246,13 +272,14 @@ export function frame(dt) {
   if (game && screen === 'play') {
     if (useCam) { const l = tracker.live; if (l?.hop && l !== hopL) { hopL = l; game.hop() } tracker.chip = game.returning && !game.second; game.lean = l ? THREE.MathUtils.clamp(l.lean, -.5, .5) : 0; tracker.want = game.want(); tracker.reader.over = game.overhead; if (l?.under) game.under(); if (l?.air > .28) game.hopT = -9; if (l?.push && l !== pushL) { pushL = l; game.dribble(l.push) } if (l?.raised) game.raise(); hold = l?.bothUp ? hold + dt : 0; if (hold > .35) game.both() } else game.aim = mouseX
     if (params.has('auto')) auto()
-    game.update(dt); bp = game.ball
+    if (cer) { cer.step(dt); if (cer.done) results() } else game.update(dt)
+    bp = game.ball
   }
   const tr = useCam && screen === 'play' ? tracker.track : null
   if (venue) {
-    me.spin = screen === 'player' ? spin : 0; me.rest = screen === 'result'; me.calm = screen !== 'play' && screen !== 'result'; if (me.calm) me.ready(dt, screen !== 'player'); else if (!(me.showT > 0)) me.h.pose.twirl = 0
+    me.spin = screen === 'player' ? spin : 0; me.rest = opp.rest = screen === 'result' || !!cer; me.calm = screen !== 'play' && screen !== 'result'; if (me.calm) me.ready(dt, screen !== 'player'); else if (!(me.showT > 0)) me.h.pose.twirl = 0
     me.update(dt, screen === 'player' ? { x: 0, y: 1.5, z: 5 } : bp, tr); opp.update(dt, bp); suns()
-    const on = game && screen === 'play' && game.show; ball.visible = !!on && !hawk.visible; blob.visible = !!on && !rep; trail.visible = !!on && game.phase !== "replay" && Math.hypot(bp.vx, bp.vz) > 5
+    const on = game && screen === 'play' && game.show && !cer; ball.visible = !!on && !hawk.visible; blob.visible = !!on && !rep; trail.visible = !!on && game.phase !== "replay" && Math.hypot(bp.vx, bp.vz) > 5
     if (on) {
       ball.position.set(bp.x, Math.max(R, bp.y), bp.z); const w = Math.hypot(bp.wx, bp.wy, bp.wz); if (w > 1) ball.quaternion.premultiply(Q0.setFromAxisAngle(V3.set(bp.wx / w, bp.wy / w, bp.wz / w), w * dt))
       const sd = venue.sun?.[1].userData.dir, by = Math.max(R, bp.y); if (sd) { blob.position.set(bp.x - sd.x / sd.y * by, .006, bp.z - sd.z / sd.y * by); blob.rotation.y = Math.atan2(sd.x, sd.z); blob.scale.set(.4 + by * .02, 1, (.4 + by * .02) / sd.y); blob.material.opacity = .55 / (1 + by * .25) } else { blob.position.set(bp.x, .005, bp.z); blob.material.opacity = .42 * Math.exp(-bp.y * .8); blob.scale.setScalar(1 + bp.y * .5) }
@@ -265,8 +292,8 @@ export function frame(dt) {
     pp.forEach((q, i) => { if (q.l > 0) { q.l -= dt * 1.7; q.v.y -= 2.4 * dt; q.v.multiplyScalar(1 - 2.5 * dt); q.v.x += wind.x * 1.1 * dt; q.v.z += wind.z * 1.1 * dt; q.p.addScaledVector(q.v, dt) } dust.setMatrixAt(i, M4.compose(q.p, Q0.identity(), S3.setScalar(q.l > 0 ? (.025 + (1 - q.l) * .13) * q.s : 0))) }); pp.forEach((q, i) => dustA.array[i * 2] = Math.max(0, q.l) ** 1.6 * .3); dustA.needsUpdate = dust.instanceMatrix.needsUpdate = true
     cheer = Math.max(0, cheer - dt * .24); clap = Math.max(0, clap - dt * .2); crowdU.time.value = T; crowdU.cheer.value = cheer; crowdU.clap.value = game?.phase === 'replay' ? .9 : clap; crowdU.ball.value.set(on ? bp.x : 0, 1, on ? bp.z : Math.sin(T * .2) * 9)
     venue.updNet(T); venue.sky.material.uniforms.t.value = T; venue.umpire.pose.look.set(-(on ? bp.z : 0), 0, -7).applyAxisAngle(V3.set(0, 1, 0), 0); venue.umpire.apply()
-    if ((umpT -= dt) < 0) $('#ump').classList.remove('on'); if ((banT -= dt) < 0) $('#banner').classList.remove('on'); if ((spdT -= dt) < 0) $('#speed').classList.remove('on')
-    cameraRig(dt); grade.uniforms.t.value = T % 10; comp.render()
+    if ((umpT -= dt) < 0) $('#ump').classList.remove('on'); if ((comT -= dt) < 0) $('#com').classList.remove('on'); crowdU.wave.value = (T * 1.15) % (Math.PI * 2); if ((banT -= dt) < 0) $('#banner').classList.remove('on'); if ((spdT -= dt) < 0) $('#speed').classList.remove('on')
+    cameraRig(dt); daylight(dt, !game || screen !== 'play' || cer || ['over', 'ready', 'await', 'query'].includes(game.phase)); grade.uniforms.t.value = T % 10; comp.render()
   }
 }
 // ?auto lets the game play itself for demos and checks
@@ -278,5 +305,5 @@ function loop(now) {
   if (venue && document.visibilityState === 'visible' && !body.classList.contains('busy')) { fpsN++; fpsT += dt; if (fpsT > 1.5) { const f = fpsN / fpsT; dbg.fps = Math.round(f); fpsN = fpsT = 0; if (f < 56 && f > 14 && dpr > 1 && warm > 200) { dpr = Math.max(1, dpr * .9); size() } } }
   requestAnimationFrame(loop)
 }
-export const dbg = window.centreStage = { comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, loadSlam, wearFace, captureFace, cam, scene, gl, frame, draw: () => { suns(); comp.render() }, get screen() { return screen } }
+export const dbg = window.centreStage = { comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get cer() { return cer }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, loadSlam, wearFace, captureFace, cam, scene, gl, frame, daylight, draw: () => { suns(); comp.render() }, get screen() { return screen } }
 ;(async () => { size(); await loadPeople(p => $('#loadmsg').textContent = `Getting the players ready, ${Math.round(p * 100)}%`); if (store.look.face) try { await wearFace(store.look.face) } catch { store.look.face = null } relook(); faceUi(); await loadSlam(SLAMS.some(s => s.id === params.get('slam')) ? params.get('slam') : store.slam); show('menu'); requestAnimationFrame(loop); if (params.has('auto')) { sound.voice = false; begin(false) } })()

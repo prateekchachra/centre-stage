@@ -44,8 +44,8 @@ export function sunAt(lat, lon, date) {
   return { az: ((az / r) % 360 + 360) % 360, el: el / r }
 }
 /** The same court at a chosen session. All four main courts run close to north-south; the far end is north. */
-export function atSession(s, session) {
+export function atSession(s, session, later = 0) { // later: seconds since the session began
   if (session === 'night') return { ...s, session, sky: { top: '#040711', horizon: '#141c36', sun: '#ffffff', az: 0, el: 60, clouds: .3, night: true }, key: 1.35, env: .58, haze: .0013, exposure: 1.02, grade: [.985, 1, 1.04] }
-  const p = sunAt(s.lat, s.lon, new Date(s.when[session])), w = Math.max(0, Math.min(1, (44 - p.el) / 26)), mix = (a, b) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - w) + parseInt(b.slice(i, i + 2), 16) * w).toString(16).padStart(2, '0')).join('')
+  const p = sunAt(s.lat, s.lon, new Date(+new Date(s.when[session]) + later * 1000)), w = Math.max(0, Math.min(1, (44 - p.el) / 26)), mix = (a, b) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - w) + parseInt(b.slice(i, i + 2), 16) * w).toString(16).padStart(2, '0')).join('')
   return { ...s, session, sky: { top: mix('#2468b8', '#3a66a8'), horizon: mix('#b9d6ea', '#f0c391'), sun: mix('#fff4e2', '#ffc184'), az: 180 - p.az, el: p.el, clouds: s.id === 'wim' ? .5 : .34, night: false }, key: 5.2 + w * .6, env: 1.15 + w * .2, haze: .0014 + w * .0009, exposure: ({ ao: .62, wim: .66, uso: .8 }[s.id] || .98) * (1 + w * .16), grade: [1 + w * .035, 1, 1.01 - w * .045] }
 }

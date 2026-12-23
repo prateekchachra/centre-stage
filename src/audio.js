@@ -1,6 +1,6 @@
 // Real court recordings (public/sound, credits in README) for strings, bounces, grunts, applause and cheers.
 // Gasps, groans and the slow handclap are synthesised, as is everything until the recordings arrive.
-import { pieces } from './umpire.js'
+import { pieces, slug } from './umpire.js'
 const FILES = { hit: 5, far: 4, bounce: 3, grunt: 4, clap: 3, cheer: 0, bed: 0, 'shoe/clay': 5, 'shoe/hard': 5, 'shoe/grass': 5, 'shoe/slideclay': 3, 'shoe/slidegrass': 3, 'shoe/squeak': 5, 'ump/seats': 0 }
 const any = a => a[Math.random() * a.length | 0]
 export class Sound {
@@ -39,7 +39,7 @@ export class Sound {
     const AH = [[780, 1250], [700, 1150], [640, 1700], [560, 1900]]
     this.gasp = choir(30, 1.5, u => 1.15 - .1 * u, [[430, 850], [400, 900]], .12)
     this.groan = choir(34, 2, u => 1.2 - .42 * u, [[600, 950], [520, 900]], .13)
-    this.ump = {}; fetch('sound/ump/index.json').then(q => q.json()).then(i => this.umpIx = i).catch(() => {})
+    this.ump = {}; fetch('sound/ump/index.json').then(q => q.json()).then(i => this.umpIx = i).catch(() => {}); fetch('sound/com/index.json').then(q => q.json()).then(i => this.comIx = i).catch(() => {})
     this.S = {}; this.bed = c.createGain(); this.bed.gain.value = .5; this.bed.connect(this.out)
     for (const [k, n] of Object.entries(FILES)) Promise.all(Array.from({ length: n || 1 }, async (_, i) => c.decodeAudioData(await (await fetch(`sound/${k}${n ? i : ''}.mp3`)).arrayBuffer()))).then(b => {
       this.S[k] = b; if (k !== 'bed') return
@@ -128,6 +128,17 @@ export class Sound {
   pa(b, at = 0, g = 1) { const c = this.ctx, s = c.createBufferSource(), h = c.createBiquadFilter(), m = c.createBiquadFilter(), a = c.createGain(), w = c.createGain(); s.buffer = b; h.type = 'highpass'; h.frequency.value = 190; m.type = 'peaking'; m.frequency.value = 2300; m.gain.value = 4; a.gain.value = g; w.gain.value = .45; s.connect(h).connect(m).connect(a); a.connect(this.out); a.connect(w).connect(this.wet); s.start(c.currentTime + at) }
   /** A real umpire settling a real crowd, from the match recording. */
   seats() { const b = this.S?.['ump/seats']?.[0]; if (!b || !this.voice) return 0; this.pa(b, 0, .8); return b.duration }
+  /** The commentator, in your headphones rather than over the speakers. Resolves how long the line takes, in seconds. */
+  comment(text) {
+    const id = slug(text), sec = .5 + text.length * .062; if (!this.box || !this.ctx) return 0
+    if (this.comIx?.[id]) { (this.ump['com' + id] ??= fetch(`sound/com/${id}.mp3`).then(r => r.arrayBuffer()).then(b => this.ctx.decodeAudioData(b))).then(b => this.play(b, 1.1, { wet: .05 })).catch(() => {}); return sec }
+    if (!window.speechSynthesis) return 0
+    // nothing recorded yet: an excitable reading by the best man's or woman's voice the umpire is not using
+    const f = this.umpire !== 'f', u = new SpeechSynthesisUtterance(text), F = /female|kate|serena|stephanie|martha|sonia|libby|samantha|karen|moira|fiona|zira|hazel|jenny|ava|zoe/i, M = /\bmale|daniel|arthur|oliver|ryan|george|guy|tom|jamie|david|mark|alex/i
+    const rate = v => !v.lang.startsWith('en') ? -99 : (/natural|premium|neural|siri/i.test(v.name) ? 9 : /enhanced/i.test(v.name) ? 7 : /google/i.test(v.name) ? 5 : 0) + (/GB|AU|IE/.test(v.lang) ? 3 : 0) + ((f ? F : M).test(v.name) ? 6 : 0)
+    const v = speechSynthesis.getVoices().sort((a, b) => rate(b) - rate(a))[0]; if (v && rate(v) > -50) { u.voice = v; u.lang = v.lang }
+    u.rate = 1.12; u.pitch = 1.15; u.volume = .9; speechSynthesis.cancel(); speechSynthesis.speak(u); return sec
+  }
   say(text, lang, done) {
     let fin = false; const end = () => { if (!fin) { fin = true; done?.() } }
     if (this.voice && this.umpIx && pieces(text, this.umpIx[`${lang === 'fr' ? 'fr' : 'en'}-${this.umpire || 'm'}`] || {})) { setTimeout(end, 9000); this.callOut(text, lang, end).then(ok => ok || end()); return }

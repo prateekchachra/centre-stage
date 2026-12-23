@@ -34,7 +34,7 @@ export class Gait {
     const s = Object.assign(this.s ??= {}, now) // steps in flight keep aiming at the live position
     const sp = hypot(s.vx, s.vz), F = this.f, ang = atan2(s.vx, -s.vz), wk = this.walk += ((s.walk ? 1 : 0) - this.walk) * (1 - exp(-dt * 6)), rn = this.run = ss(2.5, 4.2, sp) * (1 - wk)
     // where the hips point: along the path when walking or sprinting, at the net when shuffling
-    let to = wk > .5 ? (sp > .3 ? ang : 0) : clamp(ang, -1.4, 1.4) * rn * (s.plan && s.plan.t > -.6 ? 0 : 1); to += Math.round((this.turn.x - to) / (2 * PI)) * 2 * PI
+    let to = wk > .5 ? (sp > .3 && s.left > .22 ? ang : s.left > .22 && this.go ? this.turn.x : s.face || 0) : clamp(ang, -1.4, 1.4) * rn * (s.plan && s.plan.t > -.6 ? 0 : 1); to += Math.round((this.turn.x - to) / (2 * PI)) * 2 * PI
     const T0 = spring(this.turn, to, wk > .5 ? 5.5 : 9, dt); spring(this.body, wk > .5 ? T0 : T0 * .5, 11, dt)
     if (abs(T0) > PI) { const w = sign(T0) * 2 * PI; this.turn.x -= w; this.body.x -= w } const turn = this.turn.x
     const T = this.T = mix(mix((s.calm ? .74 : .44) + .02 * sp, .64, rn), clamp(1.4 - .25 * sp, .9, 1.25), wk), duty = this.duty = mix(mix(.56, clamp(.95 / (max(1, sp) * T), .3, .5), rn), .58, wk)
