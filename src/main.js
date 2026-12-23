@@ -319,9 +319,10 @@ export function frame(dt) {
 let autoE = 0, autoT = -1
 function auto() { if (game.phase === 'await') game.raise(); if (game.hitT !== autoT) { autoT = game.hitT; autoE = (Math.random() - .5) * .18; game.aim = Math.random() * 1.6 - .8 } else if (!params.has('hold')) mouseX = game.aim; const w = game.want(); if (w === 'serve' ? game.tossT > .96 : w && game.plan[0].t - game.t < .06 + autoE) game.swing({ type: w, power: .3 + Math.random() * .6, shot: ['drive', 'topspin', 'slice', 'drop', 'drive'][Math.random() * 5 | 0] }) }
 function loop(now) {
-  const dt = Math.min(.05, (now - last) / 1000); last = now; if (!dbg.freeze) frame(dt)
-  // hold close to 60 fps by trading resolution
-  if (venue && document.visibilityState === 'visible' && !body.classList.contains('busy')) { fpsN++; fpsT += dt; if (fpsT > 1.5) { const f = fpsN / fpsT; dbg.fps = Math.round(f); fpsN = fpsT = 0; if (f < 56 && f > 14 && dpr > 1 && warm > 200) { dpr = Math.max(1, dpr * .9); size() } } }
+  const dt = Math.min(.05, (now - last) / 1000); last = now
+  // hold close to 60 fps by trading resolution. Resizing wipes the canvas, so it has to come before the frame is drawn, never after
+  if (venue && !dbg.freeze && document.visibilityState === 'visible' && !body.classList.contains('busy')) { fpsN++; fpsT += dt; if (fpsT > 1.5) { const f = fpsN / fpsT; dbg.fps = Math.round(f); fpsN = fpsT = 0; if (f < 56 && f > 14 && dpr > 1 && warm > 200) { dpr = Math.max(1, dpr * .9); size() } } }
+  if (!dbg.freeze) frame(dt)
   requestAnimationFrame(loop)
 }
 export const dbg = window.centreStage = { comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get cer() { return cer }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, loadSlam, wearFace, captureFace, cam, scene, gl, frame, daylight, draw: () => { suns(); comp.render() }, get screen() { return screen } }
