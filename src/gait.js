@@ -75,7 +75,7 @@ export class Gait {
     this.g = clamp(((F.R.x - F.L.x) * sin(turn) - (F.R.z - F.L.z) * cos(turn)) / .85, -1, 1) * max(rn, wk) * ss(.2, 1, sp)
     const beat = cos(4 * PI * (this.c - duty / 2)), act = ss(.2, 1, sp); let hip = mix(mix(.855, .885, rn), .955, wk) - (s.low || 0) + act * (rn * -.032 * beat + wk * .014 * beat + (1 - rn) * (1 - wk) * -.012 * beat)
     // the hips can only be as high as both planted legs allow
-    for (const n of 'RL') if (!F[n].sw) { const f = F[n], m = f.m, [hx, hz] = out(m * .09, 0, turn), [fw, up] = roll(f.toe), d = hypot(f.x + sin(f.yaw) * fw - s.x - hx - (s.hx || 0), f.z - cos(f.yaw) * fw - s.z - hz - (s.hz || 0)); hip = min(hip, sqrt(max(.18, mix(.672, .815, wk) - d * d)) + mix(.06, .073, wk) + up) }
+    for (const n of 'RL') if (!F[n].sw) { const f = F[n], m = f.m, [hx, hz] = out(m * .09, 0, turn), [fw, up] = roll(f.toe), d = hypot(f.x + sin(f.yaw) * fw - s.x - hx - (s.hx || 0), f.z - cos(f.yaw) * fw - s.z - hz - (s.hz || 0)); hip = min(hip, sqrt(max(.18, mix(.672, .815, max(wk, .75 * (s.tall || 0))) - d * d)) + mix(.06, .073, max(wk, s.tall || 0)) + up) }
     this.hipY = spring(this.hip, hip, mix(15, 24, wk), dt)
     const sup = (F.R.sw ? 0 : 1) - (F.L.sw ? 0 : 1); this.side = spring(this.sway, sup * mix(.02, .028, wk) * act, 12, dt)
     return this
