@@ -1,0 +1,145 @@
+// The crowd. Twelve dressed people are photographed at load from the 7 angles the court can see, in 6 poses, into an atlas of
+// surface normals and material masks; every seat then draws one, relit live by the stadium's own lights.
+import * as THREE from 'three'
+import { Human } from './human.js'
+import { people } from './people.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+const CW = 176, CH = 288, YAWS = 7, POSES = 6, VARS = 12, COLS = 21, ROWS = 24, W = COLS * CW, H = ROWS * CH
+// world size of the picture and height of its lower edge above the floor, per pose
+const SIT = [.92, 1.5, 0], STAND = [1.36, 2.04, .38]
+const V = (x, y, z) => new THREE.Vector3(x, y, z)
+// g: garment. 0 tee, 1 polo, 2 shirt with buttons and pocket, 3 knitted stripes, 4 checks, 5 floral, 6 zipped jacket, 7 V-neck with trim
+const VARIANTS = [
+  { person: 0, hair: 'short', top: 'none', w: 1.04, g: 1 }, { person: 3, hair: 'long', top: 'none', w: .9, long: 0, b: .93, shades: 1, g: 5 }, { person: 4, hair: 'crop', top: 'panama', w: 1.14, long: 1, shades: 1, g: 2 }, { person: 3, hair: 'ponytail', top: 'cap', w: .88, b: .92, g: 0 },
+  { person: 1, hair: 'curly', top: 'none', w: 1, long: 0, g: 3 }, { person: 3, hair: 'bob', top: 'panama', w: .92, b: .94, shades: 1, g: 7 }, { person: 4, hair: 'none', top: 'none', w: 1.2, long: 1, g: 4 }, { person: 2, hair: 'short', top: 'cap', w: 1.08, shades: 1, g: 1, bare: 1 },
+  { person: 3, hair: 'bob', top: 'none', w: .96, b: .95, long: 1, g: 6 }, { person: 0, hair: 'crop', top: 'none', w: 1.15, b: 1.02, shades: 1, g: 4 }, { person: 2, hair: 'long', top: 'none', w: .9, b: .92, long: 1, g: 3 }, { person: 1, hair: 'crop', top: 'cap', w: 1.05, g: 6, long: 1 },
+]
+// hands resting in different ways so neighbours do not match
+const REST = [[[.1, .72, -.36], [-.1, .7, -.37]], [[.2, .68, -.42], [-.2, .68, -.42]], [[.03, .86, -.27], [-.05, .82, -.25]], [[.12, .8, -.34], [-.02, .77, -.36]], [[.22, .66, -.3], [-.12, .7, -.4]], [[.02, .74, -.42], [-.03, .73, -.43]]]
+function pose(h, k, v) {
+  const p = h.pose, sit = k < 4, r = REST[(v * 5) % 6]; p.kneeR = p.kneeL = null
+  if (sit) {
+    const sp = .1 + (v % 4) * .03; p.hipY = .5; p.hipZ = 0; p.pitch = [.02, .2, -.08, .1, .32, .05][v % 6]; p.roll = ((v * 7) % 5 - 2) * .025; p.yaw = ((v * 3) % 5 - 2) * .06
+    p.footR = V(sp + .04, 0, -.44 + (v % 3) * .06); p.footL = V(-sp - .04, 0, -.42 - (v % 2) * .07); p.kneeR = V(sp, .56, -.6); p.kneeL = V(-sp, .56, -.6)
+    p.handR = V(...r[0]); p.handL = V(...r[1])
+  } else { p.hipY = .93; p.pitch = -.03; p.roll = 0; p.yaw = 0; p.footR = V(.15, 0, 0); p.footL = V(-.15, 0, 0) }
+  p.look = V(0, sit ? .7 : 1.2, -9)
+  if (k === 0) p.look = V(-6.5, .4, -7); if (k === 1) p.look = V(6.5, .4, -7)
+  if (k === 2) { p.handR = V(.13, 1.02, -.36); p.handL = V(-.13, 1.03, -.35) }
+  if (k === 3) { p.handR = V(.035, 1.03, -.38); p.handL = V(-.035, 1.04, -.37) }
+  if (k === 4) { const up = v % 3; p.handR = up === 2 ? V(.05, 1.62, -.32) : V(.34, 2.0, -.12); p.handL = up === 0 ? V(-.33, 1.98, -.14) : up === 1 ? V(-.12, 1.25, -.33) : V(-.05, 1.6, -.33) }
+  if (k === 5) { p.handR = v % 3 === 2 ? V(.15, 1.6, -.32) : V(.27, 2.02, -.2); p.handL = v % 3 === 0 ? V(-.26, 2.02, -.2) : V(-.16, 1.42, -.34) }
+  p.rac = V(-.15, .95, -.25).normalize(); p.leftAxis = V(.15, .95, -.25).normalize(); p.leftOn = 0
+}
+const vert = `#include <common>
+#include <skinning_pars_vertex>
+varying vec3 vN,vP; varying vec2 vU;
+void main(){ vP=position; vU=uv; vec3 objectNormal=normal; vec3 transformed=position;
+#ifdef LONGS
+ if(position.y<.97&&abs(position.x)<.3) transformed+=normal*LEGW*smoothstep(.07,.14,position.y); if(SLEEVE>.5&&position.y>1.&&abs(position.x)>.2) transformed+=normal*.011;
+#endif
+#ifdef USE_SKINNING
+#include <skinbase_vertex>
+#include <skinnormal_vertex>
+#include <skinning_vertex>
+#endif
+vN=normalize((modelViewMatrix*vec4(objectNormal,0.)).xyz); gl_Position=projectionMatrix*modelViewMatrix*vec4(transformed,1.); }`
+const frag = `varying vec3 vN,vP; varying vec2 vU; uniform int pass; uniform float part,lng,garment,bare,mean,hasMap; uniform vec2 seedv; uniform sampler2D map;
+float h3(vec3 p){ p=fract(p*.3183+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float n3(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
+float ln(float d,float w){ return smoothstep(w,w*.45,abs(d)); }
+void main(){ float pt=part, d=1., alt=0.; vec3 n=normalize(vN), q=vP+seedv.xyx; vec4 tx=hasMap>.5?texture2D(map,vU):vec4(1.); float lum=dot(tx.rgb,vec3(.3,.59,.11));
+ if(part==3.&&hasMap>.5&&tx.a<.4) discard;
+ if(part==4.&&tx.a<.6) discard;
+ if(part==2.&&bare<.5&&vP.y<.78) discard;
+ bool sleeve=part==1.&&abs(vP.x)>.2&&abs(vP.x)<.5&&vP.y>1.&&lng>.5, leg=part==1.&&vP.y<.97&&abs(vP.x)<.3&&bare<.5; if(sleeve) pt=0.; if(leg) pt=2.;
+ if(pt==0.){ // garments, drawn in the body's own space so stripes bend round it
+  float along=abs(vP.x)>.2&&vP.y>1.05?abs(vP.x)*.72-vP.y*.7:vP.y, arc=atan(vP.x,-vP.z)*.13; bool front=vP.z<0.&&abs(vP.x)<.19&&part==0.; float weave=.94+.12*n3(q*vec3(420.,300.,420.)); d=weave;
+  float f=abs(n3(q*vec3(15.,9.,15.)+n3(q*7.)*3.)-.5)*2.; d*=.86+.2*f; n=normalize(n+vec3(n3(q*14.+3.)-.5,n3(q*11.+9.)-.5,0.)*(sleeve?.8:.35));
+  float rib=part==0.?vU.x:0., collar=smoothstep(.4,.6,rib)*smoothstep(1.6,1.4,rib), hem=smoothstep(2.4,2.8,rib)*.6, cuff=smoothstep(1.4,1.6,rib)*smoothstep(2.6,2.4,rib);
+  if(garment==1.){ alt=max(collar,cuff); if(front&&vP.y>1.33){ d*=1.-.4*ln(abs(vP.x)-.016,.0035); d*=1.-.6*step(length(vec2(vP.x,mod(vP.y,.045)-.02)),.006); } }
+  if(garment==2.){ if(front){ d*=1.-.35*ln(abs(vP.x)-.018,.0035); alt=step(length(vec2(vP.x,mod(vP.y,.075)-.03)),.0065); vec2 pk=abs(vec2(vP.x+.085,vP.y-1.335))-vec2(.042,.05); float b=max(pk.x,pk.y); d*=1.-.35*ln(b,.004); } d*=1.+.12*collar;  }
+  if(garment==3.){ alt=smoothstep(.42,.5,abs(fract(along*15.)-.5)*2.*.5+.25); d*=.93+.14*step(.5,fract(along*300.)); }
+  if(garment==4.){ float a=step(.5,fract(along*17.)), b=step(.5,fract(arc*17.+(sleeve?vP.y*12.:0.))); alt=(a+b)*.42; d*=1.-.25*ln(fract(along*17.)-.25,.05)-.25*ln(fract(arc*17.)-.25,.05); }
+  if(garment==5.){ vec3 c=q*26.; vec3 i=floor(c); vec3 o=fract(c)-.5-(vec3(h3(i),h3(i+7.),h3(i+3.))-.5)*.5; float a=atan(o.y,o.x+o.z), rr=length(o); alt=smoothstep(.42,.34,rr/(.72+.28*cos(a*5.)))*step(.35,h3(i+11.)); d*=1.-.45*smoothstep(.12,.07,rr)*alt; }
+  if(garment==6.){ if(front) alt=ln(vP.x,.007); d*=1.-.35*ln(abs(vP.x)-.165+(vP.y-1.3)*.1,.004)*step(1.1,vP.y); d*=.9+.1*step(.5,fract(along*22.)); alt=max(alt,collar*.8); }
+  if(garment==7.){ alt=max(collar,cuff); if(front) alt=max(alt,ln((1.5-vP.y)*.55-abs(vP.x),.008)*step(1.36,vP.y)); }
+  if(garment==0.){ if(part==0.){ alt=step(abs(vP.y-1.3),.034)*step(.007,abs(vP.y-1.3)); } d*=1.-.12*collar; }
+  d*=(1.-.25*hem)*(1.-.14*collar); }
+ if(pt==2.){ float f=abs(n3(q*vec3(15.,7.,15.)+n3(q*7.)*3.)-.5)*2.; d=(.74+.34*f)*(.93+.14*n3(q*vec3(500.,120.,500.))); d*=1.-.25*ln(abs(vP.x)-.2,.006); n=normalize(n+vec3(n3(q*14.+3.)-.5,n3(q*11.+9.)-.5,0.)*.75); }
+ if(pt==1.) d=clamp(pow(lum/max(mean,.05),1.15),.1,1.35);
+ if(part==3.) d=hasMap>.5?.35+1.5*lum:.8;
+ if(part==7.){ if(tx.a<.35) discard; d=.45; }
+ if(part==4.) d=.25+lum; if(part==8.) d=.05; if(part==6.){ pt=0.; alt=1.; d=.35+.75*tx.r/.56*.8; } if(part==5.){ pt=0.; alt=1.; d=.9+.12*n3(q*260.); }
+ if(pass==0){ vec3 w=pt==0.?vec3(1,0,0):pt==1.?vec3(0,1,0):pt==2.?vec3(0,0,1):vec3(0); gl_FragColor=vec4(w,1.); }
+ else { d*=.66+.34*smoothstep(-.8,.5,n.y); gl_FragColor=vec4(n.xy*.5+.5,clamp(d*.62,0.,1.),clamp(alt,0.,1.)); } }`
+let atlas = null
+export function crowdAtlas(gl) {
+  if (atlas) return atlas
+  const opt = { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 }
+  const out = [0, 1].map(() => new THREE.WebGLRenderTarget(W, H, opt)), tile = new THREE.WebGLRenderTarget(YAWS * CW, POSES * CH, { samples: 4 })
+  const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 20), keep = { ac: gl.autoClear, rt: gl.getRenderTarget(), c: gl.getClearColor(new THREE.Color()), a: gl.getClearAlpha(), sh: gl.shadowMap.enabled }
+  gl.shadowMap.enabled = false; gl.autoClear = false; gl.setClearColor(0, 0)
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: tile.texture } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main(){ gl_FragColor=texture2D(t,v); }' })), qs = new THREE.Scene(), qc = new THREE.Camera(); qs.add(quad); quad.frustumCulled = false
+  const lens = x => new THREE.SphereGeometry(1, 14, 8).scale(.0235, .0185, .009).translate(x, 0, 0), bar = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), shade = mergeGeometries([lens(-.031), lens(.031), bar(.022, .004, .005, 0, .006, -.002), bar(.004, .006, .1, -.069, .006, .05), bar(.004, .006, .1, .069, .006, .05), bar(.018, .005, .006, -.06, .006, .002), bar(.018, .005, .006, .06, .006, .002)])
+  for (let v = 0; v < VARS; v++) {
+    const o = VARIANTS[v], h = new Human({ hair: o.hair, top: o.top, build: o.b || 1, person: o.person, cuff: false }); h.racquet.visible = false; h.root.scale.x *= o.w; h.root.scale.z *= o.w; scene.add(h.group)
+    if (o.shades) { const e = people.eyeAt(o.person), nk = h.skel.boneInverses[11].elements; const g = new THREE.Mesh(shade, new THREE.MeshBasicMaterial()); g.position.set(0, e.y + nk[13], e.z + nk[14] - .014); g.userData.part = 8; h.head.add(g) }
+    const mats = []
+    h.group.traverse(m => {
+      if (!m.isMesh) return; const part = m.userData.part ?? 1, map = m.material.map || null, me = map?.userData.mean, lash = part === 3 && !m.material.alphaTest; m.material.dispose()
+      m.material = new THREE.ShaderMaterial({ defines: part === 1 ? { LONGS: 1, LEGW: o.bare ? '0.' : '.024', SLEEVE: o.long ? '1.' : '0.' } : {}, side: part === 3 ? THREE.DoubleSide : THREE.FrontSide, vertexShader: vert, fragmentShader: frag, uniforms: { pass: { value: 0 }, part: { value: lash ? 7 : part }, lng: { value: o.long || 0 }, garment: { value: o.g }, bare: { value: o.bare || 0 }, map: { value: map }, hasMap: { value: map ? 1 : 0 }, mean: { value: me ? me.r * .3 + me.g * .59 + me.b * .11 : .4 }, seedv: { value: new THREE.Vector2(v * 1.7, v * .9) } } }); mats.push(m.material)
+    })
+    for (let pass = 0; pass < 2; pass++) {
+      mats.forEach(m => m.uniforms.pass.value = pass); gl.setRenderTarget(tile); tile.scissorTest = false; tile.viewport.set(0, 0, tile.width, tile.height); gl.setRenderTarget(tile); gl.clear()
+      for (let k = 0; k < POSES; k++) {
+        pose(h, k, v); h.apply(); const [w, hh, y0] = k < 4 ? SIT : STAND; cam.left = -w / 2; cam.right = w / 2; cam.bottom = y0; cam.top = y0 + hh; cam.updateProjectionMatrix()
+        for (let i = 0; i < YAWS; i++) { const a = (i - 3) * Math.PI / 6; cam.position.set(-Math.sin(a) * 6, .5, -Math.cos(a) * 6); cam.lookAt(0, .5, 0); cam.position.y = 0; tile.viewport.set(i * CW, k * CH, CW, CH); gl.setRenderTarget(tile); gl.render(scene, cam) }
+      }
+      const t = out[pass]; t.viewport.set((v % 3) * YAWS * CW, Math.floor(v / 3) * POSES * CH, YAWS * CW, POSES * CH)
+      if (v === VARS - 1) t.texture.generateMipmaps = true
+      gl.setRenderTarget(t); gl.render(qs, qc)
+    }
+    scene.remove(h.group); mats.forEach(m => m.dispose())
+  }
+  tile.dispose(); gl.autoClear = keep.ac; gl.shadowMap.enabled = keep.sh; gl.setClearColor(keep.c, keep.a); gl.setRenderTarget(keep.rt)
+  return atlas = out.map(t => t.texture)
+}
+export const crowdU = { time: { value: 0 }, cheer: { value: 0 }, ball: { value: V(0, 0, 0) }, clap: { value: 0 } }
+export function crowdMaterial(gl, night) {
+  const [mask, norm] = crowdAtlas(gl), m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaToCoverage: true })
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uT: crowdU.time, uCheer: crowdU.cheer, uBall: crowdU.ball, uClap: crowdU.clap, tM: { value: mask }, tN: { value: norm }, uDim: { value: night ? .5 : 1 } })
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+attribute vec3 cShirt,cSkin,cPants,cHair,cAlt; attribute vec4 info; uniform float uT,uCheer,uClap; uniform vec3 uBall;
+varying vec2 vQ; varying vec4 vCell; varying float vMix,vPat,vH; varying vec3 vRt,vFw; varying vec3 cS,cK,cP,cH,cA;`)
+      .replace('#include <beginnormal_vertex>', `
+vec3 wp=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz; vec3 toC=cameraPosition-wp; toC.y=0.; toC=normalize(toC); vec3 rt=vec3(toC.z,0.,-toC.x);
+float sd=info.y, flip=info.w; vec3 objectNormal=toC;`)
+      .replace('#include <begin_vertex>', `
+float ph=uT+sd*37.; float stand=step(sd*.92+.04,uCheer); float clapping=step(fract(sd*3.7)*.96+.02,uClap);
+// heads follow the ball from side to side, each with their own reaction time
+vec3 rgt=vec3(cos(info.x),0.,-sin(info.x)); float side=dot(uBall-wp,rgt)*flip; float wand=step(.93,fract(sd*91.+floor(uT*.13+sd*9.)*.37)); float lookR=step(sin(sd*50.)*1.6,wand>.5?-side:side);
+float pose=stand>.5?4.+step(.5,fract(uT*(1.6+fract(sd*5.)*.9)+sd*9.)):clapping>.5?2.+step(.5,fract(uT*(3.2+fract(sd*7.)*1.3)+sd*13.)):lookR;
+vec3 S=pose<3.5?vec3(${SIT.join(',')}):vec3(${STAND.map(v => v.toFixed(2)).join(',')}); 
+float a=atan(-toC.x,-toC.z)-info.x; a=mod(a+3.14159,6.28318)-3.14159; a*=flip; float yi=clamp(a/.5236+3.,0.,5.999); float y0=floor(yi), y1=y0+1.; vMix=smoothstep(.44,.56,yi-y0);
+vec2 base=vec2(mod(info.z,3.)*${YAWS}.,floor(info.z/3.)*${POSES}.+pose); vCell=vec4(base.x+y0,base.y,base.x+y1,base.y);
+vQ=vec2(uv.x,uv.y); if(flip<0.) vQ.x=1.-vQ.x;
+float sway=sin(uT*(.5+sd*.6)+sd*60.)*.012+(stand>.5?sin(ph*5.)*.025:0.); float bob=stand>.5?abs(sin(ph*5.2))*.06:sin(ph*1.1)*.004;
+vec3 transformed=rt*((uv.x-.5)*S.x+sway*uv.y)+vec3(0.,S.z+uv.y*S.y+bob,0.)+toC*(pose<3.5?mix(.42,.05,smoothstep(.12,.42,uv.y)):uv.y*.05);
+vRt=rt*flip; vFw=toC; vH=S.z+uv.y*S.y; vPat=fract(sd*17.3); cS=cShirt;cK=cSkin;cP=cPants;cH=cHair;cA=cAlt;`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec2 vQ; varying vec4 vCell; varying float vMix,vPat,vH; varying vec3 vRt,vFw; varying vec3 cS,cK,cP,cH,cA; uniform sampler2D tM,tN; uniform float uDim; vec4 nT;
+vec4 cell(sampler2D t,vec2 c,vec2 dx,vec2 dy){ vec2 q=clamp(vQ,.012,.988); return textureGrad(t,(c+q)/vec2(${COLS}.,${ROWS}.),dx,dy); }`)
+      .replace('#include <color_fragment>', `
+vec2 sc=vec2(${COLS}.,${ROWS}.); vec2 dx=dFdx(vQ)/sc*.72, dy=dFdy(vQ)/sc*.72;
+vec4 mk=mix(cell(tM,vCell.xy,dx,dy),cell(tM,vCell.zw,dx,dy),vMix); nT=mix(cell(tN,vCell.xy,dx,dy),cell(tN,vCell.zw,dx,dy),vMix);
+float al=mk.a; if(al<.12) discard; mk/=al; nT/=al; 
+float pat=nT.a;
+vec3 sh=mix(cS,cA,pat); float ot=max(0.,1.-mk.r-mk.g-mk.b);
+vec3 col=(sh*mk.r+cK*mk.g+cP*mk.b+cH*ot)*nT.b*1.62; col*=.5+.5*smoothstep(.3,.95,vH); diffuseColor=vec4(col*uDim,clamp((al-.12)/.7,0.,1.));`)
+      .replace('#include <normal_fragment_begin>', `vec2 nq=nT.xy*2.-1.; vec3 wn=normalize(vRt*nq.x+vec3(0.,nq.y,0.)+vFw*sqrt(max(.03,1.-dot(nq,nq)))); vec3 normal=normalize((viewMatrix*vec4(wn,0.)).xyz); vec3 nonPerturbedNormal=normal;`)
+  }
+  m.customProgramCacheKey = () => 'crowd' + night
+  return m
+}

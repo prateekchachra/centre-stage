@@ -1,0 +1,3 @@
+// Joints of the Blender person (blender/build.py), right side, in game space: metres, y up, facing -z.
+export const RIG = {"sh": [0.2082, 1.4482, -0.021], "el": [0.3821, 1.249, -0.0198], "wr": [0.5194, 1.1179, -0.2147], "hip": [0.1119, 0.9757, 0.0045], "kn": [0.1519, 0.5257, -0.0304], "an": [0.202, 0.0746, -0.0162], "neck": [-0.0, 1.5542, -0.0142], "skull": [-0.0, 1.6534, -0.0472], "grip": {"k": [-0.3829, 0.4469, -0.8085], "fwd": [0.4289, -0.4735, -0.7693], "palm": [-0.7497, -0.6617, -0.0107], "c": [0.5368, 1.0445, -0.2845]}}
+export const BONES = ["pelvis", "spine", "chest", "uaR", "faR", "uaL", "faL", "thR", "shR", "thL", "shL", "head", "handR", "handL", "footR", "footL", "twR", "twL"]

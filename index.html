@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Centre Stage: camera tennis</title>
+<link rel="stylesheet" href="/src/ui.css">
+</head>
+<body data-screen="load">
+<canvas id="gl"></canvas>
+
+<div id="load"><div class="drop" aria-hidden="true"><i></i><div class="up"><div class="sq"><div class="reel"><img src="/people/ball.webp" alt=""></div></div></div></div><b>Opening the gates</b><span id="loadmsg">Seating the crowd…</span></div>
+
+<main id="menu" class="screen">
+  <header><h1>Centre Stage</h1><p>Stand up. Your body is the controller.</p></header>
+  <nav id="slams" aria-label="Choose a Grand Slam"></nav>
+  <footer><button class="go" id="toPlayer">Play here</button><p id="venue"></p></footer>
+</main>
+
+<section id="player" class="screen panel" aria-label="Create your player">
+  <h2>Your player</h2>
+  <div class="row two"><label>Umpire calls you<select id="p-title"><option value="">Name only</option><option>Mr</option><option>Ms</option></select></label><label>Name<input id="p-name" maxlength="16" autocomplete="off"></label></div>
+  <div class="face">
+    <button id="faceBtn">Use my face</button><button id="faceDel" class="quiet" hidden>Remove my face</button>
+    <p>Taken with your camera, built into your player here, and saved only in this browser.</p>
+  </div>
+  <div class="row two"><label>Face<select id="p-person"><option value="0">One</option><option value="1">Two</option><option value="2">Three</option><option value="3">Four</option><option value="4">Five</option></select></label><label>Eyes<select id="p-eyes"><option value="brown">Brown</option><option value="blue">Blue</option><option value="green">Green</option></select></label></div>
+  <div class="row two"><label>Hair<select id="p-hair"><option value="short">Short</option><option value="crop">Slicked back</option><option value="curly">Curly</option><option value="bob">Bob</option><option value="long">Long</option><option value="ponytail">Ponytail</option><option value="none">Shaved</option></select></label>
+  <label>On your head<select id="p-top"><option value="band">Headband</option><option value="cap">Cap</option><option value="none">Nothing</option></select></label></div>
+  <div class="swatches"><label>Skin<input type="color" id="p-skin"></label><label>Hair<input type="color" id="p-hairColor"></label><label>Shirt<input type="color" id="p-shirt"></label><label>Shorts<input type="color" id="p-shorts"></label><label>Shoes<input type="color" id="p-shoes"></label><label>Headwear<input type="color" id="p-topColor"></label><label>Racquet<input type="color" id="p-racquet"></label></div>
+  <fieldset><legend>Racquet hand</legend><div class="seg" id="p-hand"><button data-v="0">Right</button><button data-v="1">Left</button></div></fieldset>
+  <fieldset><legend>Backhand</legend><div class="seg" id="p-bh"><button data-v="two">Two-handed</button><button data-v="one">One-handed</button></div></fieldset>
+  <footer><button class="quiet" data-go="menu">Back</button><button class="go" data-go="match">Next</button></footer>
+</section>
+
+<section id="match" class="screen panel" aria-label="Match setup">
+  <h2>The match</h2>
+  <div class="row two"><label>Umpire calls them<select id="o-title"><option>Mr</option><option>Ms</option><option value="">Name only</option></select></label><label>Opponent<input id="o-name" maxlength="16" autocomplete="off"></label></div>
+  <fieldset><legend>Session</legend><div class="seg" id="o-session"><button data-v="morning">Morning</button><button data-v="evening">Evening</button><button data-v="night">Night</button></div></fieldset>
+  <fieldset><legend>Level</legend><div class="seg" id="o-level"><button data-v="easy">Club</button><button data-v="normal">Tour</button><button data-v="hard">Champion</button></div></fieldset>
+  <fieldset><legend>Length</legend><div class="seg" id="o-mode"><button data-v="tiebreak">Tie-break</button><button data-v="short">First to 3</button><button data-v="full">Full set</button></div></fieldset>
+  <label class="slide">Who the crowd is behind<input type="range" id="o-support" min="0" max="100"><span><i id="sup-o">Opponent</i><b id="sup-t"></b><i>You</i></span></label>
+  <button class="quiet" id="hear">Hear the crowd when you win a point</button>
+  <label class="check"><input type="checkbox" id="o-voice"> Umpire speaks out loud</label>
+  <footer><button class="quiet" data-go="player">Back</button><button class="go" id="useCam">Play with my camera</button></footer>
+  <button class="link" id="useMouse">Play with mouse and keyboard instead</button>
+  <p class="keys">Mouse aims. Left click or Space hits a forehand, right click or B a backhand. Hold Shift for power, W topspin, S slice, E drop shot, Q lob.</p>
+</section>
+
+<section id="setup" class="screen" aria-label="Camera check">
+  <div class="mirror"><canvas id="cam" width="640" height="480"></canvas></div>
+  <div class="check-text"><h2 id="setupTitle">Starting your camera</h2><p id="setupText">Allow camera access when your browser asks. Video is read on this computer and is never uploaded.</p>
+  <ul id="moves" hidden><li><b>Return</b> Forehand or backhand, whichever side the ball comes to. Take the racquet back early, then swing through as the ring closes.</li><li><b>Feet</b> Split step as they hit, then step toward the ball. Flat feet leave you late.</li><li><b>First serve</b> Chip it back with a short block. Full swings are for second serves.</li><li><b>Serve</b> Lift your free arm to toss, reach up, and swing down through the ball.</li><li><b>Spin</b> Brush up for topspin, carve down for a slice, and carve down gently for a drop shot.</li><li><b>Power</b> Swing hard with clean timing for a winner. Mistime it and it goes out or into the net.</li><li><b>Aim</b> Swing early to go across court, late to go down the line. Leaning helps.</li><li><b>Challenge</b> Raise both hands after a close call.</li></ul>
+  <button class="quiet" id="setupBack">Back</button></div>
+</section>
+
+<section id="hud" class="screen" aria-label="Match">
+  <div id="bug"><div class="r"><i></i><span class="n"></span><b class="g"></b><b class="p"></b></div><div class="r"><i></i><span class="n"></span><b class="g"></b><b class="p"></b></div></div>
+  <div id="speed"><b></b><span>km/h</span><em></em></div>
+  <div id="call" role="status"></div><div id="banner"></div>
+  <div id="prompt"></div>
+  <div id="ump"><span>Umpire</span><p></p></div>
+  <div id="verdict"></div>
+  <canvas id="mini" width="320" height="240"></canvas>
+  <div id="power"><i></i></div>
+  <button id="quit" class="quiet">Leave match</button>
+</section>
+
+<section id="result" class="screen panel"><h2 id="resTitle"></h2><p id="resScore"></p><table id="resStats"></table><footer><button class="quiet" id="resMenu">Choose another Slam</button><button class="go" id="again">Play again</button></footer></section>
+
+<dialog id="faceDlg"><h2>Your face</h2><div class="mirror oval"><canvas id="faceCam" width="640" height="480"></canvas></div><p id="faceMsg">Look straight at the camera in even light, with hair off your forehead.</p><footer><button class="quiet" id="faceCancel">Cancel</button><button class="go" id="faceSnap" disabled>Take photo</button></footer></dialog>
+<script type="module" src="/src/main.js"></script>
+</body></html>

@@ -1,0 +1,279 @@
+"""Builds the game's people in Blender with MPFB: body, eyes, brows, lashes, hair, shoes, and cloth-simulated kit.
+Usage: blender -b -P build.py -- <unpacked makehuman_system_assets_cc0 folder> <output folder>"""
+import bpy, addon_utils, sys, json, importlib, os, math
+import numpy as np
+from mathutils import Vector, Matrix, Quaternion
+PACK, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
+os.makedirs(OUT, exist_ok=True)
+addon_utils.enable("bl_ext.user_default.mpfb", default_set=False)
+svc = lambda m, c: getattr(importlib.import_module("bl_ext.user_default.mpfb.services." + m), c)
+HS, TS = svc('humanservice', 'HumanService'), svc('targetservice', 'TargetService')
+for o in list(bpy.data.objects): bpy.data.objects.remove(o)
+C = bpy.context
+def active(o):
+    for x in C.selected_objects: x.select_set(False)
+    o.select_set(True); C.view_layer.objects.active = o
+def apply_mods(o):
+    active(o)
+    for m in list(o.modifiers): bpy.ops.object.modifier_apply(modifier=m.name)
+def coords(o): a = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get('co', a); return a.reshape(-1, 3)
+def setco(o, a): o.data.vertices.foreach_set('co', a.ravel()); o.data.update()
+def group(o, n):
+    i = o.vertex_groups[n].index; w = np.zeros(len(o.data.vertices))
+    for v in o.data.vertices:
+        for g in v.groups:
+            if g.group == i: w[v.index] = g.weight
+    return w
+
+# ---- the people: same topology, different faces ---------------------------------------------------
+find = lambda kind, name: next(os.path.join(r, f) for r, _, fs in os.walk(os.path.join(PACK, kind, name)) for f in fs if f.endswith('.mhclo'))
+ATHLETE = dict(gender=1.0, age=.5, muscle=.74, weight=.44, proportions=.8, height=.56)
+FACES = [dict(race={'asian': .1, 'caucasian': .8, 'african': .1}), dict(race={'asian': .05, 'caucasian': .15, 'african': .8}), dict(race={'asian': .9, 'caucasian': .1, 'african': .0}), dict(race={'asian': .1, 'caucasian': .8, 'african': .1}, gender=.04, muscle=.5), dict(race={'asian': .1, 'caucasian': .85, 'african': .05}, age=.86, weight=.6)]
+DETAIL = [{'chin/chin-prominent-incr': .25, 'nose/nose-scale-horiz-decr': .2}, {}, {}, {}, {}]
+HEADPARTS = [('eyes', 'eyes', 'high-poly', 'Eyes'), ('brow', 'eyebrows', 'eyebrow001', 'Eyebrows'), ('lash', 'eyelashes', 'eyelashes02', 'Eyelashes'), ('hair_short', 'hair', 'short02', 'Hair'), ('hair_crop', 'hair', 'short04', 'Hair'), ('hair_curly', 'hair', 'afro01', 'Hair'), ('hair_long', 'hair', 'long01', 'Hair'), ('hair_ponytail', 'hair', 'ponytail01', 'Hair'), ('hair_bob', 'hair', 'bob01', 'Hair')]
+def person(k):
+    mac = TS.get_default_macro_info_dict(); mac.update(ATHLETE); mac.update(FACES[k])
+    b = HS.create_human(mask_helpers=False, detailed_helpers=True, macro_detail_dict=mac, scale=.1)
+    for n, v in DETAIL[k].items():
+        try: TS.load_target(b, TS.target_full_path(n.split('/')[-1]), weight=v, name=n.split('/')[-1])
+        except Exception as e: print('no target', n, repr(e)[:90])
+    p = {}
+    for key, kind, name, typ in HEADPARTS + ([('shoes', 'clothes', SHOE, 'Clothes')] if k == 0 else []): p[key] = HS.add_mhclo_asset(find(kind, name), b, asset_type=typ, subdiv_levels=0, material_type='MAKESKIN')
+    return b, p
+SHOE = 'shoes06'
+def freeze(o):
+    active(o)
+    if o.data.shape_keys: bpy.ops.object.shape_key_remove(all=True, apply_mix=True)
+    dep = C.evaluated_depsgraph_get()
+    for m in list(o.modifiers):
+        if m.type != 'ARMATURE': o.modifiers.remove(m)
+    dep.update(); me = o.evaluated_get(dep).to_mesh(); a = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', a); assert len(a) == len(o.data.vertices) * 3; setco(o, a.reshape(-1, 3))
+    for m in list(o.modifiers): o.modifiers.remove(m)
+    mw = o.matrix_world.copy(); o.parent = None; o.data.transform(mw); o.matrix_world = Matrix()
+others = []
+for k in range(1, len(FACES)):
+    b, p = person(k); C.view_layer.update()
+    for o in [b] + list(p.values()): freeze(o)
+    others.append((b, p))
+body, parts = person(0)
+HS.add_builtin_rig(body, 'game_engine', import_weights=True); rig = body.parent
+C.view_layer.update()
+
+# ---- close the hands ---------------------------------------------------------------------------
+active(rig); bpy.ops.object.mode_set(mode='POSE')
+def curl(name, deg, axis):
+    b = rig.pose.bones[name]; b.rotation_mode = 'QUATERNION'; m = b.bone.matrix_local.to_3x3()
+    b.rotation_quaternion = Quaternion(m.inverted() @ axis, math.radians(deg)) @ b.rotation_quaternion
+H = lambda n: rig.data.bones[n].head_local.copy()
+grips = {}; flipv = lambda v: Vector((-v.x, v.y, v.z)); flipa = lambda a: Vector((a.x, -a.y, -a.z)) # a mirrored rotation axis
+k = (H('index_01_r') - H('pinky_01_r')).normalized(); fwd = (H('middle_01_r') - H('hand_r')).normalized(); palm = k.cross(fwd).normalized()
+bend = rig.data.bones['middle_03_r'].tail_local - H('middle_01_r'); palm = palm if palm.dot(bend - fwd * bend.dot(fwd)) > 0 else -palm
+ax = fwd.cross(palm).normalized(); tx = (H('thumb_02_r') - H('thumb_01_r')).normalized(); ta = tx.cross(palm).normalized()
+for s_, A in (('r', lambda a: a), ('l', flipa)):
+    for f, a in [('index', (50, 70, 42)), ('middle', (60, 76, 45)), ('ring', (65, 78, 45)), ('pinky', (66, 76, 45))]:
+        for i, d in enumerate(a): curl(f'{f}_0{i + 1}_{s_}', d, A(ax))
+    curl(f'thumb_01_{s_}', 22, A(ta)); curl(f'thumb_01_{s_}', 20, A(fwd if fwd.cross(tx).dot(palm) > 0 else -fwd)); curl(f'thumb_02_{s_}', 24, A(ta)); curl(f'thumb_03_{s_}', 34, A(ta))
+c = (H('index_01_r') + H('pinky_01_r')) / 2 + palm * .031 - fwd * .012
+grips['r'] = dict(k=k, fwd=fwd, palm=palm, c=c); grips['l'] = {n: flipv(v) for n, v in grips['r'].items()}
+bpy.ops.object.mode_set(mode='OBJECT'); C.view_layer.update()
+for o in [body] + list(parts.values()): freeze(o)
+joints = {b.name: [*b.head_local] for b in rig.data.bones}
+for s in 'lr': joints['grip_' + s] = {k: [*v] for k, v in grips[s].items()}
+
+# ---- the kit: real panels cut round the body, then draped -----------------------------------------
+import bmesh
+base = coords(body); isbody = group(body, 'body') > .5
+full = body.copy(); full.data = body.data.copy(); C.collection.objects.link(full); full.name = 'collider'
+bm = bmesh.new(); bm.from_mesh(full.data); bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not isbody[v.index]], context='VERTS'); bm.to_mesh(full.data); bm.free()
+full.modifiers.new('c', 'COLLISION'); full.collision.thickness_outer = .003; full.collision.cloth_friction = 9
+ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
+SH, EL = Vector(joints['upperarm_l']), Vector(joints['lowerarm_l']); AD = (EL - SH).normalized(); AL = (EL - SH).length
+def armT(co): return (np.stack([np.abs(co[:, 0]), co[:, 1], co[:, 2]], 1) - np.array(SH)) @ np.array(AD) / AL
+NK = joints['neck_01']; skinco = coords(full)
+def tube(z0, z1, ease, sel, n=72, step=.02): # rings that wrap the body's outline and let it out
+    zs = np.arange(z0, z1 + 1e-6, step); rings = []
+    for z in zs:
+        p = skinco[(np.abs(skinco[:, 2] - z) < .022) & sel(skinco)][:, :2]; c = np.array([(p[:, 0].min() + p[:, 0].max()) / 2, (p[:, 1].min() + p[:, 1].max()) / 2]); a = np.arange(n) / n * math.tau; d = np.stack([np.cos(a), np.sin(a)], 1)
+        h = np.array([(p - c) @ q for q in d]).max(1); hs = np.array([h[i] for i in range(n)]) # support function of the outline
+        r = np.array([min(hs[(i + k) % n] / max(.2, math.cos(k / n * math.tau)) for k in range(-12, 13)) for i in range(n)]) # its convex hull, as radii
+        rings.append((c, d, r + ease(z), z))
+    vs = [(*(c + d[i] * r[i]), z) for c, d, r, z in rings for i in range(n)]; m = len(rings)
+    fs = [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(m - 1) for i in range(n)] + [tuple(range(n))[::-1], tuple((m - 1) * n + i for i in range(n))]
+    return vs, fs
+def solid(name, tubes, region, puff, voxel): # fuse body and tubes, then remesh into even cloth
+    o = full.copy(); o.data = full.data.copy(); o.name = name; C.collection.objects.link(o); o.modifiers.clear(); o.vertex_groups.clear(); o.data.materials.clear()
+    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not region(v.co)], context='VERTS')
+    bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0); bm.normal_update()
+    for v, q in [(v, v.co + v.normal * puff) for v in bm.verts]: v.co = q
+    for vs, fs in tubes:
+        nv = [bm.verts.new(v) for v in vs]
+        for f in fs: bm.faces.new([nv[i] for i in f])
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4]); bm.to_mesh(o.data); bm.free(); active(o)
+    m = o.modifiers.new('r', 'REMESH'); m.mode = 'VOXEL'; m.voxel_size = voxel; m = o.modifiers.new('s', 'SMOOTH'); m.factor = .5; m.iterations = 16; apply_mods(o); return o
+def cut(o, planes): # (point, outward normal, which vertices this scissor may touch)
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    for p, n, where in planes:
+        p, n = Vector(p), Vector(n).normalized(); near = [f for f in bm.faces if where(f.calc_center_median())]; g = list({v for f in near for v in f.verts}) + list({e for f in near for e in f.edges}) + near
+        bmesh.ops.bisect_plane(bm, geom=g, plane_co=p, plane_no=n, dist=1e-5); bmesh.ops.delete(bm, geom=[v for v in bm.verts if where(v.co) and (v.co - p).dot(n) > 1e-4], context='VERTS')
+    bm.to_mesh(o.data); bm.free()
+def drape(o, pin, frames, bend=.25):
+    vg = o.vertex_groups.new(name='pin'); co = coords(o)
+    for i, w in enumerate(pin(co)):
+        if w > .01: vg.add([i], float(min(1, w)), 'REPLACE')
+    c = o.modifiers.new('cloth', 'CLOTH'); s = c.settings; s.quality = 8; s.mass = .14; s.tension_stiffness = 30; s.compression_stiffness = 18; s.shear_stiffness = 8; s.bending_stiffness = bend; s.air_damping = 2
+    s.vertex_group_mass = 'pin'; s.pin_stiffness = 1; k = c.collision_settings; k.collision_quality = 3; k.distance_min = .003; k.use_self_collision = False; c.point_cache.frame_end = frames + 2
+    for f in range(1, frames + 1): C.scene.frame_set(f)
+    apply_mods(o); C.scene.frame_set(1)
+def finish(o, bands): # turned edges: extrude each opening a little, so hems and the collar have body
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.normal_update(); lay = bm.verts.layers.float.new('edge')
+    for kind, where, steps in bands:
+        ring = [e for e in bm.edges if e.is_boundary and where((e.verts[0].co + e.verts[1].co) / 2)]
+        for up, inw in steps:
+            vs = {v for e in ring for v in e.verts}; dirs = {}
+            for v in vs:
+                inner = [e.other_vert(v).co for e in v.link_edges if not e.is_boundary]; d = (v.co - sum(inner, Vector()) / max(1, len(inner))) if inner else v.normal.copy(); t = [e.other_vert(v).co for e in v.link_edges if e.is_boundary]
+                if len(t) == 2: a = (t[0] - t[1]).normalized(); d = d - a * d.dot(a)
+                dirs[v] = (d.normalized(), v.normal.copy())
+            nbr = {v: [e.other_vert(v) for e in v.link_edges if e.is_boundary and e.other_vert(v) in dirs] for v in vs}
+            for _ in range(6): dirs = {v: ((dirs[v][0] * 2 + sum((dirs[w][0] for w in nbr[v]), Vector())).normalized(), (dirs[v][1] * 2 + sum((dirs[w][1] for w in nbr[v]), Vector())).normalized()) for v in vs}
+            r = bmesh.ops.extrude_edge_only(bm, edges=ring); nv = [g for g in r['geom'] if isinstance(g, bmesh.types.BMVert)]; old = {tuple(round(c, 6) for c in v.co): v for v in vs}
+            for v in nv: v[lay] = {'neck': 1., 'sleeve': 2., 'hem': 3.}[kind]
+            for v in nv: d, nn = dirs[old[tuple(round(c, 6) for c in v.co)]]; v.co += d * up - nn * inw
+            ring = [e for e in r['geom'] if isinstance(e, bmesh.types.BMEdge) and e.verts[0] in set(nv) and e.verts[1] in set(nv)]
+            bm.normal_update()
+    bm.to_mesh(o.data); bm.free()
+    for p in o.data.polygons: p.use_smooth = True
+    print('GARMENT', o.name, len(o.data.vertices))
+def largest(o): # drop loose scraps: keep only the biggest connected piece
+    bm = bmesh.new(); bm.from_mesh(o.data); left = set(bm.verts); best = []
+    while left:
+        st = [left.pop()]; got = list(st)
+        while st:
+            for e in st.pop().link_edges:
+                for w in e.verts:
+                    if w in left: left.discard(w); st.append(w); got.append(w)
+        best = max(best, got, key=len)
+    keep = set(best); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v not in keep], context='VERTS'); bm.to_mesh(o.data); bm.free()
+def tidy(o, near=.0045, rounds=6): # weld slivers left by the scissors and even out each edge
+    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm, verts=[v for v in bm.verts if v.is_boundary or any(e.other_vert(v).is_boundary for e in v.link_edges)], dist=near)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS'); bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=1e-4)
+    for _ in range(rounds):
+        q = {v: sum((e.other_vert(v).co for e in v.link_edges if e.is_boundary), Vector()) / 2 for v in bm.verts if v.is_boundary and sum(e.is_boundary for e in v.link_edges) == 2}
+        for v, c in q.items(): v.co = v.co.lerp(c, .5)
+    bm.to_mesh(o.data); bm.free()
+# shorts first, then the shirt falls over them
+leg = lambda s: (lambda p: (p[:, 0] * s > .004) & (np.abs(p[:, 0]) < .36) & (p[:, 2] < .84)); hip = lambda p: np.abs(p[:, 0]) < .26
+shorts = solid('shorts', [tube(.86, 1.06, lambda z: .009, hip)] + [tube(.54, .82, lambda z: .016 + .034 * float(ss(.84, .6, z)), leg(s)) for s in (1, -1)], lambda c: .52 < c.z < 1.09 and abs(c.x) < .36 and not (c.z > .8 and abs(c.x) > .3), .011, .0095)
+cut(shorts, [((0, 0, 1.03), (0, 0, 1), lambda c: True), ((0, 0, .605), (0, -.05, -1), lambda c: True)])
+largest(shorts); tidy(shorts)
+drape(shorts, lambda co: ss(.965, 1.0, co[:, 2]), 34)
+tidy(shorts, .003, 4)
+finish(shorts, [('hem', lambda c: c.z < .75, [(.0, .0022), (-.014, .0004)])])
+shorts.modifiers.new('c', 'COLLISION'); shorts.collision.thickness_outer = .003
+trunk = lambda p: (np.abs(p[:, 0]) < .19 + .05 * ss(1.0, .9, p[:, 2]))
+shirt = solid('shirt', [tube(.80, 1.30, lambda z: .024 + .016 * float(ss(1.2, .98, z)), trunk)], lambda c: c.z > .78 and c.z < NK[2] + .015 and (abs(c.x) < .2 or c.z > 1.0 and armT(np.array([c[:]]))[0] < .98), .0125, .0105)
+co = coords(shirt); t = armT(co) # let the sleeves out
+nn = np.array([v.normal[:] for v in shirt.data.vertices]); setco(shirt, co + nn * (.012 * ss(.3, .8, t) * (np.abs(co[:, 0]) > .22))[:, None])
+P = SH + AD * AL * .7; q = lambda s: Vector((P.x * s, P.y, P.z))
+cut(shirt, [((0, 0, .868), (0, 0, -1), lambda c: abs(c.x) < .3), (q(1), (AD.x, AD.y, AD.z), lambda c: c.x > .25), (q(-1), (-AD.x, AD.y, AD.z), lambda c: c.x < -.25)])
+def collar(o, rx=.08, ry=.076): # a round neck opening, trimmed exactly to an ellipse leaning with the neck
+    bm = bmesh.new(); bm.from_mesh(o.data); cy = lambda z: NK[1] - .006; f = lambda c: math.hypot(c.x / rx, (c.y - cy(c.z)) / ry)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co.z > 1.36 and f(v.co) < 1.05) or (abs(v.co.x) < .17 and v.co.z > 1.545)], context='VERTS')
+    for v in bm.verts:
+        if v.is_boundary and v.co.z > 1.36 and abs(v.co.x) < .13: k = f(v.co); c = cy(v.co.z); v.co.x /= k; v.co.y = c + (v.co.y - c) / k
+    bm.to_mesh(o.data); bm.free()
+collar(shirt)
+neck = lambda co: co[:, 2] - (NK[2] - .028) + (co[:, 1] - NK[1]) * -.5
+largest(shirt); tidy(shirt)
+drape(shirt, lambda co: np.maximum(ss(-.05, -.02, np.asarray(-np.maximum(0, np.hypot(co[:, 0], co[:, 1] - NK[1] + .006) - .079))) * (co[:, 2] > 1.36), .75 * ss(1.455, 1.475, co[:, 2])), 40)
+tidy(shirt, .003, 4)
+finish(shirt, [('neck', lambda c: c.z > 1.36 and abs(c.x) < .17, [(.002, -.0022), (.015, .001), (.002, .0025), (-.012, .001)]), ('sleeve', lambda c: abs(c.x) > .24 and c.z > 1.05, [(0, .0022), (-.013, .0004)]), ('hem', lambda c: c.z < .95, [(0, .0022), (-.014, .0004)])])
+
+# ---- skinning ------------------------------------------------------------------------------------
+BONES = ['pelvis', 'spine', 'chest', 'uaR', 'faR', 'uaL', 'faL', 'thR', 'shR', 'thL', 'shL', 'head', 'handR', 'handL', 'footR', 'footL', 'twR', 'twL']
+SRC = {'Root': 'pelvis', 'pelvis': 'pelvis', 'spine_01': 'spine', 'spine_02': 'spine', 'spine_03': 'chest', 'neck_01': 'neck', 'head': 'head'}
+for s, S in (('l', 'L'), ('r', 'R')):
+    SRC.update({f'clavicle_{s}': 'chest', f'upperarm_{s}': 'ua' + S, f'lowerarm_{s}': 'fa' + S, f'hand_{s}': 'hand' + S, f'thigh_{s}': 'th' + S, f'calf_{s}': 'sh' + S, f'foot_{s}': 'foot' + S, f'ball_{s}': 'foot' + S})
+    for f in ('index', 'middle', 'ring', 'pinky', 'thumb'):
+        for i in '123': SRC[f'{f}_0{i}_{s}'] = 'hand' + S
+def weights(o):
+    W = np.zeros((len(o.data.vertices), len(BONES))); co = coords(o); names = {g.index: SRC.get(g.name) for g in o.vertex_groups}
+    for v in o.data.vertices:
+        for g in v.groups:
+            n = names.get(g.group)
+            if not n: continue
+            if n == 'neck': k = float(ss(NK[2] + .02, NK[2] + .1, co[v.index][2])); W[v.index, 2] += g.weight * (1 - k); W[v.index, 11] += g.weight * k
+            else: W[v.index, BONES.index(n)] += g.weight
+    for s, S in (('l', 'L'), ('r', 'R')): # the outer half of the forearm turns with the hand
+        e, w = np.array(joints[f'lowerarm_{s}']), np.array(joints[f'hand_{s}']); d = w - e; u = np.clip((co - e) @ d / (d @ d), 0, 1); i, t = BONES.index('fa' + S), BONES.index('tw' + S); k = ss(.15, 1, u); W[:, t] = W[:, i] * k; W[:, i] *= 1 - k
+    return W / np.maximum(W.sum(1, keepdims=True), 1e-9)
+WB = weights(body)
+from mathutils.kdtree import KDTree
+idx = np.where(isbody & (WB.sum(1) > .5))[0]; kd = KDTree(len(idx))
+for i in idx: kd.insert(base[i], int(i))
+kd.balance()
+def borrow(o, only=None, k=10): # nearest-skin weights, softened so cloth bridges the joints
+    co = coords(o); W = np.zeros((len(co), len(BONES)))
+    for i, p in enumerate(co):
+        for _, j, d in kd.find_n(p, k): W[i] += WB[j] / (d + .012) ** 2
+    if only: 
+        m = np.array([b in only for b in BONES]); W[:, ~m] = 0
+    W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
+    nb = [[] for _ in co]
+    for e in o.data.edges: a, b = e.vertices; nb[a].append(b); nb[b].append(a)
+    for _ in range(8): W = np.stack([W[i] * .5 + W[n].mean(0) * .5 if n else W[i] for i, n in enumerate(nb)])
+    return W
+
+# ---- export: one binary with a JSON header -----------------------------------------------------------
+blob, head = bytearray(), {'bones': BONES, 'joints': joints, 'meshes': {}}
+flip = lambda a: np.stack([-a[:, 0], a[:, 2], a[:, 1]], 1).astype('<f4') # Blender (faces -y, z up) to the game (faces -z, y up)
+def put(a): 
+    while len(blob) % 4: blob.append(0)
+    o = len(blob); blob.extend(a.tobytes()); return [o, len(a.ravel())]
+def export(name, o, W=None, keep=None, drop=None):
+    me = o.data; me.calc_loop_triangles(); uvl = me.uv_layers.active.data if me.uv_layers else None; co = coords(o)
+    no = np.array([n.vector[:] for n in me.vertex_normals]) if hasattr(me, 'vertex_normals') else np.array([v.normal[:] for v in me.vertices])
+    at = me.attributes.get('edge'); trim = [a.value for a in at.data] if at else [0.] * len(me.vertices)
+    seen, vs, uv, tri = {}, [], [], []
+    for t in me.loop_triangles:
+        if keep is not None and not all(keep[i] for i in t.vertices): continue
+        if drop is not None and all(drop[i] for i in t.vertices): continue
+        q = []
+        for li in t.loops:
+            vi = me.loops[li].vertex_index; u = tuple(round(c, 5) for c in uvl[li].uv) if uvl else (trim[vi], 0.); k = (vi, u)
+            if k not in seen: seen[k] = len(vs); vs.append(vi); uv.append(u)
+            q.append(seen[k])
+        tri += [q[0], q[1], q[2]]
+    vs = np.array(vs); P = flip(co[vs]); lo = P.min(0); sp = np.maximum(P.max(0) - lo, 1e-6)
+    d = {'n': len(vs), 'lo': [float(x) for x in lo], 'span': [float(x) for x in sp], 'pos': put(np.round((P - lo) / sp * 65535).astype('<u2')), 'nor': put(np.round(np.clip(flip(no[vs]), -1, 1) * 32767).astype('<i2')), 'uv': put(np.array(uv, '<f4')), 'idx': put(np.array(tri, '<u2'))}
+    if W is not None:
+        w = W[vs]; top = np.argsort(-w, 1)[:, :4]; tw = np.take_along_axis(w, top, 1); tw /= np.maximum(tw.sum(1, keepdims=True), 1e-9)
+        q8 = np.round(tw * 255); q8[:, 0] += 255 - q8.sum(1); d['ji'] = put(top.astype('u1')); d['jw'] = put(q8.astype('u1'))
+    head['meshes'][name] = d; print('EXPORT', name, len(vs), 'verts', len(tri) // 3, 'tris')
+# skin under the kit is never seen: drop it so it can never poke through
+t = armT(base); z = base[:, 2]; ax = np.abs(base[:, 0])
+torso = (z > .9) & (z < NK[2] - .06 + (base[:, 1] - NK[1]) * .42) & ~((ax > .2) & (t > .58)); legs = (z <= .95) & (z > .67) & (ax < .33)
+hands = np.abs(base[:, 0]) > .47
+shoeco = coords(parts['shoes']) if 'shoes' in parts else np.zeros((1, 3)); foot = z < min(.085, shoeco[:, 2].max() - .02)
+export('shirt', shirt, borrow(shirt, {'pelvis', 'spine', 'chest', 'uaR', 'uaL', 'thR', 'thL'}, 26)); sc = coords(shorts)
+export('shorts', shorts, borrow(shorts, {'pelvis', 'spine', 'thR', 'thL', 'shR', 'shL'}, 26), drop=sc[:, 2] > .955) # the shirt hides the waist
+def exparts(ps, tag):
+    for k, o in ps.items():
+        W = np.zeros((len(o.data.vertices), len(BONES))); co = coords(o)
+        if k == 'shoes': W[:, BONES.index('footL')] = co[:, 0] > 0; W[:, BONES.index('footR')] = co[:, 0] <= 0
+        elif k in ('hair_long', 'hair_ponytail', 'hair_bob'): q = ss(NK[2] - .1, NK[2] + .06, co[:, 2]); W[:, 11] = q; W[:, 2] = 1 - q
+        else: W[:, 11] = 1
+        export(k + tag, o, W)
+exparts(parts, '0')
+shown = isbody & ~torso & ~(legs & ~hands) & ~foot
+hd = ss(NK[2] - .01, NK[2] + .07, base[:, 2])[:, None] * (np.abs(base[:, 0]) < .2)[:, None]
+hm = hd[:, 0] > 0; ED = body.data; tri_head = None
+export('head0', body, WB, shown & hm); export('body', body, WB, shown, drop=hm)
+for n, (b, p) in enumerate(others): # the head changes, the athlete's body stays
+    v = coords(b); nk = isbody & (np.abs(base[:, 2] - NK[2] - .035) < .03) & (np.abs(base[:, 0]) < .1); off = base[nk].mean(0) - v[nk].mean(0); v += off # sit every head on the same neck
+    for o in p.values(): setco(o, coords(o) + off)
+    setco(body, base + (v - base) * hd); body.data.update(); export(f'head{n + 1}', body, WB, shown & hm); exparts(p, str(n + 1))
+setco(body, base)
+hj = json.dumps(head).encode(); hj += b' ' * (-(len(hj) + 4) % 4)
+raw = len(hj).to_bytes(4, 'little') + hj + bytes(blob); open(os.path.join(OUT, 'people.bin'), 'wb').write(raw); import gzip; open(os.path.join(OUT, 'people.dat'), 'wb').write(gzip.compress(raw, 9)); print('WROTE', len(blob) // 1024, 'KB')
+bpy.data.objects.remove(full); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.dirname(PACK.rstrip('/')), 'people.blend'))

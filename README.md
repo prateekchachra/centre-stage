@@ -1,0 +1,30 @@
+# Centre Stage
+
+Webcam tennis at the four Grand Slams. Stand up, step back until the camera sees you, and play: your body is the controller.
+
+- **Swing**: forehands, backhands, slices, topspin, lobs, drop shots and smashes come from the path and pace of your hand. The wrong side misses. Early flies out, late finds the net.
+- **Prepare**: turn your shoulders and use your free hand. Skip it and you get a soft, plain ball.
+- **Move**: split steps, hops and jumps lift your player by the same height.
+- **Serve**: push the free hand down to bounce the ball, raise it to toss, then swing from overhead. First-serve returns are best blocked with a short chip.
+- **Your face**: optional. It is built in the page and kept only in your browser.
+
+No camera? Move the mouse to aim, Space for a forehand, B for a backhand, Shift to hit harder, E drop, S slice, W topspin, Q lob, F bounce, C challenge.
+
+Video is read in the page and never uploaded. The pose and face models are downloaded from Google's MediaPipe storage.
+
+## Run
+
+    npm install
+    npm run dev      # http://localhost:5180
+    npm test
+    npm run build
+
+## How it is made
+
+three.js for the scene, MediaPipe for body and face tracking, Blender for the people and clothes (`blender/`, output in `public/people`).
+
+## Credits
+
+- People, skins and hair: [MakeHuman](http://www.makehumancommunity.org/) system assets, CC0.
+- Court sounds, all CC0 on Freesound: [114052](https://freesound.org/s/114052/) by huubjeroen, [803251](https://freesound.org/s/803251/) by AlexMilsom, [490341](https://freesound.org/s/490341/) by muse88, [438391](https://freesound.org/s/438391/) by craigsmith.
+- "Tramline" kit and shoes are made up for this game. Tournament and venue names belong to their owners; this is an unofficial fan project.
