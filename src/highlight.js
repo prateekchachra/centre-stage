@@ -55,7 +55,7 @@ export class Highlight {
   /** Where to film from; returns the angle of view. */
   camera(P, L, tall) {
     const s = this.shots[this.n], u = (this.t - s[0]) / (s[1] - s[0]), S = this.side, A = this.from.p[0], x = A[10], z = A[11], b = this.ball
-    if (!this.n) { const a = .62 + .3 * u, d = (tall ? 5.2 : 4.1) + this.tall * 2.6 - .4 * u; P.set(x + S * Math.sin(a) * d, 1.05 + .25 * u, max(.7, z - Math.cos(a) * d)); const me = this.rec.A[0]; L.set(me.x + S * .22, 1.16 + this.tall, me.z - .1); return tall ? 48 : 40 // he may still be running into the picture }
+    if (!this.n) { const a = .62 + .3 * u, d = (tall ? 5.2 : 4.1) + this.tall * 2.6 - .4 * u; P.set(x + S * Math.sin(a) * d, 1.05 + .25 * u, max(.7, z - Math.cos(a) * d)); const me = this.rec.A[0]; L.set(me.x + S * .22, 1.16 + this.tall, me.z - .1); return tall ? 48 : 40 /* they may still be running into the picture */ }
     const q = this.to.b, w = q[0] > 0 ? -1 : 1; P.set(q[0] + w * (1.7 - .3 * u), .62, q[2] - 3.1 + .3 * u); const k = min(1, 5 / hypot(b.x - P.x, b.z - P.z)); L.set(q[0] + (b.x - q[0]) * k, .5 + (b.y - .5) * .6 * k, q[2] + (b.z - q[2]) * k); return tall ? 56 : 42
   }
 }
