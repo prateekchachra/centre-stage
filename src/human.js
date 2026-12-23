@@ -331,7 +331,8 @@ export class Human {
   apply() {
     const p = this.pose, Q = (y, x, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(-x, -y, -z, 'YXZ'))
     const side = p.side || 0, pit = p.pitch + p.lead
-    const qp = Q(p.pelvisYaw ?? p.yaw * .5, pit * .35, (p.roll + side) * .3), qs = Q(p.yaw * .75, pit * .7, (p.roll + side) * .7), qc = Q(p.yaw, pit, p.roll + side)
+    const u = p.flex || { yaw: 0, pitch: 0, roll: 0 } // the spine bending under the weight of the chest
+    const qp = Q(p.pelvisYaw ?? p.yaw * .5, pit * .35, (p.roll + side) * .3), qs = Q(p.yaw * .75 + u.yaw * .45, pit * .7 + u.pitch * .45, (p.roll + side) * .7 + u.roll * .45), qc = Q(p.yaw + u.yaw, pit + u.pitch, p.roll + side + u.roll)
     const at = (o, q, v) => V().copy(v).applyQuaternion(q).add(o)
     const pel = V(p.hipX, p.hipY + .03, p.hipZ), sp = at(pel, qp, V(0, .07, 0)), ch = at(sp, qs, V(0, .23, 0)), nk = at(ch, qc, o3.nk)
     const b = this.bone

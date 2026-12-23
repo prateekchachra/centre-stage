@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Human } from './human.js'
+import { Weight } from './weight.js'
 import { Gait, Mover, spring, HOP, LAND, hopLift, hopSink } from './gait.js'
 const V = (x, y, z) => new THREE.Vector3(x, y, z), { exp, min, max, abs, hypot } = Math
 const ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
@@ -62,7 +63,7 @@ export class Actor extends Mover {
   /** How tall next to the average man on tour. */
   get size() { return this.h.size ?? 1 }
   setLook(l) { this.h.setLook(l); this.m = l.lefty ? -1 : 1; this.one = l.backhand === 'one' }
-  place(x, z) { this.x = this.tx = x; this.z = this.tz = z; this.vx = this.vz = this.ax = this.az = 0; this.stroke = null; this.by = null; this.stroll = 0; this.soft = this.u = null; this.h.mem = {}; this.h.cloth?.reset(); this.gait.place(x * this.s * this.m, z * this.s) }
+  place(x, z) { this.x = this.tx = x; this.z = this.tz = z; this.vx = this.vz = this.ax = this.az = 0; this.stroke = null; this.by = null; this.stroll = 0; this.soft = this.u = this.wt = null; this.h.mem = {}; this.h.cloth?.reset(); this.gait.place(x * this.s * this.m, z * this.s) }
   /** at: seconds until contact; ball: world contact point */
   swing(type, at, ball, dir, power = .55, shot) { const flat = type === 'fh' && shot === 'drive' && power > .8; this.stroke = { type, k: type !== 'sv' && (shot === 'slice' || shot === 'drop' || shot === 'chip') ? type + 's' : type === 'bh' && this.one ? 'bh1' : type === 'sv' && !this.serving ? 'sm' : type, t: -at, ball: ball && V(ball.x, ball.y, ball.z), dir, f: '', plain: shot === 'basic', serve: type === 'sv' && !!this.serving }; const st = this.stroke; st.f = st.k; if (this.m < 0 && !flat && K[st.k + 'l']) st.k += 'l'; this.plan = null; this.moodT = 0; this.power = power }
   /** Waiting to receive: easy side steps along the baseline, a sway, and the split step, and the racquet turned over in the fingers. */
@@ -128,6 +129,11 @@ export class Actor extends Mover {
     p.hipX = side * (.05 * act * (1 - thru) - .07 * thru * (1 - lg) + .24 * lg); p.hipZ = (st?.f === 'bh1' ? -.25 * deep : st?.f === 'bh' ? -.1 * deep : .1 * sw) * (1 - thru) - (st?.f === 'bh1' ? .27 : .17) * thru - .1 * lg - .15 * svl - (sv ? .2 * bump(-.1, .1, .4, .85, t) : 0)
     if (this.plan) this.plan.t = raw
     const G = this.gait.step(dt, { x: this.x * f, z: this.z * this.s, vx: this.vx * f, vz: this.vz * this.s, left, walk: walking, face: this.face, stance: post, calm: this.calm, back: this.by == null && !walking, busy: !st && !this.rest && !this.holding && !walking && !this.calm && this.hop > .6, plan: st ? this.plan : null, split: splitNow, tall: sv && st.serve ? ss(-.54, -.34, t) * ss(.7, .4, t) : st && !sv ? act * (1 - lg) * (1 - deep * (st.f === 'bh1' ? .45 : 1)) : 0, low: (st?.f === 'bh1' ? .05 : st?.f === 'bh' ? .07 : .11) * deep + (st && !sv ? (.02 * sw - .025 * act - .05 * thru) * (1 - lg) : 0) + .08 * sw * lg + .2 * lg + .03 * act * (sv ? 1 : lg) + .17 * svl - (sv && st.serve ? .085 * ss(-.5, -.3, t) * ss(.62, .3, t) : 0) - .055 * this.hw - (this.rest ? .07 : 0) + .1 * this.rdy - (!sv && st ? .035 * bump(-.04, .05, .1, .3, t) * (1 - lg) : 0), hx: p.hipX, hz: p.hipZ })
+    const W = this.wt ??= new Weight(); if (dt > 0) { // every shoe that comes down is felt all the way up
+      for (const n of ['R', 'L']) { const air = !!G.f[n].sw; if (W['up' + n] && !air) W.land((.1 + .055 * sp) * (walking ? .75 : 1) + .55 * lg, n === 'R' ? 1 : -1); W['up' + n] = air }
+      const fell = ((W.high || 0) - jmp) / dt; if (jmp < .004 && W.high >= .004) W.land(min(1, fell * .5)); W.high = jmp
+      if (st?.ball && !sv && raw >= 0 && raw - dt < 0) W.hit(side, this.power)
+    }
     const face = G.body.x, hips = G.turn.x - face, X0 = this.x * f, Z0 = this.z * this.s, go = G.run * (st ? ss(-.42, -.62, t) + ss(.42, .7, t) : 1), wk = G.walk * (st ? 0 : 1)
     this.group.position.set(this.x, jmp, this.z); this.group.rotation.y = (this.s < 0 ? Math.PI : 0) - face * this.m + this.spin
     this.group.updateMatrixWorld(true)
@@ -141,7 +147,7 @@ export class Actor extends Mover {
     // waiting on the balls of the feet: weight drifts from side to side
     if (!st && !this.rest && !this.hw && sp < .3) { const k = (1 - wk) * (this.sw = (this.sw ?? 1) + ((this.hop < .75 ? 0 : 1) - (this.sw ?? 1)) * (1 - exp(-dt * 5))), a = this.t * (this.calm ? 2.6 : 2.3), q = Math.sin(a), A = this.calm ? .062 : .03; p.hipX += A * q * k; p.hipZ += A * .4 * Math.sin(a * 2 + .6) * k; roll -= A * .7 * q * k; yaw += A * .9 * q * k; swayX = q * k }
     // lean into every start and stop, as the body faces
-    const la = [this.ax * f, this.az * this.s], th = face + yaw * .5, fw = la[0] * Math.sin(th) - la[1] * Math.cos(th), rt = la[0] * Math.cos(th) + la[1] * Math.sin(th); pitch += min(.24, max(-.14, fw * .013)) + .1 * go; roll += min(.22, max(-.22, rt * .012))
+    const wo = W.step(dt, { vx: this.vx * f, vz: this.vz * this.s, face: face + yaw * .5, yaw: O.yaw.x }), loose = this.loose = (this.loose ?? 1) + (1 - (st ? ss(-.46, -.12, raw) * ss(.3, .04, raw) : 0) - (this.loose ?? 1)) * (1 - exp(-dt * 24)); pitch += .1 * go
     // sprinting: racquet low in the hand, arms driving against the legs, shoulders against the hips
     let elL = null; const g = G.g, arms = (q, k) => { p.handR.lerp(V(.27, 1.1 + q * .1 * (q < 0 ? -1 : .2), -.2 - q * -.3), k); p.handL.lerp(V(-.25, 1.12 + q * .1 * (q > 0 ? 1 : -.2), -.2 - q * .3), k) }
     if (go > .01) { arms(g, go * .92); p.rac.lerp(V(.15, .45, -.85), go * .85).normalize(); if (go > .3) p.leftOn = 0; yaw += g * .24 * go; pel -= g * .2 * go }
@@ -171,9 +177,12 @@ export class Actor extends Mover {
     // springs carry the body from pose to pose; they tighten only through the ball
     const hot = st ? ss(-.34, -.1, raw) * ss(.42, .16, raw) : 0; O.w += ((sv ? 26 : 17) + hot * 95 - O.w) * (1 - exp(-dt * 22))
     O.hand.to(p.handR, O.w, dt); O.rac.to(p.rac, O.w, dt).normalize(); O.left.to(p.handL, max(16, O.w * .7), dt); p.yaw = spring(O.yaw, yaw, 13 + hot * 60, dt); p.pelvisYaw = spring(O.pel, pel, 13 + hot * 50, dt) + hips
-    p.pitch = spring(O.pit, pitch, 11 + hot * 16, dt); p.roll = spring(O.rol, roll, 10 + hot * 16, dt); p.face.set(st ? .25 : .7, .1, -.8).normalize(); p.kneeR = p.kneeL = null; p.hipY = G.hipY; p.hipX = spring(O.hx, p.hipX, 12, dt) + G.side; p.hipZ = spring(O.hz, p.hipZ, 12, dt)
+    p.pitch = spring(O.pit, pitch, 11 + hot * 16, dt) + wo.lean * (.4 + .6 * loose); p.roll = spring(O.rol, roll, 10 + hot * 16, dt) + wo.tilt * (.4 + .6 * loose); p.face.set(st ? .25 : .7, .1, -.8).normalize(); p.kneeR = p.kneeL = null; p.hipY = G.hipY; p.hipX = spring(O.hx, p.hipX, 12, dt) + G.side; p.hipZ = spring(O.hz, p.hipZ, 12, dt)
     for (const n of ['R', 'L']) { const q = G.f[n], v = turned(V(q.x - X0, 0, q.z - Z0), face).divideScalar(h.size); p['foot' + n].set(v.x, q.y / h.size, v.z); p['toe' + n] = q.toe; p['fy' + n] = q.yaw - face }
     if (p.leftOn) this.onAt = p.leftOn; p.leftW = spring(O.on, p.leftOn ? 1 : 0, 15, dt); p.leftOn = this.onAt || .13; h.dt = dt
+    // what the muscles do not hold: gone by the time racquet meets ball, back as soon as it has left
+    { const k = loose * (1 - .75 * this.tw), a = k * (this.holding || sv ? .35 : 1), u = p.flex ??= { yaw: 0, pitch: 0, roll: 0 }; u.yaw = wo.twist * k; u.pitch = wo.pitch * k; u.roll = wo.roll * k; p.hipY += wo.dip * loose
+      p.handR.x += wo.R[0] * a; p.handR.y += wo.R[1] * a; p.handR.z += wo.R[2] * a; p.handL.x += wo.L[0] * a; p.handL.y += wo.L[1] * a; p.handL.z += wo.L[2] * a; p.rac.x += wo.R[0] * 1.6 * a; p.rac.y += wo.R[1] * a; p.rac.z += wo.R[2] * 1.6 * a; p.rac.normalize() }
     p.hipY -= own && this.hop < LAND ? 0 : hopSink(this.hop) * (sv ? 0 : 1)
     if (!own && !sv) { const h = this.hop, on = .1 * rd + .3 * ss(HOP.load * .5, HOP.load + .05, h) * ss(LAND, LAND - .06, h) + .1 * ss(HOP.load, LAND, h) * ss(LAND + .22, LAND + .04, h); p.toeR -= on + .1 * max(0, -swayX) * rd; p.toeL -= on + .1 * max(0, swayX) * rd } // up on the balls of the feet, lightest on the foot the weight has left
     if (st && !sv && lg < .5) { const heel = (st.f === 'bh1' ? .75 : .5) * bump(-.14, .04, .3, .6, t); p[side > 0 ? 'toeR' : 'toeL'] -= heel } // back heel up, on the toes
