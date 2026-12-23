@@ -99,7 +99,7 @@ export class Actor extends Mover {
     const e = st.t < -.64 ? st.t : -.62, wide = cross ? 0 : .17 * (1 - lg); // time to set up means the outside foot goes down early, and wider
     c[back] = [[e, e + .26, X + side * (.27 + wide + .42 * lg), Z + .1 - .28 * lg, side * 1.25, .05, sl]]
     c[front] = [[e < -.64 ? e + .24 : -.4, e < -.64 ? e + .48 : -.14, X - side * (cross ? -.02 : .14 + .6 * wide + .22 * lg), Z - (st.f === 'bh1' ? .56 : cross ? .46 : .4) + .5 * lg, side * (cross ? .85 : .8), .05]]
-    if (lg < .5 && !cross) c[back].push([.08, .46, X + side * .2, Z - .26, side * .15, .09]) // the back leg comes through with the hips
+    if (lg < .5 && !cross) c[back].push([.07, .36, X + side * .34, Z - .2, side * .22, .08]) // the back leg comes through with the hips
     return c
   }
   update(dt, ballPos, track) {
@@ -125,7 +125,7 @@ export class Actor extends Mover {
     const thru = st && !sv ? ss(-.24, .04, t) * ss(.72, .4, t) : 0 // the weight goes from the back foot on to the front one, and the legs straighten
     p.hipX = side * (.05 * act * (1 - thru) - .07 * thru * (1 - lg) + .24 * lg); p.hipZ = (st?.f === 'bh1' ? -.25 * deep : st?.f === 'bh' ? -.1 * deep : .1 * sw) * (1 - thru) - (st?.f === 'bh1' ? .27 : .17) * thru - .1 * lg - .15 * svl - (sv ? .2 * bump(-.1, .1, .4, .85, t) : 0)
     if (this.plan) this.plan.t = raw
-    const G = this.gait.step(dt, { x: this.x * f, z: this.z * this.s, vx: this.vx * f, vz: this.vz * this.s, left, walk: walking, face: this.face, stance: post, calm: this.calm, plan: st ? this.plan : null, split: splitNow, tall: sv && st.serve ? ss(-.54, -.34, t) * ss(.7, .4, t) : st && !sv ? act * (1 - lg) * (1 - deep * (st.f === 'bh1' ? .45 : 1)) : 0, low: (st?.f === 'bh1' ? .05 : st?.f === 'bh' ? .07 : .11) * deep + (st && !sv ? (.02 * sw - .025 * act - .05 * thru) * (1 - lg) : 0) + .08 * sw * lg + .2 * lg + .03 * act * (sv ? 1 : lg) + .17 * svl - (sv && st.serve ? .085 * ss(-.5, -.3, t) * ss(.62, .3, t) : 0) - .055 * this.hw - (this.rest ? .07 : 0) + .1 * this.rdy - (!sv && st ? .035 * bump(-.04, .05, .1, .3, t) * (1 - lg) : 0), hx: p.hipX, hz: p.hipZ })
+    const G = this.gait.step(dt, { x: this.x * f, z: this.z * this.s, vx: this.vx * f, vz: this.vz * this.s, left, walk: walking, face: this.face, stance: post, calm: this.calm, back: this.by == null && !walking, busy: !st && !this.rest && !this.holding && !walking && !this.calm && this.hop > .6, plan: st ? this.plan : null, split: splitNow, tall: sv && st.serve ? ss(-.54, -.34, t) * ss(.7, .4, t) : st && !sv ? act * (1 - lg) * (1 - deep * (st.f === 'bh1' ? .45 : 1)) : 0, low: (st?.f === 'bh1' ? .05 : st?.f === 'bh' ? .07 : .11) * deep + (st && !sv ? (.02 * sw - .025 * act - .05 * thru) * (1 - lg) : 0) + .08 * sw * lg + .2 * lg + .03 * act * (sv ? 1 : lg) + .17 * svl - (sv && st.serve ? .085 * ss(-.5, -.3, t) * ss(.62, .3, t) : 0) - .055 * this.hw - (this.rest ? .07 : 0) + .1 * this.rdy - (!sv && st ? .035 * bump(-.04, .05, .1, .3, t) * (1 - lg) : 0), hx: p.hipX, hz: p.hipZ })
     const face = G.body.x, hips = G.turn.x - face, X0 = this.x * f, Z0 = this.z * this.s, go = G.run * (st ? ss(-.42, -.62, t) + ss(.42, .7, t) : 1), wk = G.walk * (st ? 0 : 1)
     this.group.position.set(this.x, jmp, this.z); this.group.rotation.y = (this.s < 0 ? Math.PI : 0) - face * this.m + this.spin
     this.group.updateMatrixWorld(true)

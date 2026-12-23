@@ -26,3 +26,18 @@ test('the split step is low, quick and joins up without a jolt', async () => {
   assert.ok(top > .03 && top < .06, 'height ' + top); assert.ok(low > .04 && low < .08, 'give ' + low); assert.ok(hopSink(LAND + .8) < .012)
   for (const t of [.1, LAND]) assert.ok(Math.abs((y(t + d) - y(t)) / d - (y(t) - y(t - d)) / d) < .1, 'speed jumps at ' + t)
 })
+test('waiting feet keep stepping, one shoe always down, and never drift', () => {
+  const g = new Gait(); let steps = 0, air = 0, slip = 0, far = 0
+  for (let i = 0; i < 480; i++) { const p = { R: { ...g.f.R }, L: { ...g.f.L } }; g.step(dt, { x: 0, z: 0, vx: 0, vz: 0, left: 0, busy: true }); for (const n of 'RL') { const a = p[n], b = g.f[n]; if (!a.sw && b.sw) steps++; if (!a.sw && !b.sw) slip = Math.max(slip, Math.hypot(a.x - b.x, a.z - b.z)); far = Math.max(far, Math.abs(b.x)) } if (g.f.R.sw && g.f.L.sw) air++ }
+  assert.ok(steps > 14 && steps < 32, 'steps ' + steps); assert.equal(air, 0); assert.ok(slip < 1e-6); assert.ok(far < .32 && g.f.R.x > .1 && g.f.L.x < -.1)
+})
+test('recovering sideways, the feet never meet or cross', () => {
+  const m = body(), g = new Gait(); m.go(-1.6, 0); let gap = 9
+  for (let i = 0; i < 110; i++) { const left = m.travel(dt); g.step(dt, { x: m.x, z: m.z, vx: m.vx, vz: m.vz, left, back: true }); gap = Math.min(gap, g.f.R.x - g.f.L.x) }
+  assert.ok(gap > .1, 'gap ' + gap)
+})
+test('after a slide the shoe steps on from where it stopped', () => {
+  const m = body(), g = new Gait(); m.go(3, 0, .9); let jump = 0; const plan = { t: -.6, R: [[-.6, -.3, 3.9, -.1, 1.2, .05, [.7, 0]]], L: [] }
+  for (let i = 0; i < 130; i++) { const p = { ...g.f.R }; if (i === 54) m.go(1, 0); plan.t += dt; const left = m.travel(dt); g.step(dt, { x: m.x, z: m.z, vx: m.vx, vz: m.vz, left, plan: plan.t < 1.05 ? plan : null, back: m.by == null }); if (!p.sw && !g.f.R.sw) jump = Math.max(jump, Math.hypot(p.x - g.f.R.x, p.z - g.f.R.z)) }
+  assert.ok(jump < .15, 'shoe jumped ' + jump)
+})
