@@ -2,7 +2,7 @@
 // so the same body can follow either scripted strokes or a webcam.
 import * as THREE from 'three'
 import { smin, smax, ball, ell, mesh } from './sdf.js'
-import { spring } from './gait.js'
+import { spring, roll } from './gait.js'
 import { makeRacquet } from './racquet.js'
 import { RIG, BONES } from './rig.js'
 import { people } from './people.js'
@@ -276,7 +276,7 @@ export class Human {
     if (n.lengthSq() < 1e-6) n.set(0, -1, .01).addScaledVector(d, d.y); n.normalize()
     if (!o || this.dt === undefined) return (M[key] ??= V()).copy(n)
     const c = V().copy(o).addScaledVector(d, -o.dot(d)); if (c.lengthSq() < 1e-4) c.copy(n); c.normalize()
-    const side = V().crossVectors(d, c), a = Math.atan2(n.dot(side), n.dot(c)), s = clamp(a * (1 - Math.exp(-this.dt * rate * sure)), -this.dt * 26, this.dt * 26)
+    const side = V().crossVectors(d, c), a = Math.atan2(n.dot(side), n.dot(c)), s = clamp(a * (1 - Math.exp(-this.dt * rate * sure)), -this.dt * (rate < 15 ? 15 : 26), this.dt * (rate < 15 ? 15 : 26))
     return o.copy(c.multiplyScalar(Math.cos(s)).addScaledVector(side, sin(s)))
   }
   /** Bends the fingers toward a hand shape. The little finger leads and the first finger follows, as in a real hand. */
@@ -291,7 +291,7 @@ export class Human {
   }
   /** Keeps a wrist inside what a wrist can do: `axis` runs across the knuckles, `fa` along the forearm. */
   wristed(s, axis, fa, free) {
-    const a = Math.asin(clamp(axis.dot(fa), -1, 1)), t = free ? clamp(a, -.16, .16) : a - clamp(a, -.5, .5) // a handle can also lie slantwise across the palm
+    const a = Math.asin(clamp(axis.dot(fa), -1, 1)), t = clamp(a, -.16, .16) * free + (a - clamp(a, -.5, .5)) * (1 - free) // a handle can also lie slantwise across the palm
     return this.steer('ax' + s, fa, axis, 22).clone().multiplyScalar(Math.cos(t)).addScaledVector(fa, sin(t)).normalize()
   }
   /** Where a ball sits in the free hand, in the root's space. */
@@ -318,14 +318,14 @@ export class Human {
     // The eyes hold the head level and steady while the body moves under it.
     const l = V().copy(p.look).sub(nk).normalize(), H = (this.mem ??= {}).hd ??= { y: null, x: null, far: 0 }, TAU = Math.PI * 2
     let rel = Math.atan2(l.x, -l.z) - p.yaw; rel -= Math.round((rel - H.far) / TAU) * TAU; if (abs(rel) > 4) rel -= Math.sign(rel) * TAU; H.far = rel // something passing behind never flips the head from one shoulder to the other
-    const hy = p.yaw + 1.25 * Math.tanh(rel / 1.25), hx = clamp(Math.asin(clamp(l.y, -1, 1)), -.75, .85 - pit * .4), dt = this.dt
+    const hy = p.yaw + 1.25 * Math.tanh(rel / 1.25), ey = Math.asin(clamp(l.y, -1, 1)), hx = ey < 0 ? -.4 * Math.tanh(-ey / .5) : clamp(ey, 0, .85 - pit * .4), dt = this.dt
     if (dt && H.y) { spring(H.y, hy, 11, dt); spring(H.x, hx, 10, dt) } else { H.y = { x: hy, v: 0 }; H.x = { x: hx, v: 0 } }
     const neck = clamp(H.y.x - p.yaw, -1.3, 1.3)
-    this.head.position.copy(nk); this.head.quaternion.copy(Q(p.yaw + neck, -H.x.x, (p.roll + side) * .3))
+    this.head.position.copy(nk); this.head.quaternion.copy(Q(p.yaw + neck, -H.x.x, (p.roll + side) * .3 - neck * .06 * min(0, H.x.x) * 4))
     // near impact the strings are drawn onto the ball
     const pull = grip => {
       const to = V().subVectors(p.ballAt, grip), d = to.length() || 1; to.divideScalar(d)
-      p.rac.lerp(to, p.magnet).normalize(); grip.addScaledVector(to, (d - .46) * p.magnet)
+      p.rac.lerp(to, p.magnet * ss(1.5, .8, d)).normalize(); grip.addScaledVector(to, .24 * Math.tanh((d - .46) * p.magnet / .24)) // reach for it, but never beyond an arm
       if (p.hitDir) { p.face.lerp(p.hitDir, p.magnet); if (abs(p.face.dot(p.rac)) > .97) p.face.x += .3 }
     }
     const tk = p.track
@@ -340,14 +340,15 @@ export class Human {
         grip.lerp(g, tk.w); pole = pole ? V().copy(pole).lerp(el, tk.w) : el
         if (s === 'R' && p.magnet > 0) pull(grip)
       } else if (s === 'R' && p.magnet > 0) pull(grip)
-      const toSh = V().subVectors(pole ? V().copy(pole) : V().copy(sh).add(V(m * .12, -.25, .1)), grip)
+      const toSh = V().subVectors(pole ? V().copy(pole) : V().copy(sh).add(V(m * .12, -.25, .1).applyQuaternion(Q(p.yaw * .85, 0, 0))), grip)
+      if (free > 0) { const d = V().subVectors(grip, sh), l = d.length() || 1, q = max(0, .4 - l); grip.addScaledVector(d, free * q * q / .4 / l * 1.6) } // an idle arm never folds up tight
       const M = this.mem, was = this.dt && M['el' + s]
       for (let i = was ? 2 : 0; i < 3; i++) { // the hand follows the line of the forearm, the forearm ends at the hand
-      const el = M['el' + s], w0 = M['wr' + s], fa = el ? V().subVectors(w0, el).normalize() : V().copy(toSh).normalize().negate(), k = this.wristed(s, axis, fa, free)
+      const el = M['el' + s], w0 = M['wr' + s], fa = el ? V().subVectors(w0, el).normalize() : V().copy(toSh).normalize().negate(), k = this.wristed(s, axis, fa, free || 0)
       frame(k, this.steer('h' + s, k, el ? V().subVectors(el, w0) : toSh, 20), hand.quaternion); hand.position.copy(grip)
       const wr = V().copy(HAND[s].wrist)
       wr.applyQuaternion(hand.quaternion).add(grip)
-      const pv = pole ? V().copy(pole).sub(V().addVectors(sh, wr).multiplyScalar(.5)) : V(m * .55, -.75, .45)
+      const pv = pole ? V().copy(pole).sub(V().addVectors(sh, wr).multiplyScalar(.5)) : V(m * (.55 - .2 * (free || 0)), -.75, .45 + .3 * (free || 0)).applyQuaternion(Q(p.yaw * .85, 0, 0)) // elbows turn with the shoulders
       const end = V()
       ;(M['el' + s] ??= V()).copy(this.limb('ua' + s, 'fa' + s, sh, wr, L.ua, L.fa, pv, end)); (M['wr' + s] ??= V()).copy(end)
       hand.position.add(end.sub(wr)) // keep the hand on the arm when the target is out of reach
@@ -363,12 +364,12 @@ export class Human {
     if (p.twirl) rq.rotateY(p.twirl) // turned over in loose fingers
     const on = p.leftW ?? (p.leftOn ? 1 : 0), la = V().copy(p.leftAxis || V(-.25, .75, -.55).normalize()) // the free hand eases on to the handle and off it again
     if (on > .001) { la.lerp(p.rac, on).normalize(); p.handL.lerp(V().copy(rq.position).addScaledVector(p.rac, p.leftOn || .13), on) }
-    arm('L', p.handL, la, this.handL, p.elbowL, tk && on < .99 ? { ...tk, w: tk.w * (1 - on) } : null, on < .5)
+    arm('L', p.handL, la, this.handL, p.elbowL, tk && on < .99 ? { ...tk, w: tk.w * (1 - on) } : null, 1 - on)
     this.fingers('R', p.shapeR || (this.racquet.visible ? p.twirl ? 'loose' : 'grip' : 'relax')); this.fingers('L', on > .72 ? 'grip' : on > .08 && !p.shapeL ? 'open' : p.shapeL || 'relax') // the free hand opens on its way to the handle, then closes
     for (const [s, m] of [['R', 1], ['L', -1]]) {
       const f = p['foot' + s], toe = p['toe' + s], hip = at(pel, qp, V(o3.hip.x * m, o3.hip.y - .02, o3.hip.z))
-      const an = V(f.x, f.y + people.ankle + max(0, -toe) * .1, f.z + .02 - max(0, -toe) * .03), end = V()
-      const fy = p['fy' + s] ?? (p.pelvisYaw ?? p.yaw * .5) * .5 + m * .2, ky = ((p.pelvisYaw ?? p.yaw * .5) + fy) / 2, kp = p['knee' + s] ? V().copy(p['knee' + s]).sub(hip) : V(m * .1 + sin(ky), 0, -Math.cos(ky))
+      const fy = p['fy' + s] ?? (p.pelvisYaw ?? p.yaw * .5) * .5 + m * .2, [fw, up] = roll(toe), an = V(f.x + sin(fy) * fw, f.y + people.ankle + up, f.z + .02 - Math.cos(fy) * fw), end = V()
+      const ky = ((p.pelvisYaw ?? p.yaw * .5) + fy) / 2, kp = p['knee' + s] ? V().copy(p['knee' + s]).sub(hip) : V(m * .1 + sin(ky), 0, -Math.cos(ky))
       this.limb('th' + s, 'sh' + s, hip, an, L.th, L.sh, kp, end)
       const ft = s === 'R' ? this.footR : this.footL
       ft.position.copy(end); ft.quaternion.copy(Q(fy, -toe, 0))

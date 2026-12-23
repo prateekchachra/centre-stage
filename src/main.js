@@ -40,11 +40,20 @@ void main(){ vec2 c=v-.5; float r=dot(c,c); vec3 k=vec3(texture2D(tDiffuse,v-c*r
  k*=tint; k=mix(k,k*k*(3.-2.*k),punch); float g=dot(k,vec3(.2126,.7152,.0722)); k=max(mix(vec3(g),k,1.+.3*(1.-smoothstep(.15,.6,max(k.r,max(k.g,k.b))-min(k.r,min(k.g,k.b))))),0.); k*=1.-r*.2; // film contrast, and a little more life in quiet colours than in loud ones
  float n=fract(sin(dot(gl_FragCoord.xy+t,vec2(12.9898,78.233)))*43758.5453); k+=(n-.5)*.014; gl_FragColor=vec4(k,1.); }`,
 })
+comp.renderTarget1.samples = 0 // only the scene needs smooth edges, not the finishing passes
+{ const f = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => f(w / 2, h / 2) } // glow is soft anyway
 comp.addPass(new RenderPass(scene, cam)); comp.addPass(bloom); comp.addPass(new OutputPass()); comp.addPass(grade)
-let dpr = Math.min(devicePixelRatio, 2)
+let dpr = Math.min(devicePixelRatio, 2), tuned = false
 const size = () => { const w = innerWidth, h = innerHeight; dpr = Math.max(1, Math.min(dpr, Math.sqrt(3.4e6 / (w * h)))); // never more pixels than a good laptop can draw sixty times a second
   gl.setPixelRatio(dpr); gl.setSize(w, h, false); comp.setPixelRatio(dpr); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix() }
 addEventListener('resize', size)
+/** Behind the loading screen: time a few pictures at two sizes and keep the sharpest one this machine can draw sixty times a second. */
+function tune() {
+  if (tuned) return; tuned = true; const g = gl.getContext(), px = new Uint8Array(4), top = dpr, done = () => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px)
+  const time = d => { dpr = d; size(); comp.render(); comp.render(); done(); let best = 1e9; for (let r = 0; r < 3; r++) { const a = performance.now(); for (let i = 0; i < 4; i++) comp.render(); done(); best = Math.min(best, (performance.now() - a) / 4) } return best }
+  const low = Math.max(1, top * .6); if (top <= 1.05) return; const a = time(low), b = time(top), k = (b - a) / (top * top - low * low), want = 11.5
+  dpr = b <= want || k <= 0 ? top : Math.min(top, Math.max(1, Math.sqrt(Math.max(1, low * low + (want - a) / k)))); size()
+}
 
 // ---- world -----------------------------------------------------------------------------------
 let venue = null, slam = null, game = null, useCam = false
@@ -89,6 +98,7 @@ async function loadSlam(id, session = store.session) {
     const dyn = [me.group, opp.group, ball], was = dyn.map(o => o.visible), L = venue.sun[0].shadow; dyn.forEach(o => o.visible = false); L.autoUpdate = false; L.needsUpdate = true; gl.shadowMap.needsUpdate = true; suns(); comp.render(); dyn.forEach((o, i) => o.visible = was[i]); venue.root.traverse(o => { if (o.isMesh) o.castShadow = false })
   }
   wind.base = { ao: 2.6, rg: 2.2, wim: 1.7, uso: 3.1 }[id]; wind.dir = { ao: .5, rg: 2.4, wim: 4.1, uso: 5.3 }[id]
+  cam.position.set(0, 2.4, 17); cam.lookAt(0, .4, -3); cam.updateMatrixWorld(); suns(); tune()
   marks.reset(slam.kind); board(); store.slam = id; save(); menuState()
   body.classList.remove('busy')
 }
@@ -265,8 +275,8 @@ function auto() { if (game.phase === 'await') game.raise(); if (game.hitT !== au
 function loop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; if (!dbg.freeze) frame(dt)
   // hold close to 60 fps by trading resolution
-  if (venue && document.visibilityState === 'visible' && !body.classList.contains('busy')) { fpsN++; fpsT += dt; if (fpsT > 2.5) { const f = fpsN / fpsT; dbg.fps = Math.round(f); fpsN = fpsT = 0; if (f < 56 && f > 14 && dpr > 1 && warm > 400) { dpr = Math.max(1, dpr * .82); size() } } }
+  if (venue && document.visibilityState === 'visible' && !body.classList.contains('busy')) { fpsN++; fpsT += dt; if (fpsT > 1.5) { const f = fpsN / fpsT; dbg.fps = Math.round(f); fpsN = fpsT = 0; if (f < 56 && f > 14 && dpr > 1 && warm > 200) { dpr = Math.max(1, dpr * .9); size() } } }
   requestAnimationFrame(loop)
 }
-export const dbg = window.centreStage = { fps: 0, freeze: false, get game() { return game }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, loadSlam, wearFace, captureFace, cam, scene, gl, frame, draw: () => { suns(); comp.render() }, get screen() { return screen } }
+export const dbg = window.centreStage = { comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, loadSlam, wearFace, captureFace, cam, scene, gl, frame, draw: () => { suns(); comp.render() }, get screen() { return screen } }
 ;(async () => { size(); await loadPeople(p => $('#loadmsg').textContent = `Getting the players ready, ${Math.round(p * 100)}%`); if (store.look.face) try { await wearFace(store.look.face) } catch { store.look.face = null } relook(); faceUi(); await loadSlam(SLAMS.some(s => s.id === params.get('slam')) ? params.get('slam') : store.slam); show('menu'); requestAnimationFrame(loop); if (params.has('auto')) { sound.voice = false; begin(false) } })()

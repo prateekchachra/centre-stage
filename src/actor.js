@@ -127,12 +127,12 @@ export class Actor extends Mover {
     // lean into every start and stop, as the body faces
     const la = [this.ax * f, this.az * this.s], th = face + yaw * .5, fw = la[0] * Math.sin(th) - la[1] * Math.cos(th), rt = la[0] * Math.cos(th) + la[1] * Math.sin(th); pitch += min(.24, max(-.14, fw * .013)) + .1 * go; roll += min(.22, max(-.22, rt * .012))
     // sprinting: racquet low in the hand, arms driving against the legs, shoulders against the hips
-    const g = G.g, arms = (q, k) => { p.handR.lerp(V(.27, 1.1 + q * .1 * (q < 0 ? -1 : .2), -.2 - q * -.3), k); p.handL.lerp(V(-.25, 1.12 + q * .1 * (q > 0 ? 1 : -.2), -.2 - q * .3), k) }
+    let elL = null; const g = G.g, arms = (q, k) => { p.handR.lerp(V(.27, 1.1 + q * .1 * (q < 0 ? -1 : .2), -.2 - q * -.3), k); p.handL.lerp(V(-.25, 1.12 + q * .1 * (q > 0 ? 1 : -.2), -.2 - q * .3), k) }
     if (go > .01) { arms(g, go * .92); p.rac.lerp(V(.15, .45, -.85), go * .85).normalize(); if (go > .3) p.leftOn = 0; yaw += g * .24 * go; pel -= g * .2 * go }
     // walking: long, loose arms and a hanging racquet
-    if (wk > .01) { p.handR.lerp(V(.3, .87 + .02 * abs(g), -.04 + g * .24), wk); p.handL.lerp(V(-.29, .87 + .03 * abs(g), -.05 - g * .28), wk); p.rac.lerp(V(-.06, -.42, -.9), wk).normalize(); if (wk > .4) { p.leftOn = 0; p.leftAxis = V(.1, .1, -1).normalize() } yaw += g * .13 * wk; pel -= g * .13 * wk; roll += G.side * .8 * wk }
+    if (wk > .01) { const zr = -.07 + g * .17, zl = -.05 - g * .25; p.handR.lerp(V(.275, .83 + .6 * zr * zr, zr), wk); p.handL.lerp(V(-.265, .825 + .7 * zl * zl - .1 * min(0, zl), zl), wk); p.rac.lerp(V(-.06, -.42, -.9), wk).normalize(); if (wk > .4) { p.leftOn = 0; p.leftAxis = V(.25, .1, -1).normalize(); p.elbowR = V(.3, 1.12, .16 + zr * .3); elL = V(-.3, 1.12, .16 + zl * .3) } yaw += g * .13 * wk; pel -= g * .13 * wk; roll += G.side * .8 * wk }
     else if (!this.T && !this.rest && this.hw < .01) p.leftAxis = null
-    if (this.rest && !st) { p.handR.set(.33, .94, -.14); p.rac.set(.12, -.5, -.85).normalize(); p.handL.set(-.33, .92, -.08); p.leftOn = 0; p.leftAxis = V(0, .2, -1).normalize(); pitch = .02 + breathe * .012 }
+    if (this.rest && !st) { p.handR.set(.33, .94, -.14); p.rac.set(.12, -.5, -.85).normalize(); p.handL.set(-.33, .92, -.08); p.leftOn = 0; p.leftAxis = V(.2, .2, -1).normalize(); p.elbowR = V(.31, 1.14, .1); elL = V(-.31, 1.14, .12); p.handR.y = .86; p.handL.set(-.27, .835, -.07); pitch = .02 + breathe * .012 }
     // ready: chest over the toes, both hands together on the grip in front of the hips, racquet tipped up and forward
     const rd = this.rdy * (1 - go) * (1 - wk) * (st || this.rest ? 0 : 1), give = min(1, hopSink(this.hop) / .058) * (this.hop > LAND ? 1 : 0)
     if (rd > .01) { p.handR.lerp(V(.05 + .02 * swayX, .87 - .025 * give, -.47), rd); p.rac.lerp(V(-.36, .62, -.7), rd).normalize(); if (rd > .5) p.leftOn = .105; pitch += (.26 + .05 * give) * rd }
@@ -159,7 +159,7 @@ export class Actor extends Mover {
     p.hipY -= own && this.hop < LAND ? 0 : hopSink(this.hop) * (sv ? 0 : 1)
     if (!own && !sv) { const h = this.hop, on = .1 * rd + .3 * ss(HOP.load * .5, HOP.load + .05, h) * ss(LAND, LAND - .06, h) + .1 * ss(HOP.load, LAND, h) * ss(LAND + .22, LAND + .04, h); p.toeR -= on + .1 * max(0, -swayX) * rd; p.toeL -= on + .1 * max(0, swayX) * rd } // up on the balls of the feet, lightest on the foot the weight has left
     if (jmp > .01 && !own && this.hop > LAND) { const hang = min(jmp, .12); p.toeR -= hang * 3; p.toeL -= hang * 3 }
-    const low = act
+    const low = act; p.elbowL = elL
     // the webcam body takes over whenever it is visible
     this.tw += ((track ? 1 : 0) - this.tw) * (1 - exp(-dt * 8))
     if (track) {
@@ -194,11 +194,12 @@ export class Actor extends Mover {
     p.magnet = 0
     if (st?.ball) {
       const hold = this.tw > .5
-      p.magnet = hold ? ss(-.32, -.05, st.t) * ss(.13, .02, st.t) : ss(-.09, -.01, st.t) * ss(.1, .01, st.t)
+      p.magnet = hold ? ss(-.32, -.05, st.t) * ss(.13, .02, st.t) : ss(-.17, -.01, st.t) * ss(.13, .01, st.t)
       p.ballAt = loc(st.ball); p.hitDir = turned(V((st.dir?.x || 0) * f, .05, -1).normalize(), face)
     } else p.ballAt = null
     // eyes stay on the contact point for a beat after the strike
     if (st?.ball && raw > -.03 && raw < .16) this.look.lerp(st.ball, 1 - exp(-dt * 20)); else if (wk > .4) { const v = max(.3, sp); this.look.lerp(V(this.x + this.vx / v * 6, 1.25, this.z + this.vz / v * 6), 1 - exp(-dt * 5)) } // walkers look where they are going
+    else if (!st && !this.holding && ballPos.y < .4 && hypot(ballPos.x - this.x, ballPos.z - this.z) < 3) this.look.lerp(V(this.x * .4, 1.45, -this.z), 1 - exp(-dt * 5)) // a dead ball at your feet is not worth staring at
     else this.look.lerp(V(ballPos.x, ballPos.y, ballPos.z), 1 - exp(-dt * 13))
     p.look.copy(loc(this.look))
     h.apply(); h.billow(dt)
