@@ -4,7 +4,7 @@ const SHOULDER = 0.38
 export class SwingReader {
   constructor({ lefty = false, sensitivity = 1 } = {}) {
     this.lefty = lefty; this.sensitivity = sensitivity
-    this.scale = 0; this.hist = []; this.cool = 0; this.raise = 0; this.live = null; this.home = null; this.high = -9; this.wrong = 0; this.chip = this.punch = false; this.far = null; this.cy = null; this.up = 0; this.hopAt = -9; this.ys = []; this.offs = []; this.pushAt = -9; this.armed = true; this.low = 9; this.cur = null; this.gr = []; this.air = 0; this.top = -9; this.over = false; this.prep = { fh: { turn: 0, free: 0, back: 0 }, bh: { turn: 0, free: 0, back: 0 } }
+    this.scale = 0; this.hist = []; this.cool = 0; this.raise = 0; this.live = null; this.home = null; this.high = -9; this.wrong = 0; this.chip = this.punch = false; this.loft = true; this.far = null; this.cy = null; this.up = 0; this.hopAt = -9; this.ys = []; this.offs = []; this.pushAt = -9; this.armed = true; this.low = 9; this.cur = null; this.gr = []; this.air = 0; this.top = -9; this.over = false; this.prep = { fh: { turn: 0, free: 0, back: 0 }, bh: { turn: 0, free: 0, back: 0 } }
   }
   /** want: 'fh' | 'bh' | 'serve' | null */
   feed(t, lm, aspect, want) {
@@ -72,7 +72,7 @@ export class SwingReader {
     // Chopped down and stopped short: a drop shot, however briskly it began. Swung on through, it stays a slice.
     if (this.chop) { const c = this.chop, dy = s.hand.y - c.y, far = Math.hypot(s.hand.x - c.x, dy); c.peak = Math.max(c.peak, pace); if (t > c.until || far > 0.6 || c.peak > 4.6) this.chop = null; else if (pace < c.peak * 0.6 && dy < -0.06 && (c.ev.rise < -0.2 || dy < -0.22 * Math.hypot(far, s.hand.z - c.z))) { c.ev.shot = c.chip ? 'chip' : 'drop'; this.chop = this.cur = null } }
     // Lifted from low to high without hurry, more up than forward: a lob.
-    if (this.scoop) { const c = this.scoop, dy = s.hand.y - c.low.y; if (t > c.until || c.ev.power > 0.42) this.scoop = null; else if (dy > 0.42 && dy > 0.76 * Math.hypot(s.hand.x - c.low.x, dy, s.hand.z - c.low.z)) { c.ev.shot = 'lob'; this.scoop = this.cur = this.chop = null } }
+    if (this.scoop) { const c = this.scoop, dy = s.hand.y - c.low.y; if (t > c.until || c.ev.power > 0.6) this.scoop = null; else if (dy > 0.42 && dy > 0.72 * Math.hypot(s.hand.x - c.low.x, dy, s.hand.z - c.low.z)) { c.ev.shot = 'lob'; this.scoop = this.cur = this.chop = null } }
     // Where the hand has gone by the time the arm is furthest forward is where the ball goes.
     if (this.line) { const l = this.line; if (t > l.until) this.line = null; else if (s.hand.z > l.best) { l.best = s.hand.z; l.ev.aim = this.aimOf(l.ev.type, l.from, s.hand) ?? l.ev.aim } }
     let ev = null
@@ -100,7 +100,7 @@ export class SwingReader {
         this.cool = t + 0.55
         const rise = want === 'serve' ? (s.hand.y - old.y) / travel : tilt, pw = powerOf((want === 'serve' ? s.speed : pace) * this.sensitivity)
         ev = { type: want, prep: want === 'serve' ? 1 : s[want], power: pw, rise, hands: s.off.v > 0.6 ? Math.hypot(s.hand.x - s.off.x, s.hand.y - s.off.y) : 0, shot: want === 'serve' ? 'serve' : this.shape(rise, pw) }; if (rise < -0.3 && want !== 'serve') ev.ago = 0.08; // a cut is met high, before the hand is at its fastest
-         this.cur = { ev, until: t + 0.2, peak: want === 'serve' ? s.speed : pace }; if (want !== 'serve') { this.follow(ev, t, 0.24); this.chop = { ev, x: old.x, y: old.y, z: old.z, peak: pace, chip: this.chip, until: t + 0.3 }; this.scoop = this.chip || this.punch ? null : { ev, low: this.hist.reduce((a, h) => h.y < a.y ? h : a), until: t + 0.3 } }
+         this.cur = { ev, until: t + 0.2, peak: want === 'serve' ? s.speed : pace }; if (want !== 'serve') { this.follow(ev, t, 0.24); this.chop = { ev, x: old.x, y: old.y, z: old.z, peak: pace, chip: this.chip, until: t + 0.3 }; this.scoop = this.chip || this.punch || !this.loft ? null : { ev, low: this.hist.reduce((a, h) => h.y < a.y ? h : a), until: t + 0.3 } }
       }
     } else if ((want === 'fh' || want === 'bh') && t > this.cool && n >= 5) {
       // The drop shot: a gentle, short carve down the back of the ball. Judged as soon as the hand starts to slow, so the start of a full swing never reads as one.
@@ -110,13 +110,13 @@ export class SwingReader {
       if (out && peak > 0.75 && peak < thr * 1.02 && (fwd > peak * 0.45 || dz > 0.1 && fwd > 0) && s.speed < peak * 0.82 && dx > 0.04 && Math.hypot(dx, Math.max(0, dz)) > 0.11 && dy < -0.05 && -dy < 1.3 * Math.hypot(dx, Math.max(0, dz))) { this.cool = t + 0.55; ev = { type: want, prep: s[want], power: 0.12, ago, rise: dy / Math.hypot(dx, dy), shot: this.chip ? 'chip' : 'drop' }; this.follow(ev, t, 0.4) }
       // The lob: from low to above the shoulder, unhurried, more up than forward.
       const slow = this.hist.filter(h => t - h.t < 0.45), low = slow.reduce((a, h) => h.y < a.y ? h : a), up = s.hand.y - low.y, fast = slow.reduce((a, h) => h.vy > a.vy ? h : a), on2 = s.hand.z - low.z
-      if (!ev && !this.chip && !this.punch && low.y < -0.22 && s.hand.y > -0.02 && up > 0.36 && (flat || on2 > 0.05) && fast.vy > 1 && s.hand.z > 0.3 && up > 0.6 * Math.hypot(s.hand.x - low.x, up, on2)) { this.cool = t + 0.55; ev = { type: want, prep: s[want], power: Math.min(0.45, powerOf(fast.vy * 1.2)), ago: Math.min(0.2, t - fast.t), rise: 0.9, hands: s.off.v > 0.6 ? Math.hypot(s.hand.x - s.off.x, s.hand.y - s.off.y) : 0, shot: 'lob' }; this.follow(ev, t, 0.45) }
+      if (!ev && !this.chip && !this.punch && low.y < -0.22 && s.hand.y > -0.02 && up > 0.36 && (flat || on2 > 0.05) && fast.vy > 1 && s.hand.z > 0.3 && up > 0.6 * Math.hypot(s.hand.x - low.x, up, on2)) { this.cool = t + 0.55; ev = { type: want, prep: s[want], power: Math.min(0.45, powerOf(fast.vy * 1.2)), ago: Math.min(0.2, t - fast.t), rise: 0.9, hands: s.off.v > 0.6 ? Math.hypot(s.hand.x - s.off.x, s.hand.y - s.off.y) : 0, shot: this.loft ? 'lob' : 'topspin' }; this.follow(ev, t, 0.45) }
     }
     if (!ev && this.other) { ev = this.other } this.other = null
     return ev
   }
   /** Returning a first serve, anything short of a full swing is a block. */
-  shape(rise, power) { return this.chip && power < 0.48 ? 'chip' : shotOf(rise, power) }
+  shape(rise, power) { return this.chip && power < 0.48 ? 'chip' : rise > 0.55 && power < 0.6 && this.loft && this.hist.some(h => h.y < -0.35) ? 'lob' : !this.loft && rise > 0.3 ? 'topspin' : shotOf(rise, power) }
   /** How much closer to the camera you have walked: 0.15 is about a good step. Leaning in makes only the shoulders bigger, and the back looks shorter, so shoulders, hips and back all have to grow, and stay that way for a moment. */
   closer(t, L, cx, cy) {
     const hl = L(23), hr = L(24); if (hl.v < 0.5 || hr.v < 0.5) { this.near = []; return 0 }

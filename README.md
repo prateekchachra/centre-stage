@@ -2,7 +2,7 @@
 
 Webcam tennis at the four Grand Slams. Stand up, step back until the camera sees you, and play: your body is the controller.
 
-- **Swing**: forehands, backhands, slices, topspin, lobs, drop shots and smashes come from the path and pace of your hand. The wrong side misses. Early flies out, late finds the net.
+- **Swing**: forehands, backhands, slices, topspin, lobs (only over a player at the net), drop shots and smashes come from the path and pace of your hand. The wrong side misses. Early flies out, late finds the net.
 - **Prepare**: turn your shoulders and use your free hand. Skip it and you get a soft, plain ball.
 - **Move**: split steps, hops and jumps lift your player by the same height.
 - **Serve**: push the free hand down to bounce the ball, raise it to toss, then swing from overhead. First-serve returns are best blocked with a short chip.

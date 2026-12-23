@@ -29,5 +29,6 @@ export function oneShot(slam, { side = 'fh', shot = 'drive', aim = 0, power = .5
   const no = () => {}, sound = new Proxy({}, { get: () => no }), hooks = new Proxy({}, { get: () => no })
   const g = new Game({ slam, me: Object.assign(actor(1), { m }), opp: actor(-1), names: [{ say: 'A', call: 'A' }, { say: 'B', call: 'B' }], level: 'easy', mode: 'short', sound, hooks, camera: true })
   g.plan = [null, null]; g.phase = 'rally'; g.last = 1; g.rally = 4; g.A[0].place(x - (side === 'fh' ? .8 : -.7) * m, z + .4); Object.assign(g.ball, { x, y: 1, z, vx: 0, vy: 0, vz: 12, wx: 0, wy: 0, wz: 0 })
+  if (shot === 'lob') g.A[1].place(0, -4)
   g.pending = { ev: { type: side, shot, aim, power, prep: 1, hands: .1 }, e, side }; g.playerHit(); return { ball: { ...g.ball }, line: g.line, shot: g.shot }
 }

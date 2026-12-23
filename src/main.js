@@ -443,7 +443,7 @@ export function frame(dt) {
   }
   if (!hl && game && screen === 'play') {
     syncLag()
-    if (useCam) { const l = tracker.live; if (l?.hop && l !== hopL) { hopL = l; game.hop() } tracker.reader.chip = game.returning && !game.second; tracker.reader.punch = !!game.plan?.[0]?.volley; game.step = l?.step || 0; game.lean = l ? THREE.MathUtils.clamp(l.lean, -.5, .5) * me.m : 0; if (l) game.side = l.pos; tracker.want = game.want(); tracker.reader.over = game.overhead; if (l?.under) game.under(); if (l?.air > .28) game.hopT = -9; if (l?.push && l !== pushL) { pushL = l; game.dribble(l.push) } if (l?.raised) game.raise(); hold = l?.bothUp ? hold + dt : 0; if (hold > .35) game.both() } else { game.aim = mouseX; game.step = keys.KeyF ? 1 : 0; game.side = ((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0)) * .7 }
+    if (useCam) { const l = tracker.live; if (l?.hop && l !== hopL) { hopL = l; game.hop() } tracker.reader.chip = game.returning && !game.second; tracker.reader.punch = !!game.plan?.[0]?.volley; tracker.reader.loft = game.atNet(1); game.step = l?.step || 0; game.lean = l ? THREE.MathUtils.clamp(l.lean, -.5, .5) * me.m : 0; if (l) game.side = l.pos; tracker.want = game.want(); tracker.reader.over = game.overhead; if (l?.under) game.under(); if (l?.air > .28) game.hopT = -9; if (l?.push && l !== pushL) { pushL = l; game.dribble(l.push) } if (l?.raised) game.raise(); hold = l?.bothUp ? hold + dt : 0; if (hold > .35) game.both() } else { game.aim = mouseX; game.step = keys.KeyF ? 1 : 0; game.side = ((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0)) * .7 }
     if (params.has('auto')) auto()
     if (cer) { cer.step(dt); if (cer.done) results() } else game.update(dt)
     bp = game.view

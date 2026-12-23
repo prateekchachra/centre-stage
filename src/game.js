@@ -193,8 +193,10 @@ export class Game {
     const e = clamp((seen + lat - .06) / (w * .75), -1, 1)
     if (!ev.wrong) this.hooks.timed?.((seen + lat - .06) * 1000)
     this.pending = { t: this.t + wait, ev, e, side: p.side, volley: p.volley }
-    const c = left > .02 ? p : b; a.swing(p.side, wait, c, { x: 0 }, ev.power, p.volley ? 'volley' : this.camera && (ev.prep ?? 1) < .34 ? 'basic' : ev.shot)
+    const c = left > .02 ? p : b; a.swing(p.side, wait, c, { x: 0 }, ev.power, p.volley ? 'volley' : this.camera && (ev.prep ?? 1) < .34 ? 'basic' : ev.shot === 'lob' && !this.atNet(1) ? 'topspin' : ev.shot)
   }
+  /** A lob only makes sense over somebody who is at the net, or on the way in. */
+  atNet(i) { const a = this.A[i]; return min(abs(a.z), abs(a.tz)) < 8.6 }
   /** A first serve is coming and it is yours to return. */
   get returning() { return this.phase === 'rally' && this.last === 1 && this.rally === 1 }
   hop() { this.hopT = this.t; this.A[0].split?.() }
@@ -222,7 +224,7 @@ export class Game {
     // No shoulder turn, no free hand, no take-back: the ball just goes back, soft and down the middle.
     const prep = this.camera && !(this.returning && !this.second) ? clamp(ev.prep ?? 1, 0, 1) : 1, plain = prep < .34 && ev.shot !== 'drop' // a drop shot is meant to be short: disguise, not a wind-up
     const q = 1 - abs(e) ** 1.6, pull = side === 'fh' ? -1 : 1, pw = ev.power * lerp(.45, 1, clamp((prep - .2) / .5, 0, 1))
-    const shot = plain ? 'basic' : ev.shot || 'drive', hard = clamp((pw - .62) / .3, 0, 1) * (shot === 'slice' || shot === 'drop' || shot === 'lob' ? 0 : 1)
+    const shot = plain ? 'basic' : ev.shot === 'lob' && !this.atNet(1) ? 'topspin' : ev.shot || 'drive', hard = clamp((pw - .62) / .3, 0, 1) * (shot === 'slice' || shot === 'drop' || shot === 'lob' ? 0 : 1)
     const swung = this.camera && ev.aim != null // your own swing says where: across the body, straight, or down the line. Timing only nudges it.
     const free = swung ? clamp((ev.aim * 3.3 + e * .6) * pull * a.m + this.lean * 1.5, -3.7, 3.7) : this.camera ? clamp(e * pull * a.m * 2.6 + this.lean * 5, -3.7, 3.7) : clamp(this.aim * 3.8, -3.8, 3.8)
     // The harder the swing, the smaller the timing window. Outside it, early flies out and late finds the net.
@@ -253,7 +255,7 @@ export class Game {
   }
   /** Out of the air: a short punch does it. The bigger the swing, the more of them you miss. */
   volley(ev, e, side) {
-    const a = this.A[0], b = this.ball, As = this.L.assist, q = 1 - abs(e) ** 1.6, pw = ev.power, pull = side === 'fh' ? -1 : 1, v = speedOf(b), soft = ev.shot === 'drop', lob = ev.shot === 'lob', big = soft ? 0 : clamp((pw - .45) / .4, 0, 1)
+    const a = this.A[0], b = this.ball, As = this.L.assist, q = 1 - abs(e) ** 1.6, pw = ev.power, pull = side === 'fh' ? -1 : 1, v = speedOf(b), soft = ev.shot === 'drop', lob = ev.shot === 'lob' && this.atNet(1), big = soft ? 0 : clamp((pw - .45) / .4, 0, 1)
     const free = this.camera && ev.aim != null ? clamp((ev.aim * 3.2 + e * .5) * pull * a.m + this.lean * 1.5, -3.7, 3.7) : this.camera ? clamp(e * pull * a.m * 1.6 + this.lean * 5, -3.7, 3.7) : clamp(this.aim * 3.8, -3.8, 3.8)
     const tough = clamp((.8 - b.y) * .8, 0, .35) + clamp((abs(b.x - a.x) - .9) * .5, 0, .3) + clamp((v - 16) * .025, 0, .3), miss = abs(e) > clamp((lerp(1.05, .5, big) + As * .3) * (1 - tough * .8), .15, 1) && random() < .7 + big * .25
     this.note(side, miss ? 1 : 0); this.shot = soft ? 'drop' : lob ? 'lob' : 'volley'; this.heat = miss || soft ? 0 : clamp((b.y - .8) * .9, 0, 1) * q * min(1, pw * 1.5)
@@ -320,7 +322,7 @@ export class Game {
       this.high = null; let hc = 9; if (this.rally > 1) for (const p of S) {
         if (p.n > 1 || p.vy > 0 || p.y < 1.95 || p.y > 2.7 || p.z < .8 || p.z > 15.5 || p.t < .25) continue
         const ax = p.x - .22 * a.m, az = p.z + .3, need = hypot(ax - a.x, az - a.z), c = abs(p.y - 2.35) * 2 + max(0, need - a.max * (p.t - .1) * .93) * 4 + need * .05
-        if (c < hc && c < 1.2) { hc = c; this.high = { t: this.t + p.t, x: p.x, y: p.y, z: p.z, ax, az, side: best?.side || 'fh' } }
+        if (c < hc && c < 1.2) { hc = c; this.high = { t: this.t + p.t, n: p.n, x: p.x, y: p.y, z: p.z, ax, az, side: best?.side || 'fh' } }
       }
     }
     if (i === 0 && this.high && (this.up[0] || a.z < 8) && !best?.volley) return this.under() // a high one at the net is there to be put away
@@ -358,9 +360,8 @@ export class Game {
       if (inside > 1.5 && st < .6) add('attack', x, 9.4, .45 + away * 1.05 + behind + inside * .06 + sign(x) * weak * .25, 1.22, 200, .8 + wide * .5)
     }
     if (st > .72) add('defend', sign(-mx || 1) * 1.2, 10.3, .95 + st * .3, .74, st > .88 ? -170 : 300)
-    if (st > .72) add('lob', wing * 1.8, 9.9, .82 + st * .34) // out of position: throw it up and recover
     if (me.z > 13 && inside > 0 && st < .55) add('drop', sign(-mx || 1) * 2.6, 2.3, .5 + (L.touch || 0) + (me.z - 13) * .28 + inside * .07 + abs(mx) * .06, 1, 0, 1)
-    if (me.z < 8.6) add('lob', wing * 2, 10.2, 1.15 + (8.6 - me.z) * .1); if (me.z < 8.6) add('pass', sign(-mx || 1) * 3.5, 7.8, 1.2 + abs(mx) * .1, 1.15, 330, .8)
+    if (this.atNet(0)) add('lob', wing * 2, 10.2, 1.15 + max(0, 8.6 - me.z) * .1 + st * .2); if (me.z < 8.6) add('pass', sign(-mx || 1) * 3.5, 7.8, 1.2 + abs(mx) * .1, 1.15, 330, .8)
     // lesser players see less of this, and nobody plays the same pattern every time
     for (const q of o) q.v = q.v * L.iq + random() * (1.15 - L.iq) + random() * .22
     return o.reduce((p, q) => q.v > p.v ? q : p)
