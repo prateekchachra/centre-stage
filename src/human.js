@@ -284,6 +284,8 @@ export const DEFAULT_LOOK = { name: 'You', title: 'Mr', skin: '#c68c66', hair: '
 const MI = new THREE.Matrix4(), MB = new THREE.Matrix4(), ARMV = V().subVectors(J.el, J.sh), armOf = (x, y, z) => ((abs(x) - J.sh.x) * ARMV.x + (y - J.sh.y) * ARMV.y + (z - J.sh.z) * ARMV.z) / ARMV.lengthSq()
 /** Turns direction `a` toward `b` by the share k, along the arc between them. */
 export const arc = (a, b, k) => { const n = V().copy(b).normalize(), x = V().crossVectors(a, n), l = x.length(); return l < 1e-6 ? a : a.applyAxisAngle(x.divideScalar(l), Math.atan2(l, a.dot(n)) * k).normalize() }
+/** How far an elbow has strayed in across the body, away from its own side. It only follows a hand that crosses over, and never points ahead of both the shoulder and the hand. */
+const tucked = (e, m, hand, sh) => max(0, min(.2, m * hand.x) - m * e.x) + max(0, min(sh.z, hand.z) - .02 - e.z) * ss(.25, .05, e.y)
 export class Human {
   constructor(look = {}, alive = false) {
     if (alive) this.cloth = new Cloth()
@@ -393,15 +395,25 @@ export class Human {
     const d = V().subVectors(B, A), len = clamp(d.length(), .06, L.ua + L.fa - .01); d.normalize(); const x = (L.ua * L.ua - L.fa * L.fa + len * len) / (2 * len), h = Math.sqrt(max(0, L.ua * L.ua - x * x)), n = pv.addScaledVector(d, -pv.dot(d)); if (n.lengthSq() < 1e-6) return [o.a.x, o.b.x]; n.normalize()
     const e = V(), q = V(), end = V().copy(A).addScaledVector(d, len), sunk = a => { // how deep the arm lies in a chest-shaped oval, in metres
       e.copy(n).applyAxisAngle(d, a).multiplyScalar(h).addScaledVector(d, x).add(A); let w = 0
-      for (let i = 0; i < 8; i++) { i < 2 ? q.copy(A).lerp(e, .82 + .18 * i) : q.copy(e).lerp(end, (i - 1) / 6.2); const k = ss(-.46, -.34, q.y) * ss(.19, .11, q.y), r = Math.hypot(q.x / .185, q.z / .14); if (r < 1) w = max(w, (1 - r) * .14 * k) } return w }
-    let cost = Infinity, sum = 0, best = 0, left = 0; const L0 = []; for (let i = -10; i <= 10; i++) { const a = i * .21, w = sunk(a), c = w * 30 + a * a * .12 + (a - o.a.x) ** 2 * .05; L0.push([a, w, c]); cost = min(cost, c) } for (const [a, w, c] of L0) { const k = Math.exp((cost - c) / .006); sum += k; best += a * k; left += w * k } best /= sum; left /= sum // between the tried angles, not from one to the next
+      for (let i = 0; i < 10; i++) { i < 4 ? q.copy(A).lerp(e, .46 + .18 * i) : q.copy(e).lerp(end, (i - 3) / 6.2); const k = ss(-.46, -.34, q.y) * ss(.19, .11, q.y), r = Math.hypot(q.x / .185, q.z / (q.z < 0 ? .175 : .14)); if (r < 1) w = max(w, (1 - r) * .14 * k) } return w }
+    let cost = Infinity, top = 0, sum = 0, best = 0, left = 0; const L0 = []; for (let i = -10; i <= 10; i++) { const a = i * .21, w = sunk(a), c = w * 30 + tucked(e, m, B, A) * 5 + a * a * .12 + (a - o.a.x) ** 2 * .05; L0.push([a, w, c]); if (c < cost) { cost = c; top = a } } for (const [a, w, c] of L0) { const k = Math.exp((cost - c) / .006) * ss(.75, .3, abs(a - top)); sum += k; best += a * k; left += w * k } best /= sum; left /= sum // between the tried angles, not from one to the next
     if (!this.dt) { o.a.x = best; o.b.x = left; return [best, left] }
     return [spring(o.a, best, 30, this.dt), spring(o.b, left * 1.15, 30, this.dt)]
+  }
+  /** The chest is solid: an elbow on its way from behind the body to the front slides round the outside, never through. Turns `p` until the arm is clear. */
+  outside(key, p, from, d, x, h, len) {
+    const T = this.trunk, o = this.mem[key], A = V().copy(from).sub(T.at).applyQuaternion(T.iq), D = V().copy(d).applyQuaternion(T.iq), N = V().copy(p).applyQuaternion(T.iq), e = V(), q = V(), end = V().copy(A).addScaledVector(D, len)
+    const deep = g => { e.copy(N).applyAxisAngle(D, g).multiplyScalar(h).addScaledVector(D, x).add(A); let w = 0; for (let i = 0; i < 9; i++) { i < 4 ? q.copy(A).lerp(e, .46 + .18 * i) : q.copy(e).lerp(end, (i - 3) / 6); const k = ss(-.46, -.34, q.y) * ss(.2, .1, q.y), r = Math.hypot(q.x / .185, q.z / (q.z < 0 ? .175 : .14)); if (r < 1) w = max(w, (1 - r) * .14 * k) } return w }
+    const w0 = deep(0), ok = .012, ease = 1 - Math.exp(-(this.dt || 1) * 28), slide = v => { o.sp = (o.sp || 0) + (v - (o.sp || 0)) * ease; p.applyAxisAngle(d, o.sp * this.dt) } // picks up speed and lets it go again
+    if (w0 <= ok) { if (o.push && (o.free = (o.free || 0) + 1) > 12) o.push = 0; if (this.dt && abs(o.sp || 0) > .05) slide(0); return } o.free = 0
+    const way = s => { let g = 0, best = [9, w0]; for (let i = 1; i < 26; i++) { const w = deep(s * i * .12); if (w <= ok) { let a = g, b = i * .12; for (let j = 0; j < 6; j++) { const c = (a + b) / 2; deep(s * c) <= ok ? b = c : a = c } return [b, 0] } g = i * .12; if (w < best[1] - .004) best = [g, w] } return best }
+    const u = way(1), v = way(-1), high = g => { deep(g / 2); const y = e.y; deep(g); return max(0, max(y, e.y) - A.y + .04) }, m = key[2] === 'R' ? 1 : -1, cost = (c, s) => c[0] > 8 ? 99 : c[0] + c[1] * 60 + 14 * high(s * c[0]) + 14 * tucked(e, m, end, A) - (o.push === s ? .8 : 0), s = cost(u, 1) < cost(v, -1) ? 1 : -1 /* rather down by the ribs than up like a wing */, g = (s > 0 ? u : v)[0]; if (g > 8) return
+    o.push = s; if (o.turn && o.turn.v * s < 0) o.turn.v *= .5; this.dt ? slide(s * min(g / this.dt, 24)) : p.applyAxisAngle(d, s * g)
   }
   limb(a, b, from, to, l1, l2, pole, out) {
     const d = V().subVectors(to, from), L0 = l1 + l2 - .002, raw = d.length(), so = a[0] === 'u' ? .03 - .025 * (this.pose.hang?.w || 0) : .05, len = max(.06, raw > L0 - so ? L0 - so * Math.exp(-(raw - L0 + so) / so) : raw); d.normalize() // joints ease into full stretch instead of snapping straight
     const x = (l1 * l1 - l2 * l2 + len * len) / (2 * len), h = Math.sqrt(max(0, l1 * l1 - x * x))
-    const p = this.steer(a, d, pole, a[0] === 'u' ? 13 : 22)
+    const p = this.steer(a, d, pole, a[0] === 'u' ? 13 : 22); if (a[0] === 'u' && this.trunk) this.outside(a, p, from, d, x, h, len)
     const mid = V().copy(from).addScaledVector(d, x).addScaledVector(p, h), end = V().copy(from).addScaledVector(d, len)
     const A = this.bone[a], B = this.bone[b]
     A.position.copy(from); frame(V().subVectors(mid, from).normalize(), p, A.quaternion).multiply(RESTQ[a])
@@ -434,12 +446,13 @@ export class Human {
     }
     const tk = p.track
     const rq = this.racquet
+    this.trunk = { at: V().copy(ch), iq: qc.clone().invert() }
     const arm = (s, grip, axis, hand, pole, tk, free) => {
       const m = s === 'R' ? 1 : -1
       const gr = tk && this.mem?.['wr' + s] ? V().copy(grip).lerp(this.mem['wr' + s], tk.w) : grip // the shoulder goes with the hand you see, not the one in the book
       const hg = p.hang, hw = (hg?.w || 0) * (hg?.[s] ?? 1), y1 = hw > .001 ? gr.y + (ch.y + o3.sh.y + hg['ua' + s].y * L.ua + hg['fa' + s].y * (L.fa + .085) - gr.y) * hw : gr.y, lift = ss(1.7, 2.15, y1) * .06 // a raised arm takes its shoulder with it
       const sh = at(ch, qc, V(o3.sh.x * m * (this.woman ? .885 : .925), o3.sh.y + lift, o3.sh.z))
-      { const d = V().subVectors(gr, sh).normalize(); if (hw > .001) d.lerp(V().copy(hg['ua' + s]).multiplyScalar(L.ua).addScaledVector(hg['fa' + s], L.fa).normalize(), hw).normalize(); d.applyQuaternion(qc.clone().invert()); const low = ss(.05, -.7, d.y); sh.add(V(-m * .044 * low, -.05 * low, 0).applyQuaternion(qc)) } // shoulders settle in when the arm hangs
+      { const d = V().subVectors(gr, sh).normalize(); if (hw > .001) d.lerp(V().copy(hg['ua' + s]).multiplyScalar(L.ua).addScaledVector(hg['fa' + s], L.fa).normalize(), hw).normalize(); d.applyQuaternion(qc.clone().invert()); const low = ss(.05, -.7, d.y); sh.add(V(-m * .044 * low, -.05 * low, 0).applyQuaternion(qc)); const over = ss(.05, .75, -m * d.x) * ss(.35, -.35, d.z); sh.add(V(-m * .015, .01, -.055).multiplyScalar(over).applyQuaternion(qc)) } // shoulders settle in when the arm hangs, and the shoulder blade slides forward when it reaches across
       if (tk && tk.w > .001) { // follow the camera: rebuild the arm from its measured directions
         const el = V().copy(sh).addScaledVector(tk['ua' + s], L.ua), g = V().copy(el).addScaledVector(tk['fa' + s], L.fa + .085)
         grip.lerp(g, tk.w); pole = pole ? V().copy(pole).lerp(el, tk.w) : el
@@ -449,6 +462,8 @@ export class Human {
       if (hw > .001) { const el = V().copy(sh).addScaledVector(hg['ua' + s], L.ua); grip.lerp(V().copy(el).addScaledVector(hg['fa' + s], L.fa + .085), hw); pole = pole ? V().copy(pole).lerp(el, hw) : el }
       const toSh = V().subVectors(pole ? V().copy(pole) : V().copy(sh).add(V(m * .12, -.25, .1).applyQuaternion(Q(p.yaw * .85, 0, 0))), grip)
       { const d = V().subVectors(grip, sh), l = d.length(), r = s === 'R' ? .2 * (1 - (p.magnet || 0)) : .2 + .05 * (free || 0), k = r * Math.exp(-((l / .23) ** 2)), n = min(1, l / .26); if (k > .001) grip.addScaledVector(d.multiplyScalar(n / (l || 1)).add(V(m * .55, -.25, -.8).applyQuaternion(qc).multiplyScalar(1 - n * n)).normalize(), k) } // an elbow only bends so far: a hand on its way past the shoulder goes round in front of it, never through
+      if (free > 0) { const iq = qc.clone().invert(), g = V().copy(grip).sub(ch).applyQuaternion(iq), d = V().subVectors(grip, sh), l = d.length(), k = free * ss(.16, .32, m * g.x) * ss(-.3, -.1, g.z) * ss(.08, -.08, g.y) * (1 - hw), want = .56; if (k > 0 && l < want) grip.addScaledVector(d.multiplyScalar(1 / (l || 1)).addScaledVector(V(m, 0, 0).applyQuaternion(qc), .35).normalize(), (want - l) * k) } // out at the side the arm opens, or its elbow has nowhere to go but the ribs
+      if (pole && free > 0) pole = V().copy(pole).addScaledVector(V(m * .45, -.6, .65).applyQuaternion(Q(p.yaw * .85, 0, 0)), .16 * free) // an almost straight arm says little about its elbow: down and back it is, then
       const M = this.mem, was = this.dt && M['el' + s]
       const [turnBy, back] = this.around(s, sh, V().copy(HAND[s].wrist).applyQuaternion(hand.quaternion).add(grip), pole ? V().copy(pole) : null, m, ch, qc, free || 0, p.yaw); { const k = s === 'R' ? 1 : ss(.1, .9, free || 0); if (k > 0) grip.addScaledVector(V(0, 0, -1).applyQuaternion(qc), back * k) }
       for (let i = was ? 2 : 0; i < 3; i++) { // the hand follows the line of the forearm, the forearm ends at the hand
