@@ -254,6 +254,8 @@ export const personOf = l => (l.person >= 5 && !people.women ? 3 : l.person) ?? 
 export const DEFAULT_LOOK = { name: 'You', title: 'Mr', skin: '#c68c66', hair: 'short', hairColor: '#1d1410', top: 'band', topColor: '#ffffff', shirt: '#f4f4f1', shorts: '#1c2430', shoes: '#ffffff', racquet: '#c8102e', frame: 'apex', lefty: false, build: 1, face: null, person: null, eyes: 'brown' }
 
 const MI = new THREE.Matrix4(), MB = new THREE.Matrix4(), ARMV = V().subVectors(J.el, J.sh), armOf = (x, y, z) => ((abs(x) - J.sh.x) * ARMV.x + (y - J.sh.y) * ARMV.y + (z - J.sh.z) * ARMV.z) / ARMV.lengthSq()
+/** Turns direction `a` toward `b` by the share k, along the arc between them. */
+export const arc = (a, b, k) => { const n = V().copy(b).normalize(), x = V().crossVectors(a, n), l = x.length(); return l < 1e-6 ? a : a.applyAxisAngle(x.divideScalar(l), Math.atan2(l, a.dot(n)) * k).normalize() }
 export class Human {
   constructor(look = {}, alive = false) {
     if (alive) this.cloth = new Cloth()
@@ -333,7 +335,7 @@ export class Human {
     if (n.lengthSq() < 1e-6) n.set(0, -1, .01).addScaledVector(d, d.y); n.normalize()
     if (!o || this.dt === undefined) return (M[key] ??= V()).copy(n)
     const c = V().copy(o).addScaledVector(d, -o.dot(d)); if (c.lengthSq() < 1e-4) c.copy(n); c.normalize()
-    const side = V().crossVectors(d, c), a = Math.atan2(n.dot(side), n.dot(c)), s = clamp(a * (1 - Math.exp(-this.dt * rate * sure)), -this.dt * (rate < 15 ? 15 : 26), this.dt * (rate < 15 ? 15 : 26))
+    const side = V().crossVectors(d, c), a = Math.atan2(n.dot(side), n.dot(c)), top = this.dt * (rate < 15 ? 15 : 26), q = o.turn ??= { x: 0, v: 0 }; q.x = 0; spring(q, a * sure, rate * 1.9, this.dt); const s = clamp(q.x, -top, top); q.v = clamp(q.v, -26, 26) // picks up speed and gives it back, like anything with weight
     return o.copy(c.multiplyScalar(Math.cos(s)).addScaledVector(side, sin(s)))
   }
   /** Bends the fingers toward a hand shape. The little finger leads and the first finger follows, as in a real hand. */
@@ -361,12 +363,12 @@ export class Human {
     const e = V(), q = V(), end = V().copy(A).addScaledVector(d, len), sunk = a => { // how deep the arm lies in a chest-shaped oval, in metres
       e.copy(n).applyAxisAngle(d, a).multiplyScalar(h).addScaledVector(d, x).add(A); let w = 0
       for (let i = 0; i < 8; i++) { i < 2 ? q.copy(A).lerp(e, .82 + .18 * i) : q.copy(e).lerp(end, (i - 1) / 6.2); const k = ss(-.46, -.34, q.y) * ss(.19, .11, q.y), r = Math.hypot(q.x / .185, q.z / .14); if (r < 1) w = max(w, (1 - r) * .14 * k) } return w }
-    let best = 0, cost = Infinity, left = 0; for (let i = -10; i <= 10; i++) { const a = i * .21, w = sunk(a), c = w * 30 + a * a * .12 + (a - o.a.x) ** 2 * .05; if (c < cost) { cost = c; best = a; left = w } }
+    let cost = Infinity, sum = 0, best = 0, left = 0; const L0 = []; for (let i = -10; i <= 10; i++) { const a = i * .21, w = sunk(a), c = w * 30 + a * a * .12 + (a - o.a.x) ** 2 * .05; L0.push([a, w, c]); cost = min(cost, c) } for (const [a, w, c] of L0) { const k = Math.exp((cost - c) / .006); sum += k; best += a * k; left += w * k } best /= sum; left /= sum // between the tried angles, not from one to the next
     if (!this.dt) { o.a.x = best; o.b.x = left; return [best, left] }
     return [spring(o.a, best, 30, this.dt), spring(o.b, left * 1.15, 30, this.dt)]
   }
   limb(a, b, from, to, l1, l2, pole, out) {
-    const d = V().subVectors(to, from), L0 = l1 + l2 - .002, raw = d.length(), so = a[0] === 'u' ? .03 - .025 * (this.pose.hang?.w || 0) : .03, len = max(.06, raw > L0 - so ? L0 - so * Math.exp(-(raw - L0 + so) / so) : raw); d.normalize() // joints ease into full stretch instead of snapping straight
+    const d = V().subVectors(to, from), L0 = l1 + l2 - .002, raw = d.length(), so = a[0] === 'u' ? .03 - .025 * (this.pose.hang?.w || 0) : .05, len = max(.06, raw > L0 - so ? L0 - so * Math.exp(-(raw - L0 + so) / so) : raw); d.normalize() // joints ease into full stretch instead of snapping straight
     const x = (l1 * l1 - l2 * l2 + len * len) / (2 * len), h = Math.sqrt(max(0, l1 * l1 - x * x))
     const p = this.steer(a, d, pole, a[0] === 'u' ? 13 : 22)
     const mid = V().copy(from).addScaledVector(d, x).addScaledVector(p, h), end = V().copy(from).addScaledVector(d, len)
@@ -396,16 +398,17 @@ export class Human {
     // near impact the strings are drawn onto the ball
     const pull = grip => {
       const to = V().subVectors(p.ballAt, grip), d = to.length() || 1; to.divideScalar(d)
-      p.rac.lerp(to, p.magnet * ss(1.5, .8, d)).normalize(); grip.addScaledVector(to, .24 * Math.tanh((d - .46 / this.size) * p.magnet / .24)) // reach for it, but never beyond an arm
+      arc(p.rac, to, (p.aimed ?? p.magnet) * ss(1.5, .8, d)); grip.addScaledVector(to, .24 * Math.tanh((d - .46 / this.size) * p.magnet / .24)) // reach for it, but never beyond an arm
       if (p.hitDir) { p.face.lerp(p.hitDir, p.magnet); if (abs(p.face.dot(p.rac)) > .97) p.face.x += .3 }
     }
     const tk = p.track
     const rq = this.racquet
     const arm = (s, grip, axis, hand, pole, tk, free) => {
       const m = s === 'R' ? 1 : -1
-      const hg = p.hang, hw = (hg?.w || 0) * (hg?.[s] ?? 1), y1 = hw > .001 ? grip.y + (ch.y + o3.sh.y + hg['ua' + s].y * L.ua + hg['fa' + s].y * (L.fa + .085) - grip.y) * hw : grip.y, lift = ss(1.7, 2.15, y1) * .06 // a raised arm takes its shoulder with it
+      const gr = tk && this.mem?.['wr' + s] ? V().copy(grip).lerp(this.mem['wr' + s], tk.w) : grip // the shoulder goes with the hand you see, not the one in the book
+      const hg = p.hang, hw = (hg?.w || 0) * (hg?.[s] ?? 1), y1 = hw > .001 ? gr.y + (ch.y + o3.sh.y + hg['ua' + s].y * L.ua + hg['fa' + s].y * (L.fa + .085) - gr.y) * hw : gr.y, lift = ss(1.7, 2.15, y1) * .06 // a raised arm takes its shoulder with it
       const sh = at(ch, qc, V(o3.sh.x * m * (this.woman ? .885 : .925), o3.sh.y + lift, o3.sh.z))
-      { const d = V().subVectors(grip, sh).normalize(); if (hw > .001) d.lerp(V().copy(hg['ua' + s]).multiplyScalar(L.ua).addScaledVector(hg['fa' + s], L.fa).normalize(), hw).normalize(); d.applyQuaternion(qc.clone().invert()); const low = ss(.05, -.7, d.y); sh.add(V(-m * .044 * low, -.05 * low, 0).applyQuaternion(qc)) } // shoulders settle in when the arm hangs
+      { const d = V().subVectors(gr, sh).normalize(); if (hw > .001) d.lerp(V().copy(hg['ua' + s]).multiplyScalar(L.ua).addScaledVector(hg['fa' + s], L.fa).normalize(), hw).normalize(); d.applyQuaternion(qc.clone().invert()); const low = ss(.05, -.7, d.y); sh.add(V(-m * .044 * low, -.05 * low, 0).applyQuaternion(qc)) } // shoulders settle in when the arm hangs
       if (tk && tk.w > .001) { // follow the camera: rebuild the arm from its measured directions
         const el = V().copy(sh).addScaledVector(tk['ua' + s], L.ua), g = V().copy(el).addScaledVector(tk['fa' + s], L.fa + .085)
         grip.lerp(g, tk.w); pole = pole ? V().copy(pole).lerp(el, tk.w) : el
@@ -414,9 +417,9 @@ export class Human {
       // arms that simply hang are swung from the shoulder: the elbow and the hand go where the bones take them
       if (hw > .001) { const el = V().copy(sh).addScaledVector(hg['ua' + s], L.ua); grip.lerp(V().copy(el).addScaledVector(hg['fa' + s], L.fa + .085), hw); pole = pole ? V().copy(pole).lerp(el, hw) : el }
       const toSh = V().subVectors(pole ? V().copy(pole) : V().copy(sh).add(V(m * .12, -.25, .1).applyQuaternion(Q(p.yaw * .85, 0, 0))), grip)
-      if (free > 0) { const d = V().subVectors(grip, sh), l = d.length() || 1, q = max(0, .4 - l); grip.addScaledVector(d, free * q * q / .4 / l * 1.6) } // an idle arm never folds up tight
+      { const d = V().subVectors(grip, sh), l = d.length(), r = s === 'R' ? .2 * (1 - (p.magnet || 0)) : .2 + .05 * (free || 0), k = r * Math.exp(-((l / .23) ** 2)), n = min(1, l / .26); if (k > .001) grip.addScaledVector(d.multiplyScalar(n / (l || 1)).add(V(m * .55, -.25, -.8).applyQuaternion(qc).multiplyScalar(1 - n * n)).normalize(), k) } // an elbow only bends so far: a hand on its way past the shoulder goes round in front of it, never through
       const M = this.mem, was = this.dt && M['el' + s]
-      const [turnBy, back] = this.around(s, sh, V().copy(HAND[s].wrist).applyQuaternion(hand.quaternion).add(grip), pole ? V().copy(pole) : null, m, ch, qc, free || 0, p.yaw); if (s === 'R' || free > .5) grip.addScaledVector(V(0, 0, -1).applyQuaternion(qc), back)
+      const [turnBy, back] = this.around(s, sh, V().copy(HAND[s].wrist).applyQuaternion(hand.quaternion).add(grip), pole ? V().copy(pole) : null, m, ch, qc, free || 0, p.yaw); { const k = s === 'R' ? 1 : ss(.1, .9, free || 0); if (k > 0) grip.addScaledVector(V(0, 0, -1).applyQuaternion(qc), back * k) }
       for (let i = was ? 2 : 0; i < 3; i++) { // the hand follows the line of the forearm, the forearm ends at the hand
       const el = M['el' + s], w0 = M['wr' + s], fa = el ? V().subVectors(w0, el).normalize() : V().copy(toSh).normalize().negate(), k = this.wristed(s, axis, fa, free || 0)
       frame(k, this.steer('h' + s, k, el ? V().subVectors(el, w0) : toSh, 20), hand.quaternion); hand.position.copy(grip)

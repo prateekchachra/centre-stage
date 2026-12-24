@@ -28,7 +28,7 @@ export class Gait {
     this.go = false; this.hop = -1; this.g = 0; this.T = .5; this.duty = .55; this.run = this.walk = 0; this.turn.x = this.turn.v = this.body.x = this.body.v = 0
     for (const [n, m] of [['R', 1], ['L', -1]]) this.f[n] = { n, m, x: x + m * .2, z, y: 0, yaw: m * .22, toe: 0, sw: null }
   }
-  lift(f, dur, to, yaw, h) { f.sw = { k: 0, dur: max(.09, dur), x: f.x, z: f.z, y: f.y, yaw: f.yaw, toe: f.toe, to, yawTo: yaw, h } }
+  lift(f, dur, to, yaw, h) { f.sw = { k: 0, dur: max(.09, dur), x: f.x, z: f.z, y: f.y, yaw: f.yaw, toe: f.toe, to, yawTo: yaw, h, v: f.sw ? [f.vx || 0, f.vz || 0, f.vy || 0] : null } }
   /** s: { x, z, vx, vz, left: metres still to go, walk, stance: {R:[x,z,yaw],L}, plan: {t, R:[[t0,t1,x,z,yaw,lift,slide]], L}, split, low } */
   step(dt, now) {
     const s = Object.assign(this.s ??= {}, now) // steps in flight keep aiming at the live position
@@ -51,7 +51,7 @@ export class Gait {
     // waiting for the ball the feet never go dead: small quick steps on the spot, one shoe always down
     if (s.busy && still && !s.plan && this.hop < 0) { this.tap = (this.tap ?? .3) - dt; if (this.tap <= 0 && !F.R.sw && !F.L.sw) { const i = this.taps = (this.taps || 0) + 1, f = F[i % 2 ? 'R' : 'L'], w = [.16, .17, .195, .18][i % 4]; this.tap = .27 + .1 * sin(i * 2.4); this.lift(f, .19, () => { const [a, b] = out(f.m * w, .03 * sin(i * 1.7), turn); return [s.x + a, s.z + b, turn + f.m * .26] }, null, .035) } } else this.tap = .3
     for (const [n, ph] of [['R', 0], ['L', .5]]) {
-      const f = F[n], o = F[n === 'R' ? 'L' : 'R'], u = (this.c + ph) % 1
+      const f = F[n], x0 = f.x, y0 = f.y, z0 = f.z, o = F[n === 'R' ? 'L' : 'R'], u = (this.c + ph) % 1
       let held = false
       if (s.plan) for (const e of s.plan[n] || []) { if (s.plan.t >= e[0] && !e.on) { e.on = true; this.lift(f, max(.15, e[1] - s.plan.t), () => { const sl = e[6], q = sl ? 1 - ss(e[1], e[1] + .36, max(e[1], s.plan ? s.plan.t + f.sw.dur * (1 - f.sw.k) : e[1])) : 0; return near(e[2] - (sl ? sl[0] * q : 0), e[3] - (sl ? sl[1] * q : 0), e[4]) }, null, e[5] || .05); f.sw.arc = e[7]; f.plan = e } held ||= e.on && s.plan.t < e[1] + (s.plan.t > .2 && s.left > .25 ? .03 : .3) } // once the ball has gone and the body leaves, the feet leave with it
       
@@ -69,15 +69,16 @@ export class Gait {
       if (f.sw) {
         const w = f.sw; w.k = min(1, w.k + dt / w.dur * (1 + wk * 2.2 * ss(.5, .7, hypot(o.x - s.x, o.z - s.z)))); // hurry when the other leg is running out of reach
          const k = w.k, e = k * k * k * (k * (k * 6 - 15) + 10), q0 = w.to(f), q = w.ahead === undefined ? q0 : w.q = w.q ? q0.map((v, i) => w.q[i] + (v - w.q[i]) * (1 - exp(-dt * 24))) : q0; let dy = q[2] - w.yaw; dy -= Math.round(dy / (2 * PI)) * 2 * PI
-        f.x = mix(w.x, q[0], e); f.z = mix(w.z, q[1], e); if (w.arc) { const a = sin(PI * k) ** 2; f.x += w.arc[0] * a; f.z += w.arc[1] * a } f.yaw = w.yaw + dy * e; f.y = w.y * (1 - e) + w.h * sin(PI * k * (1 + (w.h > .1 ? .3 + .4 * rn : 0) * (1 - k))) ** 2;
+        f.x = mix(w.x, q[0], e); f.z = mix(w.z, q[1], e); if (w.arc) { const a = sin(PI * k) ** 2; f.x += w.arc[0] * a; f.z += w.arc[1] * a } if (w.v) { const q = (k - 6 * k ** 3 + 8 * k ** 4 - 3 * k ** 5) * w.dur; f.x += w.v[0] * q; f.z += w.v[1] * q } /* a foot already in the air changes its mind without stopping dead */ f.yaw = w.yaw + dy * e; f.y = max(0, w.v ? w.v[2] * (k - 6 * k ** 3 + 8 * k ** 4 - 3 * k ** 5) * w.dur : 0) + w.y * (1 - e) + w.h * sin(PI * k * (1 + (w.h > .1 ? .3 + .4 * rn : 0) * (1 - k))) ** 2;
         if (w.ahead !== undefined && sp > .6 && wk < .5) { // the foot travels with the body and only reaches as far ahead as it will land: the knee leads, the shin follows
           const vx = s.vx / sp, vz = s.vz / sp, p0 = this.spot(f), D = (p0[0] - s.x) * vx + (p0[1] - s.z) * vz + duty * T * mix(.5, .34, rn) * sp - .05, over = (f.x - s.x) * vx + (f.z - s.z) * vz - D; if (over > 0) { const q = (over - .2 * (1 - exp(-over / .2))) * ss(.6, 1.8, sp); f.x -= vx * q; f.z -= vz * q }
-        } f.toe = mix(w.toe, mix(.16, .3, wk) * amp, ss(mix(.15, .05, wk), mix(.85, .8, wk), k)) - (w.h > .1 ? (.5 + .6 * rn) * sin(PI * min(1, k * 1.6)) * (k < .625 ? 1 : 0) : 0)
+        } f.toe = mix(w.toe, mix(.16, .3, wk) * amp, ss(mix(.15, .05, wk), mix(.85, .8, wk), k)) - (w.h > .1 ? (.5 + .6 * rn) * sin(PI * min(1, k * 1.6)) ** 2 : 0)
         if (k >= 1) { f.y = 0; f.sw = null; f.on = 0; if (s.walk && this.n < 3) this.c = (duty + (n === 'R' ? .5 : 0)) % 1 } // the first steps follow each other promptly
       } else {
         const push = moving && !held ? -amp * ss(duty * mix(.55, .5, wk), duty, u) * (u < duty + .05 ? 1 : 0) : 0; f.toe += (push - f.toe) * (1 - exp(-dt * mix(30, 20, wk)))
         if (f.plan?.[6] && s.plan) { const [, t1, x, z, , , sl] = f.plan, q = 1 - ss(t1, t1 + .36, s.plan.t); [f.x, f.z] = near(x - sl[0] * q, z - sl[1] * q); if (q <= 0) f.plan = null } // gliding into the ball on clay
       }
+      if (dt > 0) { f.vx = (f.x - x0) / dt; f.vy = (f.y - y0) / dt; f.vz = (f.z - z0) / dt }
     }
     // how far the right foot leads the left, along the way we face: drives hips, shoulders and arms
     this.g = clamp(((F.R.x - F.L.x) * sin(turn) - (F.R.z - F.L.z) * cos(turn)) / .85, -1, 1) * max(rn, wk) * ss(.2, 1, sp)

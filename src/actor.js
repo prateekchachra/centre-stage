@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Human } from './human.js'
+import { Human, arc } from './human.js'
 import { Weight } from './weight.js'
 import { Gait, Mover, spring, HOP, LAND, hopLift, hopSink } from './gait.js'
 import { Aim, Glide, LIMBS, TURNS } from './follow.js'
@@ -25,7 +25,7 @@ const K = {
   bh1: [[-.8, [.12, 1.06, -.42], [-.35, .8, -.4], 0, 'on'], [-.64, [-.28, 1.14, -.12], [.05, .95, .3], -1.2, 'on'], [-.5, [-.34, 1.16, .02], [.05, .95, .3], -1.5, 'on'], [-.39, [-.44, 1.19, .06], [0, .92, .4], -1.7, 'on'], [-.305, [-.52, 1.18, .1], [0, .95, .3], -1.8, 'on'], [-.25, [-.56, 1.13, .13], [0, .95, .35], -1.8, 'on'], [-.19, [-.57, 1.04, .11], [-.1, .75, .65], -1.75, 'on'], [-.13, [-.55, .93, .05], [-.3, .2, .93], -1.6, [-.4, 1.1, .34]], [-.08, [-.5, .84, -.1], [-.35, -.5, .8], -1.4, [-.36, .98, .38]], [-.03, [-.38, .85, -.4], [-.75, -.5, .35], -1.2, [-.34, .92, .46]], [0, [-.28, .92, -.68], [-.96, -.05, -.2], -1.12, [-.3, .82, .5]], [.05, [-.12, 1.16, -.86], [-.5, .35, -.8], -1.05, [-.28, .8, .56]], [.107, [.05, 1.42, -.88], [-.1, .6, -.8], -.95, [-.28, .82, .62]], [.163, [.18, 1.64, -.76], [.1, .85, -.5], -.85, [-.3, .87, .66]], [.233, [.28, 1.84, -.54], [.1, .9, .4], -.75, [-.32, .92, .66]], [.317, [.3, 1.9, -.4], [.05, .3, .95], -.68, [-.34, .92, .6]], [.43, [.32, 1.78, -.44], [0, .55, .8], -.55, [-.34, .88, .46]], [.54, [.33, 1.5, -.46], [0, .95, .1], -.35, [-.38, .95, .1]], [.68, [.23, 1.24, -.46], [-.15, .92, -.15], -.1, [-.33, 1.0, -.26]], [.8, [.12, 1.06, -.42], [-.35, .8, -.4], 0, 'on']],
   // down together, up together, trophy, racquet drop, contact, pronation, finish across the body. Sixth value: where the hitting elbow points.
   // serve: both hands start low together; the ball arm goes out and up while the racquet swings back behind the body, hangs, comes level and stands up into the trophy pose. Feet stay planted and apart until the legs drive
-  sv: [[-1.64, [.07, .76, -.3], [.2, -.8, -.5], .95, [.03, .73, -.38], [.32, .98, .12]], [-1.32, [.03, .72, -.22], [.02, -.92, -.38], 1.1, [.06, .73, -.32], [.22, 1.0, .22]], [-1.16, [-.18, .88, .1], [-.5, -.85, .1], 1.22, [.4, .9, -.42], [-.04, 1.12, .3]], [-1.0, [-.42, 1.04, .26], [-.42, -.88, .16], 1.34, [.56, 1.4, -.5], [-.24, 1.28, .33]], [-.84, [-.45, 1.14, .31], [.28, -.94, .16], 1.45, [.42, 1.84, -.54], [-.25, 1.34, .36]], [-.67, [-.35, 1.2, .35], [.82, -.08, .52], 1.54, [.25, 2.0, -.48], [-.28, 1.28, .42]], [-.51, [-.11, 1.3, .36], [.6, .76, .16], 1.52, [.09, 2.07, -.38], [-.24, 1.12, .5]], [-.38, [.02, 1.41, .33], [.14, .98, .02], 1.47, [0, 2.06, -.33], [-.03, 1.12, .54]], [-.3, [.1, 1.5, .27], [-.32, .92, .22], 1.4, [-.05, 1.99, -.31], [.17, 1.25, .54]], [-.23, [.2, 1.56, .18], [-.9, .3, .32], 1.32, [-.12, 1.88, -.34], [.4, 1.38, .5]], [-.19, [.17, 1.6, .2], [-.85, -.42, .35], 1.22, [-.1, 1.68, -.42], [.46, 1.46, .42]], [-.15, [.16, 1.64, .22], [-.35, -.88, .32], 1.1, [-.1, 1.46, -.4], [.5, 1.54, .34]], [-.11, [.18, 1.68, .22], [.12, -.95, .28], .95, [-.12, 1.3, -.34], [.52, 1.64, .24]], [-.07, [.22, 1.8, .18], [.4, -.82, .4], .78, [-.14, 1.22, -.3], [.5, 1.76, .1]], [-.04, [.24, 1.96, .06], [.1, -.1, .98], .62, [-.16, 1.18, -.27], [.46, 1.8, 0]], [-.018, [.22, 2.06, -.1], [-.5, .6, .55], .52, [-.17, 1.16, -.26], [.42, 1.8, -.06]], [0, [.18, 2.1, -.22], [-.46, .87, -.18], .42, [-.18, 1.15, -.25], [.4, 1.76, -.1]], [.03, [.22, 2.08, -.34], [.15, .92, -.38], .28, [-.2, 1.14, -.24], [.42, 1.76, -.14]], [.065, [.32, 2.0, -.46], [.8, .2, -.55], .14, [-.24, 1.12, -.22], [.46, 1.74, -.2]], [.11, [.44, 1.84, -.5], [.68, -.62, -.38], .02, [-.3, 1.12, -.18], [.5, 1.68, -.24]], [.16, [.52, 1.62, -.5], [.2, -.96, -.15], -.06, [-.38, 1.1, -.12], [.54, 1.6, -.26]], [.22, [.55, 1.4, -.52], [-.1, -.98, .05], -.12, [-.45, 1.08, -.06], [.54, 1.46, -.26]], [.3, [.54, 1.16, -.54], [-.15, -.95, .22], -.16, [-.5, 1.08, -.04], [.52, 1.3, -.24]], [.4, [.48, .98, -.5], [.15, -.93, .3], -.15, [-.46, 1.04, -.06], [.48, 1.18, -.16]], [.52, [.4, .9, -.42], [.3, -.85, -.1], -.1, [-.36, 1.0, -.16], [.46, 1.06, -.06]], [.66, [.3, .92, -.42], [.05, -.2, -.95], -.04, [-.22, 1.0, -.3], [.44, .96, 0]], [.9, [.12, 1.06, -.42], [-.35, .8, -.4], 0, 'on', [.45, .85, .1]]],
+  sv: [[-1.64, [.07, .76, -.3], [.2, -.8, -.5], .95, [.03, .73, -.38], [.32, .98, .12]], [-1.32, [.03, .72, -.22], [.02, -.92, -.38], 1.1, [.06, .73, -.32], [.22, 1.0, .22]], [-1.16, [-.18, .88, .1], [-.5, -.85, .1], 1.22, [.4, .9, -.42], [-.04, 1.12, .3]], [-1.0, [-.42, 1.04, .26], [-.42, -.88, .16], 1.34, [.56, 1.4, -.5], [-.24, 1.28, .33]], [-.84, [-.45, 1.14, .31], [.28, -.94, .16], 1.45, [.42, 1.84, -.54], [-.25, 1.34, .36]], [-.67, [-.35, 1.2, .35], [.82, -.08, .52], 1.54, [.25, 2.0, -.48], [-.28, 1.28, .42]], [-.51, [-.11, 1.3, .36], [.6, .76, .16], 1.52, [.09, 2.07, -.38], [-.24, 1.12, .5]], [-.38, [.02, 1.41, .33], [.14, .98, .02], 1.47, [0, 2.06, -.33], [-.03, 1.12, .54]], [-.3, [.1, 1.5, .27], [-.32, .92, .22], 1.4, [-.05, 1.99, -.31], [.17, 1.25, .54]], [-.23, [.2, 1.56, .18], [-.9, .3, .32], 1.32, [-.12, 1.88, -.34], [.4, 1.38, .5]], [-.19, [.17, 1.6, .2], [-.85, -.42, .35], 1.22, [-.1, 1.68, -.42], [.46, 1.46, .42]], [-.15, [.16, 1.64, .22], [-.35, -.88, .32], 1.1, [-.1, 1.46, -.4], [.5, 1.54, .34]], [-.11, [.18, 1.68, .22], [.12, -.95, .28], .95, [-.12, 1.3, -.34], [.52, 1.64, .24]], [-.07, [.22, 1.8, .18], [.34, -.6, .72], .78, [-.14, 1.22, -.3], [.5, 1.76, .1]], [-.04, [.24, 1.96, .06], [-.05, .22, .97], .62, [-.16, 1.18, -.27], [.46, 1.8, 0]], [-.018, [.22, 2.06, -.1], [-.3, .84, .42], .52, [-.17, 1.16, -.26], [.42, 1.8, -.06]], [0, [.18, 2.1, -.22], [-.46, .87, -.18], .42, [-.18, 1.15, -.25], [.4, 1.76, -.1]], [.03, [.22, 2.08, -.34], [.15, .92, -.38], .28, [-.2, 1.14, -.24], [.42, 1.76, -.14]], [.065, [.32, 2.0, -.46], [.8, .2, -.55], .14, [-.24, 1.12, -.22], [.46, 1.74, -.2]], [.11, [.44, 1.84, -.5], [.68, -.62, -.38], .02, [-.3, 1.12, -.18], [.5, 1.68, -.24]], [.16, [.52, 1.62, -.5], [.2, -.96, -.15], -.06, [-.38, 1.1, -.12], [.54, 1.6, -.26]], [.22, [.55, 1.4, -.52], [-.1, -.98, .05], -.12, [-.45, 1.08, -.06], [.54, 1.46, -.26]], [.3, [.54, 1.16, -.54], [-.15, -.95, .22], -.16, [-.5, 1.08, -.04], [.52, 1.3, -.24]], [.4, [.48, .98, -.5], [.15, -.93, .3], -.15, [-.46, 1.04, -.06], [.48, 1.18, -.16]], [.52, [.4, .9, -.42], [.3, -.85, -.1], -.1, [-.36, 1.0, -.16], [.46, 1.06, -.06]], [.66, [.3, .92, -.42], [.05, -.2, -.95], -.04, [-.22, 1.0, -.3], [.44, .96, 0]], [.9, [.12, 1.06, -.42], [-.35, .8, -.4], 0, 'on', [.45, .85, .1]]],
   // volleys, from slow motion: a short turn with the racquet head up, a punch out in front stepping across, and the strings stop there. No take-back at all.
   fhv: [[-.8, [.12, 1.06, -.42], [-.35, .8, -.4], 0, 'on'], [-.42, [.36, 1.3, -.3], [.2, .95, .1], .55, [.02, 1.32, -.5]], [-.2, [.5, 1.34, -.18], [.45, .85, .25], .75, [-.24, 1.36, -.44]], [-.07, [.52, 1.24, -.34], [.62, .76, .05], .55, [-.42, 1.34, -.3]], [0, [.46, 1.14, -.52], [.72, .66, -.15], .35, [-.5, 1.3, -.18]], [.1, [.36, 1.06, -.7], [.66, .6, -.42], .18, [-.5, 1.24, -.12]], [.24, [.26, 1.04, -.72], [.4, .78, -.46], .05, [-.42, 1.18, -.16]], [.45, [.16, 1.06, -.56], [-.05, .95, -.3], 0, [-.2, 1.12, -.36]], [.8, [.12, 1.06, -.42], [-.35, .8, -.4], 0, 'on']],
   // on the backhand the free hand cradles the racquet by the shoulder, lets go as it punches, and the arms part to keep the chest side-on
@@ -49,7 +49,7 @@ function key(type, t) {
   while (i < n - 2 && t > k[i + 1][0]) i++
   const a = k[i], b = k[i + 1], h = b[0] - a[0], u = min(1, max(0, (t - a[0]) / h)), p = k[i - 1], q = k[i + 2], u2 = u * u, u3 = u2 * u
   const o = a.v.map((x, c) => {
-    const y = b.v[c], m0 = p ? (y - p.v[c]) / (b[0] - p[0]) : 0, m1 = q ? (q.v[c] - x) / (q[0] - a[0]) : 0
+    const y = b.v[c], s = (y - x) / h, m0 = p ? (s * (a[0] - p[0]) + (x - p.v[c]) / (a[0] - p[0]) * h) / (b[0] - p[0]) : 0, m1 = q ? (s * (q[0] - b[0]) + (q.v[c] - y) / (q[0] - b[0]) * h) / (q[0] - a[0]) : 0
     return (2 * u3 - 3 * u2 + 1) * x + (u3 - 2 * u2 + u) * h * m0 + (3 * u2 - 2 * u3) * y + (u3 - u2) * h * m1
   })
   return { hand: V(o[0], o[1], o[2]), rac: V(o[3], o[4], o[5]).normalize(), yaw: o[6], left: V(o[7], o[8], o[9]), elbow: o.length > 10 ? V(o[10], o[11], o[12]) : null, on: a.on && b.on }
@@ -74,7 +74,7 @@ export class Actor extends Mover {
   /** How tall next to the average man on tour. */
   get size() { return this.h.size ?? 1 }
   setLook(l) { this.h.setLook(l); this.m = l.lefty ? -1 : 1; this.one = l.backhand === 'one' }
-  place(x, z) { this.x = this.tx = x; this.z = this.tz = z; this.vx = this.vz = this.ax = this.az = 0; this.stroke = null; this.by = null; this.stroll = 0; this.soft = this.u = this.wt = this.seen = this.flow = null; this.hv.set(0, 0, 0); this.lv?.set(0, 0, 0); this.h.mem = {}; this.h.cloth?.reset(); this.gait.place(x * this.s * this.m, z * this.s) }
+  place(x, z) { this.x = this.tx = x; this.z = this.tz = z; this.vx = this.vz = this.ax = this.az = 0; this.stroke = null; this.by = null; this.stroll = 0; this.soft = this.eases = this.u = this.wt = this.seen = this.flow = null; this.hv.set(0, 0, 0); this.lv?.set(0, 0, 0); this.h.mem = {}; this.h.cloth?.reset(); this.gait.place(x * this.s * this.m, z * this.s) }
   /** at: seconds until contact; ball: world contact point */
   swing(type, at, ball, dir, power = .55, shot) { const flat = type === 'fh' && shot === 'drive' && power > .8; this.stroke = { type, k: type !== 'sv' && shot === 'volley' ? type + 'v' : shot === 'lob' && (type === 'fh' || type === 'bh' && !this.one) ? type + 'o' : type !== 'sv' && shot === 'drop' ? type + 'd' : type !== 'sv' && (shot === 'slice' || shot === 'chip') ? type + 's' : type === 'bh' && this.one ? 'bh1' : type === 'sv' && !this.serving ? 'sm' : type === 'fh' && shot === 'heavy' ? 'fhh' : type !== 'sv' && shot === 'drive' ? type + 'f' : type, t: -at, ball: ball && V(ball.x, ball.y, ball.z), dir, f: '', plain: shot === 'basic', serve: type === 'sv' && !!this.serving }; const st = this.stroke; st.f = st.k.replace(/^(fh|bh)[fh]$/, '$1'); if (this.m < 0 && !flat && K[st.k + 'l']) st.k += 'l'; this.plan = null; this.moodT = 0; this.power = power }
   /** The same take-back, but the hand has decided on a drop shot, or a lob ('o'). */
@@ -87,12 +87,14 @@ export class Actor extends Mover {
     if (i !== r.i) { r.i = i; r.hop = 0; if (roam) this.go(x * this.s, this.tz) } if (!r.hop && u > 2.1) { r.hop = 1; this.split() }
     this.h.pose.twirl = i % 2 || i % 4 === 2 ? ss(3.3, 4.3, u) * Math.PI * 2 * (i % 4 === 2 ? -1 : 1) : 0
   }
+  /** From one way of standing to another: starts gently, ends gently. */
+  ease(k, to, w, dt, at = 0) { return spring((this.eases ??= {})[k] ??= { x: at, v: 0 }, to, w, dt) }
   /** Your toss: the ball arm and the racquet go up together into the trophy pose, and wait there, sinking slowly, for you to swing. */
   loadServe(at, ball) { this.swing('sv', at, ball); if (this.stroke) this.stroke.hold = this.stroke.yours = true }
   /** The moment of the serve whose racquet hand is nearest to where yours is now. */
   joins(st, raw) { const h = this.seen.R; let best = 9, at = raw; for (let t = raw; t <= -.5; t += .02) { const k = key(st.k, t).hand, d = abs(k.y - h.y) + .25 * hypot(k.x - h.x, k.z - h.z) + .1 * (t - raw); if (d < best) { best = d; at = t } } return at }
   /** You swung: up and through the ball, which is met in `at` seconds. */
-  hitServe(at, ball) { const st = this.stroke; if (!st?.serve) return this.swing('sv', at, ball); st.hold = false; if (st.t < -at) st.rush = -st.t / at; /* the racquet still drops behind the back and comes up through the ball, only quicker */ st.ball = V(ball.x, ball.y, ball.z) }
+  hitServe(at, ball) { const st = this.stroke; if (!st?.serve) return this.swing('sv', at, ball); st.hold = false; if (st.t < 0) st.rush = { s: 0, at: max(.05, at), from: st.t, v: st.v ?? 1 }; /* the racquet still drops behind the back and comes up through the ball, only quicker */ st.ball = V(ball.x, ball.y, ball.z) }
   /** The little hop every player makes as the other one strikes. */
   split() { if (this.tw > .5) return; if (!this.stroke || this.stroke.t > .35) this.hop = 0 }
   /** A jump for the fun of it: down into the knees, up, and a heavy landing. */
@@ -112,7 +114,7 @@ export class Actor extends Mover {
       const f = V(0, 0, -1).applyQuaternion(b.quaternion); if (this.h.root.scale.x < 0) f.x *= -1; f.transformDirection(this.group.matrixWorld); const yaw = Math.atan2(f.x, f.z), at = { x: p.x + f.x * .07, z: p.z + f.z * .07 }
       const ev = { ...at, yaw, right: (n === 'R') === (this.h.root.scale.x > 0), v, speed: hypot(this.vx, this.vz), turn: hypot(this.ax, this.az), fall: max(0, fall) }
       if (low && !o.down) { if (o.air > .06) this.onFoot('land', ev); o.seg.copy(p) } // a new step
-      if (low && o.down && v > 1.1) { const d = hypot(p.x - o.seg.x, p.z - o.seg.z); if (d > .05) { this.onFoot('slide', { ...ev, ax: o.seg.x + f.x * .05, az: o.seg.z + f.z * .05, x: p.x + f.x * .05, z: p.z + f.z * .05, first: !o.sl }); o.sl = 1; o.seg.copy(p) } } else if (low) { if (o.sl) this.onFoot('land', ev); o.sl = 0; o.seg.copy(p) }
+      if (low && o.down && v > 1.1) { const d = hypot(p.x - o.seg.x, p.z - o.seg.z); if (d > .05) { this.onFoot('slide', { ...ev, ax: o.seg.x + f.x * .05, az: o.seg.z + f.z * .05, x: p.x + f.x * .05, z: p.z + f.z * .05, first: !o.sl, long: (o.run = (o.sl ? o.run : 0) + d) > .22 && o.run - d <= .22 }); o.sl = 1; o.seg.copy(p) } } else if (low) { if (o.sl) this.onFoot('land', ev); o.sl = 0; o.seg.copy(p) }
       o.air = low ? 0 : o.air + dt; o.down = low; o.p.copy(p)
     }
   }
@@ -133,9 +135,10 @@ export class Actor extends Mover {
   update(dt, ballPos, track) {
     this.t += dt
     const left = this.travel(dt), h = this.h, p = h.pose, st = this.stroke, f = this.s * this.m, sp = hypot(this.vx, this.vz), walking = this.stroll > 0 && !st
-    if (st) { st.t += st.rush && st.t < 0 ? min(dt * st.rush, -st.t + 1e-4) : st.hold && st.t > -.38 ? min(dt * .45, max(0, -.16 - st.t)) : dt; if (st.t > (st.type === 'sv' ? 1.1 : 1.05)) { this.stroke = null; this.plan = null } }
+    if (st) { if (st.rush && st.t < 0) { const q = st.rush, u = min(1, (q.s += dt) / q.at), v = u * u; st.t = u >= 1 ? q.s - q.at : min(-1e-5, q.from * (1 + 2 * u) * (1 - u) ** 2 + q.v * q.at * u * (1 - u) ** 2 + q.at * v * (u - 1)); st.v = 1 } else { st.v = st.hold ? min(1 - .55 * ss(-.56, -.34, st.t), max(0, (-.14 - st.t) * 5)) : (st.v ?? 1) + (1 - (st.v ?? 1)) * (1 - exp(-dt * 14)); st.t += dt * st.v } // the wait slows it down and the swing picks it up again, never a jolt in between
+      if (st.t > (st.type === 'sv' ? 1.1 : 1.05)) { this.stroke = null; this.plan = null } }
     const was = this.hop; this.hop += dt; const splitNow = was <= HOP.load && this.hop > HOP.load
-    const raw = st ? st.t : -9, sv = st?.type === 'sv', t = sv ? calmSv(raw) : calm(raw), kf = key(st?.k || 'fh', st ? t : -.8), lead = key(st?.k || 'fh', st ? t + .075 : -.8)
+    const raw = st ? st.t : -9, sv = st?.type === 'sv', t = sv ? calmSv(raw) : calm(raw), late = st ? .016 * ss(-.2, -.07, t) * ss(.14, .04, t) : 0, kf = key(st?.k || 'fh', st ? t + late : -.8) /* the springs arrive a moment late: ask a moment early */, lead = key(st?.k || 'fh', st ? t + .075 : -.8)
     const heavy = st && !sv && !/[vo]$/.test(st.f) ? max(0, this.power - .45) * bump(-.16, .02, .06, .26, t) * .13 : 0 // big swings leave the ground
     // Your own jumps, small or big, lift your player. Without a camera the hops are part of each stroke.
     if (track && track !== this.airT) { const n = track.air || 0, v = this.airT ? (n - this.airV) * 30 : 0; this.airTo = max(0, n + min(.12, max(-.12, v * .06))); if (track.landed) this.hop = LAND; this.airV = n; this.airT = track }
@@ -151,8 +154,8 @@ export class Actor extends Mover {
     if (st && !st.go && (raw > -.62 || raw > -.86 && !sv && sp < 1 && hypot(this.tx - this.x, this.tz - this.z) < .3)) { st.go = true; this.steps(st, f) }
     const side = st?.type === 'bh' ? -1 : 1, act = !st || sv ? 0 : bump(-.5, -.16, .16, .6, t), lg = this.lunge = (st?.lg || 0) * act, sw = !sv && st ? bump(-.55, -.24, -.12, .02, t) : 0, svl = sv ? (st.serve ? bump(-1.02, -.62, -.4, -.2, t) * 1.12 : bump(-.95, -.45, -.27, -.04, t)) : 0
     // the server stands side-on, front foot to the post, back foot along the line
-    this.rdy = (this.rdy || 0) + ((!st && !this.rest && !this.holding && !walking && sp < 2.6 ? 1 : 0) - (this.rdy || 0)) * (1 - exp(-dt * 6)) // 1: low and waiting
-    this.hw = (this.hw || 0) + ((this.holding && !st ? 1 : 0) - (this.hw || 0)) * (1 - exp(-dt * 5)); this.dr = (this.dr ?? 9) + dt
+    this.rdy = this.ease('rdy', !st && !this.rest && !this.holding && !walking && sp < 2.6 ? 1 : 0, 11, dt) // 1: low and waiting
+    this.hw = this.ease('hw', this.holding && !st ? 1 : 0, 9, dt); this.dr = (this.dr ?? 9) + dt
     const post = this.holding || st?.serve ? { L: [.13, -.25, .95], R: [-.17, .2, 1.5] } : this.rest ? { R: [.13, .02, .3], L: [-.13, -.02, -.3] } : null
     const deep = st && !sv ? (st.f === 'bh1' ? bump(-.5, -.3, .03, .24, t) : st.f === 'fh' || st.f === 'fho' || st.f === 'bho' ? bump(-.52, -.34, -.14, .02, t) : st.f === 'bh' ? bump(-.52, -.34, -.1, .08, t) : st.f === 'fhd' || st.f === 'bhd' || /v$/.test(st.f) ? bump(-.4, -.08, .22, .55, t) : 0) * (1 - lg) : 0 // sinks into the legs and over the ball, then rises through it
     const thru = st && !sv ? ss(-.24, .04, t) * ss(.72, .4, t) : 0 // the weight goes from the back foot on to the front one, and the legs straighten
@@ -178,7 +181,7 @@ export class Actor extends Mover {
     if (!st && !this.rest && !this.hw && sp < .3) { const k = (1 - wk) * (this.sw = (this.sw ?? 1) + ((this.hop < .75 ? 0 : 1) - (this.sw ?? 1)) * (1 - exp(-dt * 5))), a = this.t * (this.calm ? 2.4 : 2.7), q = Math.sin(a), A = this.calm ? .08 : .075; p.hipX += A * q * k; p.hipZ += A * .4 * Math.sin(a * 2 + .6) * k; roll -= A * .7 * q * k; yaw += A * .9 * q * k; swayX = q * k }
     if (track && !st && !this.hw) p.hipX += max(-.13, min(.13, (track.sway || 0) * .6)) * (1 - wk) // and when you sway, your player does
     // lean into every start and stop, as the body faces
-    const wo = W.step(dt, { vx: this.vx * f, vz: this.vz * this.s, face: face + yaw * .5, yaw: O.yaw.x }), loose = this.loose = (this.loose ?? 1) + (1 - (st ? ss(-.46, -.12, raw) * ss(.3, .04, raw) : 0) - (this.loose ?? 1)) * (1 - exp(-dt * 24)); pitch += .1 * go
+    const wo = W.step(dt, { vx: this.vx * f, vz: this.vz * this.s, face: face + yaw * .5, yaw: O.yaw.x }), loose = this.loose = this.ease('loose', 1 - (st ? ss(-.46, -.12, raw) * ss(.3, .04, raw) : 0), 40, dt, 1); pitch += .1 * go
     // sprinting: racquet low in the hand, arms driving against the legs, shoulders against the hips
     let elL = null; const g = G.g, arms = (q, k) => { p.handR.lerp(V(.27, 1.1 + q * .1 * (q < 0 ? -1 : .2), -.2 - q * -.3), k); p.handL.lerp(V(-.25, 1.12 + q * .1 * (q > 0 ? 1 : -.2), -.2 - q * .3), k) }
     if (go > .01) { arms(g, go * .92); p.rac.lerp(V(.15, .45, -.85), go * .85).normalize(); if (go > .3) p.leftOn = 0; yaw += g * .24 * go; pel -= g * .2 * go }
@@ -221,7 +224,7 @@ export class Actor extends Mover {
     O.hand.to(p.handR, O.w, dt); O.rac.to(p.rac, O.w, dt).normalize(); O.left.to(p.handL, max(16, O.w * .7), dt); p.yaw = spring(O.yaw, yaw, 13 + hot * 60, dt); p.pelvisYaw = spring(O.pel, pel, 13 + hot * 50, dt) + hips
     p.pitch = spring(O.pit, pitch, 11 + hot * 16, dt) + wo.lean * (.4 + .6 * loose); p.roll = spring(O.rol, roll, 10 + hot * 16, dt) + wo.tilt * (.4 + .6 * loose); p.face.set(st ? .25 : .7, .1, -.8).normalize(); p.kneeR = p.kneeL = null; p.hipY = G.hipY + .055 * this.hw * ss(.6, .1, sp); p.hipX = spring(O.hx, p.hipX, 12, dt) + G.side; p.hipZ = spring(O.hz, p.hipZ, 12, dt)
     for (const n of ['R', 'L']) { const q = G.f[n], v = turned(V(q.x - X0, 0, q.z - Z0), face).divideScalar(h.size); p['foot' + n].set(v.x, q.y / h.size, v.z); p['toe' + n] = q.toe; p['fy' + n] = q.yaw - face }
-    if (p.leftOn) this.onAt = p.leftOn; p.leftW = spring(O.on, p.leftOn ? 1 : 0, 15, dt); p.leftOn = this.onAt || .13; h.dt = dt
+    if (p.leftOn) this.onAt = (this.onAt || p.leftOn) + (p.leftOn - (this.onAt || p.leftOn)) * (O.on.x < .05 ? 1 : 1 - exp(-dt * 12)); p.leftW = spring(O.on, p.leftOn ? 1 : 0, 15, dt); p.leftOn = this.onAt || .13; h.dt = dt
     // what the muscles do not hold: gone by the time racquet meets ball, back as soon as it has left
     { const k = loose * (1 - .75 * this.tw), a = k * (this.holding || sv ? .35 : 1), u = p.flex ??= { yaw: 0, pitch: 0, roll: 0 }; u.yaw = wo.twist * k; u.pitch = wo.pitch * k; u.roll = wo.roll * k; p.hipY += wo.dip * loose
       p.handR.x += wo.R[0] * a; p.handR.y += wo.R[1] * a; p.handR.z += wo.R[2] * a; p.handL.x += wo.L[0] * a; p.handL.y += wo.L[1] * a; p.handL.z += wo.L[2] * a; p.rac.x += wo.R[0] * 1.6 * a; p.rac.y += wo.R[1] * a; p.rac.z += wo.R[2] * 1.6 * a; p.rac.normalize() }
@@ -233,12 +236,12 @@ export class Actor extends Mover {
     if (jmp > .01 && !own && this.hop > LAND) { const hang = min(jmp, .12); p.toeR -= hang * 3; p.toeL -= hang * 3 }
     const low = spring(this.lowS ??= { x: 0, v: 0 }, act, 15, dt); p.elbowL = elL // your height gives way to the stroke's gradually, never in one frame
     // the webcam body takes over whenever it is visible
-    this.tw = spring(this.twS ??= { x: this.tw, v: 0 }, track ? 1 : 0, 13, dt); if (!track && this.tw < .01) this.flow = null
+    this.tw = spring(this.twS ??= { x: this.tw, v: 0 }, track ? 1 : 0, 13, dt); if (!track && this.tw < .01) this.flow = this.racT = null
     if (track) {
       const T = this.T ??= { w: 0, ...Object.fromEntries(Object.entries(track).map(([k, v]) => [k, v?.clone ? v.clone() : v])) }, S = this.Ts ??= {}, now = (this.flow ??= new Glide()).to(track, this.t)
       for (const k of LIMBS) (S[k] ??= new Aim(T[k])).to(T[k].copy(now[k]), k[0] === 't' || k[0] === 's' ? 13 : 30, dt).normalize()
       for (const k of TURNS) T[k] = spring(S[k] ??= { x: now[k], v: 0 }, now[k], 16, dt)
-      T.legs = track.legs; T.hands = track.hands; if (track.grip) (this.gripD ??= track.grip.clone()).lerp(track.grip, 1 - exp(-dt * 16)).normalize(); else this.gripD = null
+      T.legs = track.legs; T.hands = track.hands; if (track.grip) (this.gripD ??= track.grip.clone()).lerp(track.grip, 1 - exp(-dt * 16)).normalize(); this.gripW = this.ease('grip', track.grip ? 1 : 0, 13, dt) // lost for a picture or two, it does not snap back
     }
     // through the ball your swing is given a professional's shape; everything before and after it is yours
     this.style = spring(this.styleS ??= { x: this.style, v: 0 }, (st ? st.serve ? .92 * ss(.8, .3, raw) : (st.plain ? .2 : .6) * bump(-.3, -.05, .34, .8, raw) : 0), 20, dt)
@@ -247,13 +250,12 @@ export class Actor extends Mover {
       const w = T.w = this.tw * (1 - this.style) * (1 - wk) * (1 - .6 * go), own1 = w * (1 - this.hw), mx = (a, b) => a + (b - a) * w
       // about to serve, the feet are planted side-on: the hips and chest stay over them and only the arms are yours, swung round with the chest so they stay in front of it. Walking is the player's own.
       const by = (p.yaw - T.yaw) * this.hw, mb = (a, b) => a + (b - a) * own1; if (by) { const C = this.Tc ??= {}; Object.assign(C, T); for (const k of ['uaR', 'faR', 'uaL', 'faL']) C[k] = turned(T[k].clone(), -by); p.track = C } else p.track = T
-      p.yaw = mb(p.yaw, T.yaw); p.pitch = mb(p.pitch, T.pitch) + (w - own1) * .25 * (T.pitch - .1); p.roll = mb(p.roll, T.roll); p.pelvisYaw = mb(p.pelvisYaw, T.hipYaw + hips); this.two = (this.two ?? 0) + ((!this.holding && !st?.serve && T.hands < (this.two > .5 ? .26 : .18) ? 1 : 0) - (this.two ?? 0)) * (1 - exp(-dt * 10)); p.leftW = mx(p.leftW, this.two) * (1 - this.hw) // both hands together means both hands on the handle
+      p.yaw = mb(p.yaw, T.yaw); p.pitch = mb(p.pitch, T.pitch) + (w - own1) * .25 * (T.pitch - .1); p.roll = mb(p.roll, T.roll); p.pelvisYaw = mb(p.pelvisYaw, T.hipYaw + hips); this.two = this.ease('two', !this.holding && !st?.serve && T.hands < (this.two > .5 ? .26 : .18) ? 1 : 0, 17, dt); p.leftW = mx(p.leftW, this.two) * (1 - this.hw) // both hands together means both hands on the handle
       const v = this.hv.clone().multiplyScalar(-.055), fast = min(1, this.hv.length() / 4)
-      p.rac.lerp(T.faR.clone().multiplyScalar(.8).add(V(-.1, .75 * (1 - fast), -.25 * (1 - fast))).add(v).normalize(), w).normalize()
-      if (this.gripD) p.rac.lerp(this.gripD, .55 * w * (1 - .4 * fast)).normalize()
+      const mine = T.faR.clone().multiplyScalar(.8).add(V(-.1, .75 * (1 - fast), -.25 * (1 - fast))).add(v).normalize(); if (this.gripD) arc(mine, this.gripD, .55 * this.gripW * (1 - .4 * fast)); arc(p.rac, (this.racT ??= new Aim(mine)).to(mine, 34, dt), w)
       p.leftAxis = V(.2, .9, -.3).normalize()
       const fk = ss(.2, .7, fast) * w; if (fk > 0) p.face.lerp(this.hv.clone().normalize(), fk).normalize()
-      this.lg = (this.lg || 0) + ((T.legs ? 1 : 0) - (this.lg || 0)) * (1 - exp(-dt * 6)); const lw = this.lg * own1 * (1 - ss(.5, 1.4, sp)) * (1 - low)
+      this.lg = this.ease('lg', T.legs ? 1 : 0, 10, dt); const lw = this.lg * own1 * (1 - ss(.5, 1.4, sp)) * (1 - low)
       if (lw > .01) {
         const R = T.thR.clone().multiplyScalar(.435).addScaledVector(T.snR, .426), Lg = T.thL.clone().multiplyScalar(.435).addScaledVector(T.snL, .426), hip = min(.93, max(-R.y, -Lg.y) + .09), px = (R.x + Lg.x) / 2, pz = (R.z + Lg.z) / 2
         p.hipY += (hip - p.hipY) * lw
@@ -266,10 +268,10 @@ export class Actor extends Mover {
     }
     { const k = ss(.1, .45, jmp) * (st ? .35 : 1); if (k > 0) for (const n of ['R', 'L']) { p['foot' + n].y += .2 * k; p['foot' + n].z += (n === 'R' ? .2 : .1) * k } } // heels come up behind on the way over the top
     if (own && jmp > .02) { const hang = min(jmp, .16); p.toeR = min(p.toeR, -hang * 4); p.toeL = min(p.toeL, -hang * 4) }
-    p.magnet = 0
+    p.magnet = p.aimed = 0
     if (st?.ball) {
       const hold = this.tw > .5
-      p.magnet = hold ? ss(-.32, -.05, st.t) * ss(.13, .02, st.t) : ss(-.17, -.01, st.t) * ss(.13, .01, st.t)
+      p.magnet = hold && !sv ? ss(-.32, -.05, st.t) * ss(.13, .02, st.t) : ss(sv ? -.09 : -.17, -.005, st.t) * ss(.13, .01, st.t); p.aimed = ss(sv ? -.035 : -.13, 0, st.t) * ss(sv ? .06 : .1, .005, st.t) // the arm may start reaching early; the racquet head still lags behind it until the end
       p.ballAt = loc(st.ball); p.hitDir = turned(V((st.dir?.x || 0) * f, .05, -1).normalize(), face)
     } else p.ballAt = null
     // eyes stay on the contact point for a beat after the strike

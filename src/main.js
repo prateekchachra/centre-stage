@@ -93,8 +93,8 @@ const marks = new Marks(scene), lastSq = [0, 0]
   if (!slam || screen === 'player') return; const k = slam.kind, pan = Math.max(-1, Math.min(1, e.x / 7)), g = Math.min(1, .3 + e.speed * .12 + e.fall * .12)
   if (kind === 'land') { marks.print(e.x, e.z, e.yaw, e.right, g); if (screen === 'play') { sound.step(k, g, pan, i); if (!i && g > .62) sound.cloth(g) } if (k === 1 && g > .6) puff(e.x, e.z, 4, .5) }
   else { marks.slide(e.ax, e.az, e.x, e.z, e.v); if (k === 1) puff(e.x, e.z, 3, .8, a.vx, a.vz) }
-  const sq = kind === 'land' ? e.turn > 13 && e.speed > .8 : e.first
-  if (sq && T - lastSq[i] > .28 && screen === 'play') { lastSq[i] = T; k === 0 ? (kind === 'slide' && sound.skid(Math.min(1, .35 + e.v * .16), pan, i), sound.squeak(Math.min(1, .4 + e.turn * .025), pan, i)) : kind === 'slide' && sound.slide(k, Math.min(1, .35 + e.v * .16), pan, i, .25 + Math.min(.35, e.v * .07)) }
+  const sq = kind === 'land' ? e.turn > 19 && e.speed > 2.2 : e.long // rubber cries out on a hard stop or a sharp turn, and a shoe is heard sliding only when it really slides
+  if (sq && T - lastSq[i] > (kind === 'land' ? 1.6 : .7) && screen === 'play') { lastSq[i] = T; k === 0 ? (kind === 'slide' && sound.skid(Math.min(1, .35 + e.v * .16), pan, i), sound.squeak(Math.min(1, .4 + e.turn * .025), pan, i)) : kind === 'slide' && sound.slide(k, Math.min(1, .35 + e.v * .16), pan, i, .25 + Math.min(.35, e.v * .07)) }
 })
 const ring = new THREE.Mesh(new THREE.RingGeometry(.91, 1, 64), new THREE.MeshBasicMaterial({ color: '#d8f24a', transparent: true, depthTest: false, side: THREE.DoubleSide })); ring.renderOrder = 9; ring.visible = false; scene.add(ring)
 // the three places a serve can go: wide, at the body, down the T. The one your arm picked stays lit for a moment.

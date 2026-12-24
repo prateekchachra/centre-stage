@@ -89,10 +89,10 @@ export class Sound {
   bounce(kind, far, pan, v = 6) { if (!this.ctx || v < .7) return; const f = Math.min(1.15, v / 6.5), g = (far ? .22 : .5) * f ** 1.5; if (this.S?.bounce) return this.shot(any(this.S.bounce), g * 1.3, [1.08, .92, .84][kind] * (.96 + Math.random() * .08), pan, .4, [9000, 3400, 2200][kind] * (.3 + .7 * Math.min(1, f))); this.tick([1100, 600, 420][kind], .7, g, [.03, .05, .04][kind], pan); this.tone(150, 80, g * .7, .06, pan) }
   /** The padded boards at the back of the court. */
   wall(v, far, pan) { if (!this.ctx || v < 1.2) return; const g = (far ? .3 : .6) * Math.min(1, v / 22); this.tone(120, 62, g, .11, pan); this.tick(420, .7, g * .7, .05, pan) }
-  /** A shoe meeting the ground, from recordings: a scuff of grit on clay, a drier one on hard court with the odd chirp of rubber, a soft brush on grass. */
+  /** A shoe meeting the ground: a soft, dull footfall. An easy step is barely heard, a hard one more. */
   step(kind, g, pan, far) {
     if (!this.ctx) return; g *= far ? .3 : 1; const v = .85 + Math.random() * .3, L = this.S?.['shoe/scuff']
-    if (L) { this.shot(this.fresh(L), g * [.24, .5, .34][kind], [1.2, 1, .8][kind] * (.9 + Math.random() * .2), pan, far ? .8 : .18, [5200, 12000, 2600][kind]); const t = this.ctx.currentTime; if (kind === 0 && !far && g > .5 && Math.random() < .3 && t - (this.chirp ?? -9) > .5) { this.chirp = t; this.squeak(.3 + .3 * g, pan, far) } return }
+    if (L) return this.shot(this.fresh(L), g * g * [.3, .42, .3][kind], [.62, .7, .55][kind] * (.92 + Math.random() * .16), pan, far ? .8 : .1, [900, 1500, 750][kind]) // only the weight of the shoe: the scrape is kept for real slides
     if (kind === 0) { this.tick(2300 * v, .9, .16 * g, .018, pan); this.tone(135 * v, 70, .16 * g, .05, pan) } else if (kind === 1) { this.tick(1500 * v, .5, .22 * g, .07, pan); this.tick(3600 * v, .8, .07 * g, .05, pan); this.tone(105 * v, 60, .12 * g, .06, pan) } else { this.tick(620 * v, .6, .2 * g, .06, pan); this.tone(90 * v, 55, .15 * g, .07, pan) }
   }
   /** Rubber biting on a hard court. */
