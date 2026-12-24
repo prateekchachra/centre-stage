@@ -42,7 +42,7 @@ export class Game {
     next()
   }
   tr(en, fr) { return this.slam.lang === 'fr' ? fr : en }
-  end() { this.dead = true; this.sid = -1; window.speechSynthesis?.cancel() }
+  end() { this.dead = true; this.sid = -1; this.sound.silence?.() }
 
   // ---- serving -----------------------------------------------------------------------------
   ready(second = false) {

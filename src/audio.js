@@ -151,18 +151,32 @@ export class Sound {
     // nothing recorded yet: an excitable reading by the best man's or woman's voice the umpire is not using
     const f = this.umpire !== 'f', u = new SpeechSynthesisUtterance(text), F = /female|kate|serena|stephanie|martha|sonia|libby|samantha|karen|moira|fiona|zira|hazel|jenny|ava|zoe/i, M = /\bmale|daniel|arthur|oliver|ryan|george|guy|tom|jamie|david|mark|alex/i
     const rate = v => !v.lang.startsWith('en') ? -99 : (/natural|premium|neural|siri/i.test(v.name) ? 9 : /enhanced/i.test(v.name) ? 7 : /google/i.test(v.name) ? 5 : 0) + (/GB|AU|IE/.test(v.lang) ? 3 : 0) + ((f ? F : M).test(v.name) ? 6 : 0)
-    const v = speechSynthesis.getVoices().sort((a, b) => rate(b) - rate(a))[0]; if (v && rate(v) > -50) { u.voice = v; u.lang = v.lang }
-    u.rate = 1.12; u.pitch = 1.15; u.volume = .9; speechSynthesis.cancel(); speechSynthesis.speak(u); return sec
+    u.lang = 'en-GB'; u.rate = 1.12; u.pitch = 1.15; u.volume = .9; this.utter(u, rate); return sec
   }
+  /** Speaks with the best voice there is. The browser's nicest voices come over the internet and can fail without a word:
+   *  if one has not started within a moment, the line is read by a voice on this computer, and so are all lines after it. */
+  utter(u, rate, end) {
+    const S = speechSynthesis, V = S.getVoices().filter(v => rate(v) > -50 && !(this.offline && !v.localService)).sort((a, b) => rate(b) - rate(a)), v = V[0], id = this.uid = (this.uid || 0) + 1
+    if (v) { u.voice = v; u.lang = v.lang }
+    let on = false, over = false; const again = () => {
+      if (on || over || id !== this.uid) return; over = true
+      if (v && !v.localService) this.offline = true; else if (u.retry) return
+      const n = new SpeechSynthesisUtterance(u.text); n.lang = u.lang; n.rate = u.rate; n.pitch = u.pitch; n.volume = u.volume; n.retry = !v || v.localService; this.utter(n, rate, end)
+    }
+    u.onstart = () => { on = true }; u.onend = () => { if (!over) { over = true; end?.() } }; u.onerror = e => { if (e.error === 'canceled' || e.error === 'interrupted') over = true; else again() }
+    this.line = u // held on to, or the browser may throw it away half way through
+    if (S.speaking || S.pending) S.cancel(); S.resume(); S.speak(u); setTimeout(again, 1600)
+  }
+  /** Not another word: the match has been left. */
+  silence() { this.uid = (this.uid || 0) + 1; window.speechSynthesis?.cancel() }
   say(text, lang, done) {
     let fin = false; const end = () => { if (!fin) { fin = true; done?.() } }
     if (this.voice && this.umpIx && pieces(text, this.umpIx[`${lang === 'fr' ? 'fr' : 'en'}-${this.umpire || 'm'}`] || {})) { setTimeout(end, 9000); this.callOut(text, lang, end).then(ok => ok || end()); return }
-    setTimeout(end, 700 + text.length * (this.voice ? 82 : 55))
+    setTimeout(end, 1100 + text.length * (this.voice ? 90 : 55))
     if (!this.voice || !window.speechSynthesis) return
     // no recording of this line: the most natural voice this computer has, of the chosen kind
     const f = this.umpire === 'f', L = lang === 'fr' ? 'fr' : 'en', u = new SpeechSynthesisUtterance(text), F = /female|amelie|audrey|aurelie|marie|denise|kate|serena|stephanie|martha|sonia|libby|samantha|karen|moira|fiona|zira|hazel|jenny|aria|ava|zoe|allison|susan/i, M = /\bmale|thomas|nicolas|henri|daniel|arthur|oliver|ryan|george|guy|tom|jamie|david|mark|alex/i
     const rate = v => { const q = v.lang.replace('_', '-'), n = v.name.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); if (!q.startsWith(L)) return -99; return (/natural|premium|neural|siri/i.test(n) ? 9 : /enhanced/i.test(n) ? 7 : /google/i.test(n) ? 5 : 0) + (q === (L === 'fr' ? 'fr-FR' : 'en-GB') ? 4 : 0) + ((f ? F : M).test(n) && !(f ? /\bmale/i : /female/i).test(n) ? 6 : 0) - ((f ? M : F).test(n) && !(f && /female/i.test(n)) ? 8 : 0) }
-    const v = speechSynthesis.getVoices().sort((a, b) => rate(b) - rate(a))[0]; if (v && rate(v) > -50) { u.voice = v; u.lang = v.lang }
-    u.rate = .92; u.pitch = 1; u.volume = 1; u.onend = end; speechSynthesis.cancel(); speechSynthesis.speak(u)
+    u.lang = L === 'fr' ? 'fr-FR' : 'en-GB'; u.rate = .92; u.pitch = 1; u.volume = 1; this.utter(u, rate, end)
   }
 }
