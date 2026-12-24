@@ -415,7 +415,7 @@ export class Game {
         if (!called) return this.fault()
         this.serveLive = false; this.wasServe = true
       } else this.wasServe = false
-      if (!called) { this.hooks.call(own || this.netTouch ? this.tr('NET', 'FILET') : 'OUT', 'bad'); if (!own) this.sound.say(this.tr('Out!', 'Faute !'), this.slam.lang); this.finish(1 - w, own ? 'net' : 'out') }
+      if (!called) { this.hooks.call(own || this.netTouch ? this.tr('NET', 'FILET') : 'OUT', 'bad'); if (!own && !this.sound.shout(clamp(x / 6, -1, 1))) this.sound.say(this.tr('Out!', 'Faute !'), this.slam.lang); this.finish(1 - w, own ? 'net' : 'out') }
       else if (m.m < .12 && this.rally > 1) this.sound.ooh(.4)
     } else this.finish(w, this.rally === 1 ? 'ace' : 'winner')
   }

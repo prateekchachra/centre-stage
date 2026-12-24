@@ -110,10 +110,10 @@ dialog{margin:auto;border:0;border-radius:8px;background:#0d1319;color:var(--pa)
 /* two players */
 #friend :is(.s-new,.s-wait,.s-invite,.s-met){display:none}#friend[data-step=new] .s-new:not(.check,.f-row,label),#friend[data-step=invite] .s-invite:not(.check,.f-row,label){display:block}#friend[data-step=new] label.s-new,#friend[data-step=invite] label.s-invite,#friend[data-step=wait] label.s-wait{display:grid}#friend[data-step=new] .check.s-new,#friend[data-step=invite] .check.s-invite,#friend[data-step=wait] .f-row{display:flex;gap:10px}#friend[data-step=met] .s-met{display:block}
 #friend fieldset legend{margin-bottom:6px}#friend[data-kind=match] .f-rally,#friend[data-kind=rally] .f-match{display:none!important}.fine{font-size:14px;opacity:.78}#f-link{font-size:15px}
-#mic{display:none;position:absolute;right:28px;top:184px;font:500 14px var(--b);padding:8px 12px;opacity:.75}#mic[aria-pressed=true]{opacity:1;color:var(--ball)}.duo #mic{display:block}
+#mic{display:none;position:absolute;right:28px;top:232px;font:500 14px var(--b);padding:8px 12px;opacity:.75}#mic[aria-pressed=true]{opacity:1;color:var(--ball)}.duo #mic{display:block}
 .shared #drill .seg,.shared #d-pace{display:none}
 #menu footer{gap:12px 14px}
-@media(max-width:760px){#mic{right:12px;top:138px}.drill #mic{top:auto;bottom:12px;right:auto;left:150px}#menu footer .quiet,#menu footer .go{padding-inline:16px}}
+@media(max-width:760px){#mic{right:12px;top:184px}.drill #mic{top:auto;bottom:60px;right:auto;left:12px}#menu footer .quiet,#menu footer .go{padding-inline:16px}}
 
 /* a Grand Slam: your path, and the whole draw */
 #draw:not([data-state=on]) :is(.next,#dr-cam,.more),#draw[data-state=on] :is(#dr-note,.entry,#dr-enter),#draw[data-state=new] :is(#dr-path,#dr-sheet){display:none}#dr-cups:empty{display:none}
@@ -142,3 +142,9 @@ body.stuck #load .again,body.slow[data-screen=load] #load .again{display:flex;ga
 [data-way="-1"] .ways i:nth-child(1),[data-way="0"] .ways i:nth-child(2),[data-way="1"] .ways i:nth-child(3){background:var(--ball);color:#0b1016;font-weight:650}
 @media(max-width:760px){#tm .ways i{padding:5px 0}}
 .seg[data-set=drill]{display:grid;grid-template-columns:repeat(4,1fr)}.seg[data-set=drill] button{min-width:0;padding-left:2px;padding-right:2px}
+
+#aid{position:absolute;right:28px;top:184px;font:500 14px var(--b);padding:8px 12px;opacity:.55}#aid:hover,#aid:focus-visible{opacity:1}.hl #aid,.cer #aid{visibility:hidden}
+.unaided #drill :is(.d-top,.d-bar,.d-ends,#d-tip){display:none}
+@media(max-width:760px){#aid{right:12px;top:138px}.drill #aid{top:auto;bottom:12px;right:auto;left:150px}}
+#quit,#aid,#mic{background:rgba(9,14,20,.62);opacity:.85}.check input{flex:none}
+@media(max-width:760px){.drill #aid{bottom:60px;left:12px}.drill #mic{bottom:108px}}

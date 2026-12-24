@@ -34,8 +34,9 @@ import { Recorder, Highlight } from './highlight.js'
 const $ = s => document.querySelector(s), body = document.body
 const params = new URLSearchParams(location.search)
 // ---- saved choices ---------------------------------------------------------------------------
-const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#f1efe9', shorts: '#27354a' }, opp: { name: 'Nadal', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, winners: true, ring: true, meter: true, umpire: 'f', tour: 'm', kept: {}, duo: 'match', talk: true, drill: 'rally', rallied: false, pace: 'auto', bias: 0 }
+const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#f1efe9', shorts: '#27354a' }, opp: { name: 'Nadal', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, winners: true, ring: true, meter: true, umpire: 'm', tour: 'm', kept: {}, duo: 'match', talk: true, drill: 'rally', rallied: false, realUmp: false, pace: 'auto', bias: 0 }
 try { const s = JSON.parse(localStorage.getItem('centre-stage')); if (s) Object.assign(store, s, { look: { ...store.look, ...s.look } }) } catch {}
+if (!store.realUmp) { store.realUmp = true; store.umpire = 'm' } // the recorded umpire is a man: heard first, the choice stays yours
 if (!store.rallied) { store.rallied = true; store.drill = 'rally' } // Training opens on the rally the first time it is there
 const save = () => { try { localStorage.setItem('centre-stage', JSON.stringify(store, (k, v) => k === 'mesh' ? undefined : v)) } catch {} }
 
@@ -90,7 +91,7 @@ const past = Array.from({ length: 3 }, () => new THREE.Vector3(0, -5, 0))
 const marks = new Marks(scene), lastSq = [0, 0]
 ;[me, opp].forEach((a, i) => a.onFoot = (kind, e) => {
   if (!slam || screen === 'player') return; const k = slam.kind, pan = Math.max(-1, Math.min(1, e.x / 7)), g = Math.min(1, .3 + e.speed * .12 + e.fall * .12)
-  if (kind === 'land') { marks.print(e.x, e.z, e.yaw, e.right, g); if (screen === 'play') sound.step(k, g, pan, i); if (k === 1 && g > .6) puff(e.x, e.z, 4, .5) }
+  if (kind === 'land') { marks.print(e.x, e.z, e.yaw, e.right, g); if (screen === 'play') { sound.step(k, g, pan, i); if (!i && g > .62) sound.cloth(g) } if (k === 1 && g > .6) puff(e.x, e.z, 4, .5) }
   else { marks.slide(e.ax, e.az, e.x, e.z, e.v); if (k === 1) puff(e.x, e.z, 3, .8, a.vx, a.vz) }
   const sq = kind === 'land' ? e.turn > 13 && e.speed > .8 : e.first
   if (sq && T - lastSq[i] > .28 && screen === 'play') { lastSq[i] = T; k === 0 ? sound.squeak(Math.min(1, .4 + e.turn * .025), pan, i) : kind === 'slide' && sound.slide(k, Math.min(1, .35 + e.v * .16), pan, i, .25 + Math.min(.35, e.v * .07)) }
@@ -166,7 +167,7 @@ const frameNote = () => $('#frameNote').textContent = 'Racquet: ' + FRAMES[store
 seg('#p-frame', () => store.look.frame || 'apex', v => { store.look.frame = v; store.look.racquet = $('#p-racquet').value = FRAMES[v].color; frameNote(); relook(); if (screen === 'player') me.showT = 3.2 }) // each frame comes in its own paint, which you can then change
 seg('#p-tour', () => store.tour, async v => { await setTour(v); document.querySelectorAll('#p-tour button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === store.tour)); save() }); seg('#p-hand', () => +store.look.lefty, v => { store.look.lefty = v === '1'; relook(); if (screen === 'player') me.swing('fh', .75, null) }); seg('#o-hand', () => +(store.opp.lefty ?? true), v => { store.opp.lefty = v === '1'; oppHand() }); seg('#p-bh', () => store.look.backhand, v => { store.look.backhand = v; relook(); if (screen === 'player') me.swing('bh', .75, null) }); seg('#o-session', () => store.session, v => { store.session = v; loadSlam(slam.id, v) }); seg('#o-ump', () => store.umpire, v => { store.umpire = sound.umpire = v }); sound.umpire = store.umpire; seg('#o-level', () => store.level, v => store.level = v); seg('#o-mode', () => store.mode, v => store.mode = v)
 const oppHand = () => { const lefty = store.opp.lefty ?? true; if (!!opp.h.look.lefty !== lefty) opp.setLook({ ...opp.h.look, lefty }) }; oppHand()
-const tones = () => { sound.voices = [store.look, foe()].map((o, i) => (store.tour === 'f' ? 1.3 : o.title === 'Ms' ? 1.12 : 1) - i * .05) }; tones()
+const tones = () => { sound.voices = [1, .95]; sound.sex = [store.look, foe()].map(o => store.tour === 'f' || o.title === 'Ms' ? 'f' : 'm') }; tones()
 for (const k of ['name', 'title']) { const e = $('#o-' + k); e.value = store.opp[k]; e.oninput = () => { store.opp[k] = e.value; save(); board(); sup() } }
 const sup = () => { const v = store.support; sound.support = v / 100; $('#sup-o').textContent = store.opp.name || 'Opponent'; $('#sup-t').textContent = v > 88 ? 'All yours' : v > 60 ? 'Mostly you' : v > 40 ? 'Split' : v > 12 ? 'Mostly them' : 'All theirs' }
 $('#o-support').value = store.support; $('#o-support').oninput = e => { store.support = +e.target.value; sup(); save() }; sup()
@@ -258,7 +259,10 @@ function timed(ms) {
   const g = gradeOf(ms); $('#tm b').textContent = g; $('#tm span').textContent = Math.abs(ms) <= 40 ? 'right on it' : `${Math.abs(ms)} ms ${ms > 0 ? 'early' : 'late'}`; $('#tm').dataset.good = Math.abs(ms) <= 85; $('#tm').classList.add('on')
   $('#tm div').replaceChildren(...taps.map((v, i, a) => { const o = document.createElement('i'); o.style.left = 50 - Math.max(-240, Math.min(240, v)) / 5 + '%'; o.style.opacity = .2 + .8 * ((i + 1) / a.length) ** 2; if (i === a.length - 1) o.className = 'now'; return o }))
 }
-const helpUi = () => document.querySelectorAll('[data-help]').forEach(c => { c.checked = store[c.dataset.help]; c.onchange = () => { store[c.dataset.help] = c.checked; if (!store.meter) $('#tm').classList.remove('on'); save(); helpUi() } }); helpUi()
+const helpUi = () => document.querySelectorAll('[data-help]').forEach(c => { c.checked = store[c.dataset.help]; c.onchange = () => { store[c.dataset.help] = c.checked; save(); helpUi() }; aidUi() })
+const aidUi = () => { const on = store.ring || store.meter; $('#aid').textContent = 'Timing help ' + (on ? 'on' : 'off'); $('#aid').setAttribute('aria-pressed', on); if (!store.meter) $('#tm').classList.remove('on'); document.body.classList.toggle('unaided', !store.meter) }
+const aid = () => { store.ring = store.meter = !(store.ring || store.meter); save(); helpUi() } // both together: the ring and the meter
+$('#aid').onclick = e => { aid(); e.currentTarget.blur() }; helpUi()
 const box = new Commentary(), remark = e => { const t = store.box && box.point(e); if (!t) return 0; $('#com').textContent = `“${t}”`; $('#com').classList.add('on'); comT = 1.8 + t.length * .05; return sound.comment(t) }
 const endCeremony = () => { if (cer) { cer.stop(); sound.settle(2.5); cer = null; crowdU.waveOn.value = 0; body.classList.remove('cer') } }
 const results = () => { endCeremony(); if (rival) advance(); show('result'); body.classList.remove('cam') }
@@ -409,7 +413,7 @@ addEventListener('pagehide', () => link?.send({ k: 'bye' }))
 let mouseX = 0
 function press(side = 'fh') { if (!game) return; if (hl) return endHighlight(); if (cer) { if (cer.t > 1) results(); return } if (game.phase === 'await') return game.raise(); const w = game.want(); if (game.overhead && game.ball.y > 1.9 && !keys.KeyE) { game.under(); return game.swing({ hands: 1, type: 'fh', power: keys.ShiftLeft || keys.ShiftRight ? .92 : .65, shot: 'smash' }) } if (w) game.swing({ hands: 0, type: w === 'serve' ? w : side, power: keys.ShiftLeft || keys.ShiftRight ? .92 : .55, shot: keys.KeyE ? 'drop' : keys.KeyS ? 'slice' : keys.KeyW ? 'topspin' : keys.KeyQ ? 'lob' : 'drive' }) }
 const keys = {}; let hopL = null, pushL = null
-addEventListener('keydown', e => { if (e.target.matches?.('input,select')) return; keys[e.code] = true; if (screen !== 'play' || e.repeat) return; if (e.code === 'Space') { e.preventDefault(); if (!useCam) press() } if (e.code === 'Space' && useCam && hl) endHighlight(); if (e.code === 'KeyB' && !useCam) press('bh'); if (e.code === 'KeyF' && !useCam && game?.server === 0) game.dribble(.4); if (e.code === 'KeyC') game?.both(); if (e.code === 'KeyM') { store.meter = !store.meter; if (!store.meter) $('#tm').classList.remove('on'); helpUi(); save() } if ((e.code === 'KeyJ' || e.code === 'ArrowUp') && !useCam && game && !cer && !hl) { e.preventDefault(); me.jumpUp() } if (e.code === 'Escape') $('#quit').click() }); addEventListener('keyup', e => keys[e.code] = false)
+addEventListener('keydown', e => { if (e.target.matches?.('input,select')) return; keys[e.code] = true; if (screen !== 'play' || e.repeat) return; if (e.code === 'Space') { e.preventDefault(); if (!useCam) press() } if (e.code === 'Space' && useCam && hl) endHighlight(); if (e.code === 'KeyB' && !useCam) press('bh'); if (e.code === 'KeyF' && !useCam && game?.server === 0) game.dribble(.4); if (e.code === 'KeyC') game?.both(); if (e.code === 'KeyM') aid(); if ((e.code === 'KeyJ' || e.code === 'ArrowUp') && !useCam && game && !cer && !hl) { e.preventDefault(); me.jumpUp() } if (e.code === 'Escape') $('#quit').click() }); addEventListener('keyup', e => keys[e.code] = false)
 tracker.onSwing = ev => hl || game?.swing(ev)
 
 // ---- frame -----------------------------------------------------------------------------------
@@ -478,7 +482,7 @@ export function frame(dt) {
     }
     showWay(); showSpots(dt)
     const p = on && !hl && game.cue, left = p ? p.t - game.t - game.lead : 9
-    ring.visible = !!p && left < .95 && left > -.05 && (training || game.shared || store.ring)
+    ring.visible = !!p && left < .95 && left > -.05 && store.ring
     if (ring.visible) { ring.position.set(p.x, p.y, p.z); ring.quaternion.copy(cam.quaternion); ring.scale.setScalar(.13 + Math.max(0, left) * .85); ring.material.opacity = Math.min(1, (.95 - left) * 3); ring.material.color.set(left < .16 ? '#ffffff' : '#d8f24a') }
     pp.forEach((q, i) => { if (q.l > 0) { q.l -= dt * 1.7; q.v.y -= 2.4 * dt; q.v.multiplyScalar(1 - 2.5 * dt); q.v.x += wind.x * 1.1 * dt; q.v.z += wind.z * 1.1 * dt; q.p.addScaledVector(q.v, dt) } dust.setMatrixAt(i, M4.compose(q.p, Q0.identity(), S3.setScalar(q.l > 0 ? (.025 + (1 - q.l) * .13) * q.s : 0))) }); pp.forEach((q, i) => dustA.array[i * 2] = Math.max(0, q.l) ** 1.6 * .3); dustA.needsUpdate = dust.instanceMatrix.needsUpdate = true
     cheer = Math.max(0, cheer - dt * .24); clap = Math.max(0, clap - dt * .2); crowdU.time.value = T; crowdU.cheer.value = cheer; crowdU.clap.value = game?.phase === 'replay' ? .9 : clap; crowdStep(dt); crowdU.ball.value.set(on ? bp.x : 0, 1, on ? bp.z : Math.sin(T * .2) * 9)

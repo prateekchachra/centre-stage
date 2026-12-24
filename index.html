@@ -47,14 +47,14 @@
   <label class="slide">Who the crowd is behind<input type="range" id="o-support" min="0" max="100"><span><i id="sup-o">Opponent</i><b id="sup-t"></b><i>You</i></span></label>
   <button class="quiet" id="hear">Hear the crowd when you win a point</button>
   <fieldset><legend>Umpire</legend><div class="seg" id="o-ump"><button data-v="f">Woman</button><button data-v="m">Man</button></div></fieldset>
-  <label class="check"><input type="checkbox" data-help="ring"> Ring closes on the ball when it is time to swing, with serve targets</label>
-  <label class="check"><input type="checkbox" data-help="meter"> Timing meter: how early or late you were</label>
+  <label class="check"><input type="checkbox" data-help="ring"> Ring that closes when it is time to swing</label>
+  <label class="check"><input type="checkbox" data-help="meter"> Meter showing how early or late you were</label>
   <label class="check"><input type="checkbox" id="o-voice"> Umpire speaks out loud</label>
   <label class="check"><input type="checkbox" id="o-win"> Replay your winners in slow motion</label>
   <label class="check"><input type="checkbox" id="o-box"> Commentator reacts to big points</label>
   <footer><button class="quiet" data-go="player">Back</button><button class="go" id="useCam">Play with my camera</button></footer>
   <button class="link" id="useMouse">Play with mouse and keyboard instead</button>
-  <p class="keys">Mouse aims. Left click or Space hits a forehand, right click or B a backhand. Hold Shift for power, W topspin, S slice, E drop shot, Q lob when they are at the net. Hold F to come to the net, J to jump, and A or D to move between points. M shows or hides the timing meter.</p>
+  <p class="keys">Mouse aims. Left click or Space hits a forehand, right click or B a backhand. Hold Shift for power, W topspin, S slice, E drop shot, Q lob when they are at the net. Hold F to come to the net, J to jump, and A or D to move between points. M turns the timing help on or off.</p>
 </section>
 
 <section id="train" class="screen panel" aria-label="Training">
@@ -64,6 +64,8 @@
   <fieldset><legend>Ball speed</legend><div class="seg" data-set="pace"><button data-v="auto">Grows with you</button><button data-v="0">Slow</button><button data-v="2">Medium</button><button data-v="4">Match</button></div></fieldset>
   <p>Swing as the ring closes around the ball. On camera, the first few swings also teach the game your own timing.</p>
   <div id="t-learned" hidden><p id="t-ms"></p><button class="link" id="t-reset">Forget my timing</button></div>
+  <label class="check"><input type="checkbox" data-help="ring"> Ring that closes when it is time to swing</label>
+  <label class="check"><input type="checkbox" data-help="meter"> Meter showing how early or late you were</label>
   <footer><button class="quiet" data-go="menu">Back</button><button class="go" id="trainCam">Train with my camera</button></footer>
   <button class="link" id="trainMouse">Train with mouse and keyboard instead</button>
 </section>
@@ -102,8 +104,8 @@
     <fieldset><legend>Level in the first round. It gets harder every round</legend><div class="seg" id="dr-level"><button data-v="easy">Club</button><button data-v="normal">Tour</button><button data-v="hard">Champion</button></div></fieldset>
     <fieldset><legend>Length of each match</legend><div class="seg" id="dr-mode"><button data-v="tiebreak">Tie-break</button><button data-v="short">First to 3</button><button data-v="full">Full set</button></div></fieldset>
   </div>
-  <label class="check"><input type="checkbox" data-help="ring"> Ring closes on the ball when it is time to swing, with serve targets</label>
-  <label class="check"><input type="checkbox" data-help="meter"> Timing meter: how early or late you were</label>
+  <label class="check"><input type="checkbox" data-help="ring"> Ring that closes when it is time to swing</label>
+  <label class="check"><input type="checkbox" data-help="meter"> Meter showing how early or late you were</label>
   <p id="dr-cups"></p>
   <footer><button class="quiet" id="dr-back">Back</button><button class="go" id="dr-enter"></button><button class="go" id="dr-cam">Play with my camera</button></footer>
   <div class="more"><button class="link" id="dr-mouse">Play with mouse and keyboard instead</button><button class="link" id="dr-player">Change my player</button><button class="link" id="dr-quit">Withdraw</button></div>
@@ -133,6 +135,7 @@
   <div id="power"><i></i></div>
   <button id="mic" class="quiet" aria-pressed="false">Turn on my mic</button>
   <button id="quit" class="quiet">Leave match</button>
+  <button id="aid" class="quiet" aria-pressed="true">Timing help on</button>
 </section>
 
 <section id="result" class="screen panel"><h2 id="resTitle"></h2><p id="resScore"></p><table id="resStats"></table><footer><button class="quiet" id="resMenu">Choose another Slam</button><button class="go" id="again">Play again</button></footer></section>

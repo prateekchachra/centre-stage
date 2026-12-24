@@ -1,7 +1,7 @@
 // Real court recordings (public/sound, credits in README) for strings, bounces, grunts, applause and cheers.
 // Gasps, groans and the slow handclap are synthesised, as is everything until the recordings arrive.
 import { pieces, slug } from './umpire.js'
-const FILES = { hit: 5, far: 4, bounce: 3, grunt: 4, clap: 3, cheer: 0, bed: 0, 'shoe/clay': 5, 'shoe/hard': 5, 'shoe/grass': 5, 'shoe/slideclay': 3, 'shoe/slidegrass': 3, 'shoe/squeak': 5, 'ump/seats': 0 }
+const FILES = { hit: 6, far: 4, bounce: 3, gruntm: 8, gruntf: 6, swish: 6, cloth: 6, clap: 3, cheer: 0, bed: 0, 'shoe/clay': 5, 'shoe/hard': 5, 'shoe/grass': 5, 'shoe/slideclay': 7, 'shoe/slidegrass': 3, 'shoe/squeak': 10, 'ump/seats': 0, 'ump/out': 0 }
 const any = a => a[Math.random() * a.length | 0]
 export class Sound {
   constructor() { this.support = .7; this.voice = true }
@@ -69,12 +69,11 @@ export class Sound {
   fresh(L) { let i = Math.random() * L.length | 0; if (L[i] === L.last) i = (i + 1) % L.length; return L.last = L[i] }
   hit(pow, far, pan) {
     if (!this.ctx) return; const L = this.S?.[far ? 'far' : 'hit'], v = .96 + Math.random() * .09
-    if (L) { this.shot(any(L), (far ? .5 : 1.05) * (.42 + pow * .8), v * (1.05 - pow * .08), pan, far ? .9 : .5, 2600 + pow * 9000); if (!far) this.tone(150 + pow * 40, 80, .16 + .3 * pow, .07, pan); return }
+    if (L) { this.shot(this.fresh(L), (far ? .5 : 1) * (.42 + pow * .8), v * (1.05 - pow * .08), pan, far ? .9 : .28, 4200 + pow * 11000); if (!far) this.tone(150 + pow * 40, 80, .08 + .15 * pow, .06, pan); return }
     const g = (far ? .4 : 1) * (.45 + pow * .75); this.tick(far ? 900 : 1500, .8, g * 1.5, .035, pan); this.tone(230 + pow * 60, 95, g * .8, .09, pan); this.tone(560, 520, g * .1, .16, pan) }
   grunt(who, pow, pan = 0) {
-    const L = this.S?.grunt; if (!L || pow < .34 || Math.random() > .3 + pow) return
-    let i = Math.random() * L.length | 0; if (i === this.lastG) i = (i + 1) % L.length; this.lastG = i // never the same shout twice running
-    this.shot(L[i], (who ? .5 : .85) * (.5 + .5 * Math.min(1, pow)), (this.voices?.[who] ?? 1) * (.97 + Math.random() * .06) * (.97 + .06 * Math.min(1, pow)), pan * .7, who ? .9 : .45)
+    const L = this.S?.['grunt' + (this.sex?.[who] || 'm')]; if (!L || pow < .34 || Math.random() > .3 + pow) return
+    this.shot(this.fresh(L), (who ? .5 : .85) * (.5 + .5 * Math.min(1, pow)), (this.voices?.[who] ?? 1) * (.97 + Math.random() * .06) * (.97 + .06 * Math.min(1, pow)), pan * .7, who ? .9 : .45)
   }
   /** v: how fast it lands, m/s. Soft landings are quiet and dull, and a rolling ball makes no sound. */
   bounce(kind, far, pan, v = 6) { if (!this.ctx || v < .7) return; const f = Math.min(1.15, v / 6.5), g = (far ? .22 : .5) * f ** 1.5; if (this.S?.bounce) return this.shot(any(this.S.bounce), g * 1.3, [1.08, .92, .84][kind] * (.96 + Math.random() * .08), pan, .4, [9000, 3400, 2200][kind] * (.3 + .7 * Math.min(1, f))); this.tick([1100, 600, 420][kind], .7, g, [.03, .05, .04][kind], pan); this.tone(150, 80, g * .7, .06, pan) }
@@ -104,7 +103,11 @@ export class Sound {
     s.connect(b).connect(a).connect(p); p.connect(this.out); p.connect(this.wet); s.start(t, Math.random() * .5); s.stop(t + d + .02)
   }
   net() { if (this.ctx) { this.tick(320, .6, 1, .14); this.tone(120, 60, .4, .12) } }
-  whoosh(p) { if (this.ctx) this.tick(500 + 700 * p, 1.6, .22 + .2 * p, .16) }
+  whoosh(p) { if (!this.ctx) return; const L = this.S?.swish; if (L) this.shot(this.fresh(L), .2 + .45 * p, .8 + .4 * p, 0, .15); else this.tick(500 + 700 * p, 1.6, .22 + .2 * p, .16); this.cloth(.4 + .6 * p) }
+  /** Shirt and shorts brushing as the body turns or lands. Only yours: nobody hears it from across the court. */
+  cloth(g) { const L = this.S?.cloth; if (this.ctx && L) this.shot(this.fresh(L), .22 * g, .95 + Math.random() * .2, 0, .05, 7000) }
+  /** A line judge's shout, from where the ball landed. False when there is no recording or the voices are off. */
+  shout(pan = 0) { const b = this.S?.['ump/out']?.[0]; if (!b || !this.voice || !this.ctx) return false; this.shot(b, 1, any([.92, 1, 1.07]), pan * .8, .7); return true }
   /** who: 0 you, 1 opponent. size 0..1. `error`: the point was handed over, not won. */
   point(who, size, error) {
     const love = who === 0 ? this.support : 1 - this.support, k = love ** 1.4
