@@ -4,7 +4,7 @@ import { Practice } from '../src/practice.js'
 import { SLAMS } from '../src/slams.js'
 import { actor } from './harness.js'
 /** Someone in front of a camera: they swing when the ball they can see arrives, and the game hears of it `lag` later. */
-export function train({ slam = SLAMS[1], drill = 'fh', pace = 1, lag = .09, known = true, habit = 0, jitter = 0, balls = 30, level = 'easy', learn = true, m = 1, camera = true }) {
+export function train({ slam = SLAMS[1], drill = 'fh', pace = 1, lag = .09, known = true, habit = 0, jitter = 0, balls = 30, level = 'easy', learn = true, m = 1, camera = true, aim = () => 0 }) {
   const no = () => {}, sound = new Proxy({}, { get: (_, k) => k === 'point' ? () => .5 : no }), ends = [], ms = []
   const hooks = new Proxy({}, { get: (_, k) => k === 'drill' ? e => { if (e.kind === 'end') ends.push(e.why); if (e.kind === 'swing') ms.push(e.ms) } : no })
   const g = new Practice({ slam, me: Object.assign(actor(1), { m }), opp: actor(-1), names: [{ say: 'A', call: 'A' }, { say: 'B', call: 'B' }], level, mode: 'short', sound, hooks, camera, drill, pace, learn })
@@ -16,7 +16,7 @@ export function train({ slam = SLAMS[1], drill = 'fh', pace = 1, lag = .09, know
     if (g.phase === 'await') g.raise()
     if (g.phase === 'toss' && hit !== g.tossAt + ends.length && g.tossT > g.tossAt - .01) { hit = g.tossAt + ends.length; due = { t: g.t + (camera ? lag : 0), type: 'serve' } }
     if (on && p && hit !== g.hitT && g.t >= p.t - g.early - .06 - habit) { hit = g.hitT; due = { t: g.t + (camera ? lag : 0) + (Math.random() + Math.random() - 1) * jitter, type: p.side } }
-    if (due && g.t >= due.t) { g.swing({ type: due.type, shot: 'drive', power: .45, prep: 1, hands: .1, aim: camera ? 0 : null }); due = null }
+    if (due && g.t >= due.t) { g.swing({ type: due.type, shot: 'drive', power: .45, prep: 1, hands: .1, aim: camera ? aim() : null, sure: true }); due = null }
   }
   return { ends, ms, g, jump, rate: ends.filter(e => e === 'in').length / ends.length }
 }
@@ -42,4 +42,12 @@ test('the pace grows with you and backs off again', () => {
 test('serves can be practised, mouse works too', () => {
   const s = train({ drill: 'serve', balls: 8 }); assert.equal(s.ends.length, 8); assert.ok(s.ms.every(v => Math.abs(v) <= 60), `${s.ms}`); assert.ok(s.rate > .5, `${s.ends}`)
   const m = train({ camera: false, drill: 'both', balls: 12 }); assert.ok(m.rate > .75, `${m.ends}`)
+})
+test('a rally partner keeps the ball coming on every court, and the count is right', () => {
+  for (const slam of SLAMS) for (const camera of [true, false]) { const r = train({ slam, camera, drill: 'rally', pace: 1, balls: 6, aim: () => [-1, 0, 1][Math.floor(Math.random() * 3)] }), c = r.g.count
+    assert.ok(c.best >= 6, `${slam.id} camera ${camera}: best ${c.best}, ${r.ends}`); assert.ok(c.in <= c.balls && c.timed <= c.balls, JSON.stringify(c)) }
+})
+test('a rally speeds up as it lasts, and ends when you stop swinging', () => {
+  const r = train({ drill: 'rally', pace: 'auto', balls: 3 }); assert.ok(r.g.count.best >= 4, `${r.g.count.best}`)
+  const lazy = train({ drill: 'rally', pace: 1, balls: 3, habit: -3 }); assert.deepEqual(lazy.ends, ['none', 'none', 'none']); assert.equal(lazy.g.count.best, 0)
 })

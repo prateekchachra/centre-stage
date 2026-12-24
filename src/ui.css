@@ -141,3 +141,4 @@ body.stuck #load .again,body.slow[data-screen=load] #load .again{display:flex;ga
 .ways{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:4px}.ways i{font:500 13px/1 var(--b);text-align:center;padding:7px 0;border-radius:4px;background:rgba(255,255,255,.12);transition:background .15s,color .15s}
 [data-way="-1"] .ways i:nth-child(1),[data-way="0"] .ways i:nth-child(2),[data-way="1"] .ways i:nth-child(3){background:var(--ball);color:#0b1016;font-weight:650}
 @media(max-width:760px){#tm .ways i{padding:5px 0}}
+.seg[data-set=drill]{display:grid;grid-template-columns:repeat(4,1fr)}.seg[data-set=drill] button{min-width:0;padding-left:2px;padding-right:2px}

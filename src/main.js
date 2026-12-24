@@ -211,13 +211,14 @@ function meter(e) {
   const g = game, put = (id, t) => $(id).textContent = t; if (!g) return
   if (e.kind === 'soon') return put('#d-word', 'Too soon, wait for it')
   if (e.kind === 'gear') { $('#banner').textContent = e.up ? 'Faster balls' : 'Slowing down'; $('#banner').classList.add('on'); banT = 2; return }
+  if (e.kind === 'end' && g.drill === 'rally') put('#d-tip', e.n > 1 ? `That rally: ${e.n} shots.${e.n >= g.count.best && e.n > 2 ? ' Your best yet.' : ''}` : 'Short one. Here comes another.')
   if (e.kind === 'end' && g.shared) { put('#d-tip', e.n > 1 ? `That one lasted ${e.n} shots.` : 'Short one. Here comes another.'); return }
   $('#drill').dataset.drill = g.drill; const c = g.count, ms = e.ms ?? e.v?.ms, good = ms !== undefined && Math.abs(ms) <= 85
   if (e.kind === 'swing') { put('#d-word', e.g); put('#d-ms', Math.abs(ms) <= 5 ? 'right on it' : `${Math.abs(ms)} ms ${ms > 0 ? 'early' : 'late'}`); $('#drill').dataset.good = good; $('#d-dots').replaceChildren(...g.log.map((v, i, a) => { const o = document.createElement('i'); o.style.left = 50 - Math.max(-200, Math.min(200, v)) / 4 + '%'; o.style.opacity = .2 + .8 * ((i + 1) / a.length) ** 2; if (i === a.length - 1) o.className = 'now'; return o })) }
   else if (e.why === 'none') { put('#d-word', 'No swing seen'); put('#d-ms', useCam ? 'Swing right through the ball' : 'Click as the ring closes'); $('#drill').dataset.good = false }
-  else if (e.why !== 'in') put('#d-ms', `${$('#d-ms').textContent.split(' · ')[0]} · ${WORDS[e.why] || 'Missed it'}`)
+  else if (e.kind === 'end' && e.why !== 'in') put('#d-ms', `${$('#d-ms').textContent.split(' · ')[0]} · ${WORDS[e.why] || 'Missed it'}`)
   put('#d-timed', `${c.timed} of ${c.balls}`); put('#d-in', g.shared ? c.in : `${c.in} of ${c.balls}`); put('#d-run', c.streak); put('#d-best', c.best); put('#d-pace', g.drill === 'serve' || g.drill === 'smash' ? '' : `${Math.round(g.speed * 3.6)} km/h balls`)
-  if (e.kind === 'end' && g.log.length >= 4) { const m = g.log.reduce((a, b) => a + b, 0) / g.log.length, wild = Math.max(...g.log) - Math.min(...g.log) > 260; put('#d-tip', m > 60 ? 'You are swinging early. Let the ring close all the way.' : m < -60 ? 'You are swinging late. Start your take-back as they hit it.' : wild ? 'Good on average, but it varies. Same take-back every time.' : g.drill === 'serve' || g.pace === 'auto' || g.pace > 3 ? 'Your timing is grooved. Keep it going.' : 'Your timing is grooved. Try a faster ball.') }
+  if (e.kind === 'end' && g.drill !== 'rally' && g.log.length >= 4) { const m = g.log.reduce((a, b) => a + b, 0) / g.log.length, wild = Math.max(...g.log) - Math.min(...g.log) > 260; put('#d-tip', m > 60 ? 'You are swinging early. Let the ring close all the way.' : m < -60 ? 'You are swinging late. Start your take-back as they hit it.' : wild ? 'Good on average, but it varies. Same take-back every time.' : g.drill === 'serve' || g.pace === 'auto' || g.pace > 3 ? 'Your timing is grooved. Keep it going.' : 'Your timing is grooved. Try a faster ball.') }
 }
 /** Keep the match's idea of the camera's delay honest: what is measured, and the screen's own. */
 const syncLag = () => { if (game && useCam && tracker.lag) game.lag = tracker.lag + .045 }
