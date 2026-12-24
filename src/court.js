@@ -11,7 +11,7 @@ export function courtMaterial(s) {
   const m = new THREE.MeshStandardMaterial({ roughness: .8 })
   const feet = m.userData.feet = Array.from({ length: 6 }, () => new THREE.Vector4(0, 9, 0, 1))
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { cIn: { value: lin(s.inner) }, cOut: { value: lin(s.outer) }, cLine: { value: lin(s.line) }, uFeet: { value: feet }, tN: surf(['hard', 'clay', 'grass'][s.kind] + '_n'), tC: surf(['hard', 'clay', 'grass'][s.kind] + '_c') })
+    Object.assign(sh.uniforms, { cIn: { value: lin(s.inner) }, cOut: { value: lin(s.outer) }, cLine: { value: lin(s.line) }, uFeet: { value: feet }, tN: surf(['hard', 'clay', 'lawn'][s.kind] + '_n'), tC: surf(['hard', 'clay', 'lawn'][s.kind] + '_c') })
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;')
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vW; uniform vec3 cIn,cOut,cLine; uniform vec4 uFeet[6];
@@ -52,11 +52,13 @@ float bx=exp(-pow(p.x/2.9,2.))*exp(-pow((abs(p.y)-12.35)/1.15,2.));
  float st=smoothstep(-.06,.06,sin(p.x*3.14159/.686)); vec3 vd=normalize(vW-cameraPosition); float dir=mix(st,1.-st,smoothstep(-.4,.4,vd.z)); // blades bent toward you look dark, away from you light: level with you the stripes melt away and come back the other way round
 
  vec3 a=cIn*vec3(.9,.93,.86), b=cIn*vec3(1.13,1.11,1.1); col=mix(a,b,dir)*(.86+.28*big);
- vec3 lc=lay(p,.36,.8); lc=mix(vec3(dot(lc,vec3(.3,.6,.1))),lc,.4); vec3 t1=texture2D(tN,p/.95).xyz, t2=texture2D(tN,mat2(.8,.6,-.6,.8)*p/4.1).xyz; float tuft=(t1.z-.744)*1.5+(t2.z-.744)*1.1; gS+=(t1.xy*2.-1.)*.4; // single leaves up close, tufts from further off
+ vec3 lc=lay(p,1.05,.6); lc=mix(vec3(dot(lc,vec3(.3,.6,.1))),lc,.75); vec3 t2=texture2D(tC,mat2(.8,.6,-.6,.8)*p/5.3).rgb; float tuft=(dot(t2,vec3(.3,.6,.1))-.5)*.55; // single leaves up close, tufts from further off
  col*=mix(vec3(1.),lc,.92)*(.42+.72*gA)*(1.+tuft); float blade=clamp(gA+tuft,0.,1.3); col=mix(col,col*vec3(1.25,1.16,.78),smoothstep(.5,.85,fbm(p*4.)*.6+fbm(p*.6)*.45)*.3);
  float worn=clamp(bx*1.35*(.45+1.1*fbm(p*vec2(3.,5.))),0.,1.); worn=smoothstep(.3,.8,worn+(.75-blade)*.7);
- col=mix(col,vec3(.36,.29,.17)*(.55+.55*blade)*(.75+.5*mid),worn*.82);
- col=mix(col,cLine*(.8+.12*blade),ln*(.93-.35*worn)); rgh=.93; gS*=1.-.5*worn;
+ col=mix(col,vec3(.30,.27,.10)*(.4+.75*blade)*(.8+.4*mid),smoothstep(.1,.6,bx*(.6+.8*mid))*.6); // tired, yellowed leaves round the bare ground
+ vec3 soil=vec3(.40,.315,.195)*(.72+.35*mid+.18*big)*(.86+.16*vn(p*90.)+.12*(g2-.5)); soil=mix(soil,vec3(.42,.37,.2)*lc,.3*smoothstep(.6,1.1,blade)); float drag=fbm(vec2(p.x*2.2,p.y*7.)+fbm(p*1.9)*1.3), left=smoothstep(.56,.74,fbm(p*vec2(5.,6.5)+7.)+(blade-.75)*.35); soil*=.8+.42*smoothstep(.25,.75,drag); soil=mix(soil,soil*vec3(.7,.68,.66),smoothstep(.62,.8,vn(p*17.)*.55+vn(p*43.)*.45)*.6); // shoes drag it about, damp crumbs, and a few tufts hold on
+ col=mix(col,soil,worn*(.92-.5*left));
+ col=mix(col,cLine*(.8+.12*blade),ln*(.93-.35*worn)); rgh=.93; gS*=1.-.72*worn; gH+=(drag-.5)*.007*worn*fine;
 #endif
  float netAO=exp(-abs(p.y)*7.)*(1.-smoothstep(6.2,6.6,abs(p.x))); col*=1.-.28*netAO;
  diffuseColor.rgb=col;`)
@@ -66,7 +68,7 @@ float bx=exp(-pow(p.x/2.9,2.))*exp(-pow((abs(p.y)-12.35)/1.15,2.));
  vec2 dh=vec2(dFdx(gH)-dot(dFdx(vW.xz),gS),dFdy(gH)-dot(dFdy(vW.xz),gS)); vec3 gr=sign(dt)*(dh.x*r1+dh.y*r2); normal=normalize(abs(dt)*normal-gr); }`)
   }
   { const was = m.onBeforeCompile; m.onBeforeCompile = (sh, gl) => { was(sh, gl); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', () => skim(THREE.ShaderChunk.lights_physical_pars_fragment, ['.1', '.34', '.1'][s.kind], ['vec3(1.)', 'vec3(1.,.8,.66)', 'vec3(.8,1.,.5)'][s.kind])) } }
-  m.customProgramCacheKey = () => 'court11' + s.kind
+  m.customProgramCacheKey = () => 'court13' + s.kind
   return m
 }
 export function skyMaterial(k) {

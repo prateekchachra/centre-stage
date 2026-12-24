@@ -41,6 +41,7 @@ Every push to `main` is built and published by Vercel at https://centercourt-ten
 
 ## Credits
 
+- Grass: [Grass005](https://ambientcg.com/a/Grass005) by ambientCG, CC0. Packed by `blender/lawn.py`.
 - People, skins and hair: [MakeHuman](http://www.makehumancommunity.org/) system assets, CC0.
 - Greeting, waving and celebrating: the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), free for all uses; BVH conversion by Bruce Hahne. The database was created with funding from NSF EIA-0196217.
 - Court sounds, all CC0 on Freesound: [114052](https://freesound.org/s/114052/) by huubjeroen, [803251](https://freesound.org/s/803251/) by AlexMilsom, [490341](https://freesound.org/s/490341/) by muse88, [438391](https://freesound.org/s/438391/) by craigsmith, [819358](https://freesound.org/s/819358/) by treytatum3 (the umpire's scores), [479289](https://freesound.org/s/479289/) by itsadrizzit, [662266](https://freesound.org/s/662266/) by jamesdrake89, [418547](https://freesound.org/s/418547/) by 14FPanskaBubik_Lukas, [511023](https://freesound.org/s/511023/) by ale-batec, [803168](https://freesound.org/s/803168/) by salemaudio, [536750](https://freesound.org/s/536750/) by egomassive, [71224](https://freesound.org/s/71224/) by adegenerate, [88502](https://freesound.org/s/88502/) by shakaharu, [68247](https://freesound.org/s/68247/) by shakaharu, [504383](https://freesound.org/s/504383/) by Joao_Janz, [651857](https://freesound.org/s/651857/) by Blodeson, [481075](https://freesound.org/s/481075/) by khenshom. Cut by `scripts/sounds.py`.
