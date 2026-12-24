@@ -153,7 +153,7 @@ function board() {
 let screen = 'load'
 const home = () => slam?.session === 'evening' ? (screen === 'player' ? 8.6 : 11.3) : screen === 'player' ? -7 : -12.6 // where your player waits in the menus: in the evening the light only reaches the near half, and comes from behind
 function show(s) { screen = s; me.showT = 0; body.dataset.screen = s; const e = s === 'play' || s === 'result' ? 1 : -1; me.s = e; opp.s = -e; if (s === 'player') { me.place(0, 7 * e); opp.place(0, -12.6 * e); spin = 0 } if (s === 'menu' || s === 'match' || s === 'train' || s === 'friend' || s === 'draw') { me.place(0, 12.6 * e); opp.place(0, -12.6 * e) } if (s === 'play' || s === 'result') { me.place(0, 12.6); opp.place(0, -12.6) } else if (slam?.session === 'evening') { me.s = s === 'player' ? -1 : 1; me.place(0, home()); opp.s = -1; opp.place(0, -12.6) } } // away from play, stand at the end where the sun is on your face
-SLAMS.forEach(s => { const b = document.createElement('button'); b.dataset.id = s.id; b.innerHTML = `${s.name}<span>${s.city}, ${s.surface.toLowerCase()}</span>`; b.onclick = () => loadSlam(s.id); $('#slams').append(b) })
+SLAMS.forEach(s => { const b = document.createElement('button'); b.dataset.id = s.id; b.innerHTML = `<svg aria-hidden="true"><use href="#e-${s.id}"/></svg>${s.name}<span>${s.city}, ${s.surface.toLowerCase()}</span>`; b.onclick = () => loadSlam(s.id); $('#slams').append(b) })
 const menuState = () => { document.querySelectorAll('#slams button').forEach(b => b.setAttribute('aria-current', b.dataset.id === slam.id)); $('#venue').textContent = `${slam.arena}, ${slam.city}, ${slam.session} session. ${venue.people.toLocaleString('en')} in their seats.` }
 $('#toPlayer').onclick = () => { sound.init(); show('player') }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (!$('#p-name').value.trim()) $('#p-name').value = store.look.name = 'Player'; show(b.dataset.go) })
@@ -187,6 +187,15 @@ $('#hear').onclick = () => { sound.init(); cheerTo(sound.point(0, .9)) }
 let spin = 0, drag = null
 $('#gl').addEventListener('pointerdown', e => { drag = e.clientX; if (screen === 'play' && !useCam) press(e.button === 2 ? 'bh' : 'fh') }); addEventListener('contextmenu', e => { if (screen === 'play') e.preventDefault() })
 addEventListener('pointermove', e => { mouseX = e.clientX / innerWidth * 2 - 1; if (drag !== null && screen === 'player') { spin += (e.clientX - drag) * .01; drag = e.clientX } }); addEventListener('pointerup', () => drag = null)
+// on the home screen, drag anywhere to walk the camera round your player and up over the court; let go and it finds its own way back
+const look = { x: 0, y: 0, on: null, t: 9 }
+$('#menu').addEventListener('pointerdown', e => { if (e.button || !e.isPrimary || e.target.closest('button,a')) return; look.on = e.pointerId; look.px = e.clientX; look.py = e.clientY })
+addEventListener('pointermove', e => { if (e.pointerId !== look.on) return; if (screen !== 'menu') return look.on = null; look.x -= (e.clientX - look.px) / Math.min(innerWidth, 1100) * 4.2; look.y = Math.max(-.12, Math.min(1, look.y + (e.clientY - look.py) / innerHeight * 1.8)); look.px = e.clientX; look.py = e.clientY; look.t = 0; body.classList.add('looked') })
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => { if (e.pointerId === look.on) look.on = null })
+function lookBack(dt) { // three quiet seconds, then home by the shorter way round
+  if (look.on !== null) return look.t = 0; if ((look.t += dt) < 3 && screen === 'menu') return
+  const f = Math.exp(-dt * Math.min(1.1, (look.t - 2.9) * .8 + .05)), turn = Math.PI * 2; look.x -= Math.round(look.x / turn) * turn; look.x *= f; look.y *= f
+}
 
 // ---- face ------------------------------------------------------------------------------------
 let faceRaf = 0
@@ -442,9 +451,10 @@ function cameraRig(dt) {
     const m = me.m, y = game.ball.y; wantP.set(me.x - 1.25 * m, 1.72, me.z + 2.5); wantL.set(me.x - .05 * m, .72 + y * .3, me.z - 2.2); fov = cam.aspect < 1 ? 58 : 45; k = 1 - Math.exp(-dt * 3.2) }
   else if (screen === 'play') { const f = framing.aim(dt, { me, ball: game.view, next: game.soon(.22), live: game.show && ['rally', 'toss'].includes(game.phase), aspect: cam.aspect, back: slam.hz - .4 }); wantP.copy(f.P); wantL.copy(f.L); fov = f.fov; k = 1 - Math.exp(-dt * (5 + 7 * f.quick)); $('#tm').classList.toggle('dim', f.quick > .5) }
   else if (screen === 'result') { const o = cam.aspect > 1 ? 1.25 : 0; wantP.set(o + .2, 1.5, 7.6); wantL.set(o, 1.05, 13); fov = 38 }
-  else { // your player waiting to receive, seen from inside the court, on the open side of the menu
-    const low = slam?.session === 'evening', a = low ? Math.sin(T * .09) * .1 - .62 : Math.sin(T * .09) * .2 - .3, w = cam.aspect > 1 ? 1.05 : 0, d = low ? (cam.aspect > 1 ? 4.7 : 6) : cam.aspect > 1 ? 5.6 : 7.4; wantP.set(-Math.sin(a) * d, (low ? .82 : 1.35) + Math.sin(T * .13) * (low ? .07 : .15), Math.cos(a) * d + home()); wantL.set(-w * Math.cos(a), cam.aspect > 1 ? (low ? 1.42 : 1.02) : low ? 1.2 : .7, home() - w * Math.sin(a)); fov = low ? 48 : 36; // in the evening the camera sits low over the player's shoulder, looking past them at the net, the opponent and the sun
-      k = warm < 3 ? 1 : 1 - Math.exp(-dt * 2.2) }
+  else { lookBack(dt); const turned = screen === 'menu' ? look.x : 0, lift = screen === 'menu' ? look.y : 0 // your player waiting to receive, seen from inside the court, on the open side of the menu
+    const low = slam?.session === 'evening', a = turned + (low ? Math.sin(T * .09) * .1 - .62 : Math.sin(T * .09) * .2 - .3), w = cam.aspect > 1 ? 1.05 : 0, d = (low ? (cam.aspect > 1 ? 4.7 : 6) : cam.aspect > 1 ? 5.6 : 7.4) + 4 * Math.max(0, lift); wantP.set(-Math.sin(a) * d, (low ? .82 : 1.35) + lift * 5.5 + Math.sin(T * .13) * (low ? .07 : .15), Math.cos(a) * d + home()); wantL.set(-w * Math.cos(a), cam.aspect > 1 ? (low ? 1.42 : 1.02) : low ? 1.2 : .7, home() - w * Math.sin(a)); fov = low ? 48 : 36; // in the evening the camera sits low over the player's shoulder, looking past them at the net, the opponent and the sun
+      const edge = slam ? slam.hz - .4 : 18; wantP.z = Math.max(-edge, Math.min(edge, wantP.z)); wantP.x = Math.max(-8.5, Math.min(8.5, wantP.x)) // never through the wall
+      k = warm < 3 ? 1 : 1 - Math.exp(-dt * (look.t < 1.5 && screen === 'menu' ? 7 : 2.2)) }
   if (snap && !hl) { snap = false; k = 1 }
   cp.lerp(wantP, k); cl.lerp(wantL, k); cam.position.copy(cp); cam.lookAt(cl); if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * k; cam.updateProjectionMatrix() }
 }
@@ -483,7 +493,7 @@ export function frame(dt) {
   const tr = useCam && screen === 'play' ? tracker.track : null
   habits.update(dt, !!game && screen === 'play' && !cer && !hl && ['over', 'ready', 'await'].includes(game.phase), venue?.kids)
   if (venue) {
-    me.spin = screen === 'player' ? spin : 0; me.rest = opp.rest = screen === 'result' || !!cer; me.calm = screen !== 'play' && screen !== 'result'; if (me.calm) me.ready(dt, screen !== 'player'); else if (!(me.showT > 0)) me.h.pose.twirl = 0
+    me.spin = screen === 'player' ? spin : 0; me.rest = opp.rest = screen === 'result' || !!cer; me.calm = screen !== 'play' && screen !== 'result'; me.shadows = screen === 'menu'; if (me.shadows) me.shadow(dt); else if (me.calm) { me.serving = false; me.ready(dt, screen !== 'player') } else if (!(me.showT > 0)) me.h.pose.twirl = 0
     if (hl) { me.h.billow(dt * hl.rate()); opp.h.billow(dt * hl.rate()) } else { me.update(dt, screen === 'player' ? { x: 0, y: 1.5, z: 5 } : bp, tr); opp.update(dt, bp, duo() && screen === 'play' ? theirs() : null); if (duo()) report(tr); if (film && game && screen === 'play' && !cer) film.take(game.t, bp) } suns()
     const on = game && screen === 'play' && game.show && !cer; ball.visible = !!on && !hawk.visible; blob.visible = !!on && !rep; trail.visible = !!on && game.phase !== "replay" && Math.hypot(bp.vx, bp.vz) > 5
     if (on) {
@@ -520,5 +530,5 @@ export const dbg = window.centreStage = { habits, get venue() { return venue }, 
   // the opening screen hands over once the tracker has a ball and a number to show, and the court has finished drawing
   const rest = ms => new Promise(r => setTimeout(r, ms)), ball = Promise.race([$('#load img').decode().catch(() => {}), rest(4000)]), drawn = rest(params.has('auto') ? 0 : Math.max(0, 1700 - performance.now()))
   const lifted = Promise.all([ball, drawn]).then(() => $('#intro').classList.add('gone'))
-  size(); await loadPeople(p => $('#loadmsg').textContent = `Getting the players ready, ${Math.round(p * 100)}%`, [store.look, store.opp].map(l => 'hair_' + (l.hair || 'short')).concat('hair_short')); if (params.has('wta')) store.tour = 'f'; if (store.tour === 'f') try { await loadWomen(); if (params.has('wta') && store.look.person < 5) { store.tour = 'm'; await setTour('f') } } catch { store.tour = 'm'; Object.assign(store.look, (store.kept.m || FRESH.m).me); Object.assign(store.opp, (store.kept.m || FRESH.m).them) } tourUi(); them(); document.querySelectorAll('#p-tour button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === store.tour)); if (store.look.face) try { await wearFace(store.look.face) } catch { store.look.face = null } relook(); faceUi(); await loadSlam(SLAMS.some(s => s.id === params.get('slam')) ? params.get('slam') : store.slam); await lifted; if (params.has('join')) { lobby('invite'); show('friend') } else show('menu'); requestAnimationFrame(loop); if (params.has('auto')) { sound.voice = false; begin(false) }
+  size(); await loadPeople(p => { $('#loadmsg').textContent = 'Getting the players ready…'; window.loaded(.12 + .63 * p) }, [store.look, store.opp].map(l => 'hair_' + (l.hair || 'short')).concat('hair_short')); if (params.has('wta')) store.tour = 'f'; if (store.tour === 'f') try { await loadWomen(); if (params.has('wta') && store.look.person < 5) { store.tour = 'm'; await setTour('f') } } catch { store.tour = 'm'; Object.assign(store.look, (store.kept.m || FRESH.m).me); Object.assign(store.opp, (store.kept.m || FRESH.m).them) } tourUi(); them(); document.querySelectorAll('#p-tour button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === store.tour)); if (store.look.face) try { await wearFace(store.look.face) } catch { store.look.face = null } relook(); faceUi(); window.loaded(.95, 3); await loadSlam(SLAMS.some(s => s.id === params.get('slam')) ? params.get('slam') : store.slam); window.loaded(1, .25); await Promise.all([lifted, rest(260)]); if (params.has('join')) { lobby('invite'); show('friend') } else show('menu'); requestAnimationFrame(loop); if (params.has('auto')) { sound.voice = false; begin(false) }
 } catch (e) { console.error(e); if (body.dataset.screen === 'load') window.stuck(e?.net ? 'net' : 'other') } })()

@@ -7,15 +7,20 @@
 </head>
 <body data-screen="load">
 <canvas id="gl"></canvas>
+<!-- an emblem of our own for each Slam: the Southern Cross, the tower in Paris, a strawberry, the New York skyline -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="e-ao" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30.5" fill="#0b78c8" stroke="#f6f5ef" stroke-width="2.5"/><path fill="#fff" d="M36.0 8.0L37.0 10.9L39.9 9.9L38.2 12.5L40.9 14.1L37.8 14.4L38.2 17.5L36.0 15.3L33.8 17.5L34.2 14.4L31.1 14.1L33.8 12.5L32.1 9.9L35.0 10.9ZM48.0 20.4L48.9 23.1L51.6 22.1L50.1 24.5L52.5 26.0L49.7 26.3L50.0 29.1L48.0 27.1L46.0 29.1L46.3 26.3L43.5 26.0L45.9 24.5L44.4 22.1L47.1 23.1ZM25.0 22.4L25.9 25.1L28.6 24.1L27.1 26.5L29.5 28.0L26.7 28.3L27.0 31.1L25.0 29.1L23.0 31.1L23.3 28.3L20.5 28.0L22.9 26.5L21.4 24.1L24.1 25.1ZM37.0 41.0L38.2 44.5L41.7 43.3L39.7 46.4L42.8 48.3L39.2 48.7L39.6 52.4L37.0 49.8L34.4 52.4L34.8 48.7L31.2 48.3L34.3 46.4L32.3 43.3L35.8 44.5ZM43.0 31.4L43.7 33.0L45.5 33.2L44.1 34.4L44.5 36.1L43.0 35.2L41.5 36.1L41.9 34.4L40.5 33.2L42.3 33.0Z"/><circle cx="19" cy="43" r="7.5" fill="#d8f24a"/><path d="M14.3 37.1Q19.8 43 14.3 48.9M23.6 37.1Q18.2 43 23.6 48.9" fill="none" stroke="#f6f5ef" stroke-width="1.2"/></symbol><symbol id="e-rg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30.5" fill="#c2512a" stroke="#f6f5ef" stroke-width="2.5"/><path fill="#f6f5ef" d="M32 8l1.4 6 1.6 12h2v2.6h-1.6C36.700 38 40 46 45 53h-7c-1.200-4-3.200-6.500-6-6.500S27.200 49 26 53h-7c5-7 8.300-15 9.600-24.400H27V26h2l1.600-12z"/><path d="M26.500 38.500h11M14 53.500h36" stroke="#c2512a" stroke-width="2"/><circle cx="47" cy="21" r="6" fill="#d8f24a"/><path d="M43.3 16.3Q47.6 21 43.3 25.7M50.7 16.3Q46.4 21 50.7 25.7" fill="none" stroke="#f6f5ef" stroke-width="1.2"/></symbol><symbol id="e-wim" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30.5" fill="#1f5a37" stroke="#7a4fa3" stroke-width="2.5"/><path fill="#d3283a" d="M32 53C22 46 15.500 36 17.500 27.500 19 21.500 26 20.500 32 23.500c6-3 13-2 14.500 4C48.500 36 42 46 32 53z"/><path fill="#f6e3a8" d="M24 30h1.600v3H24zM31.200 29h1.600v3h-1.600zM38.400 30H40v3h-1.600zM27.600 37h1.600v3h-1.600zM34.800 37h1.600v3h-1.600zM31.200 44h1.600v3h-1.600z"/><path fill="#8fc65a" d="M32 12v6.500c3-3.500 7-4 10.500-2.500-1 4-4 6.500-7 6.700L32 27l-3.500-4.300c-3-.2-6-2.700-7-6.700C25 14.500 29 15 32 18.500z"/></symbol><symbol id="e-uso" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30.5" fill="#16284f" stroke="#f6f5ef" stroke-width="2.5"/><circle cx="42" cy="20" r="8" fill="#d8f24a"/><path d="M37.0 13.8Q42.8 20 37.0 26.2M47.0 13.8Q41.2 20 47.0 26.2" fill="none" stroke="#f6f5ef" stroke-width="1.3"/><path fill="#f6f5ef" d="M10 47V36h6v-6h7v8h3V24l3-3V12h1.400v9l3.100 3v16h4v-7h7v5h6v9l-5 5H15z"/><path fill="#16284f" d="M12.500 39h1.600v2h-1.600zM18.500 34h1.600v2h-1.600zM18.500 40h1.600v2h-1.600zM29 28h1.600v2H29zM29 34h1.600v2H29zM29 40h1.600v2H29zM40.500 37h1.600v2h-1.600zM40.500 42h1.600v2h-1.600zM47 42h1.600v2H47z"/></symbol></svg>
 
 <div id="intro"><p class="t">Centre Stage</p><p>Stand up. Your body is the controller.</p>
 <svg viewBox="0 0 800 420" aria-hidden="true"><g><path pathLength="1" d="M40 400 290 60H510L760 400Z"/><path pathLength="1" d="M130 400 317.5 60M670 400 482.5 60"/><path pathLength="1" d="M222.9 231.7H577.1M301.700 88.7H498.3M400 231.7V88.7"/><path pathLength="1" class="net" d="M203 140V112H597V140"/></g><circle r="9"/></svg></div>
 <div id="load"><div class="drop" aria-hidden="true"><i></i><div class="up"><div class="sq"><div class="reel"><img src="/people/ball.webp" alt=""></div></div></div></div><b>Opening the gates</b><span id="loadmsg">Seating the crowd…</span><span id="slow" hidden>Still loading. The first visit is the slowest.</span><p class="again"><button class="go" id="stuckAgain">Try again</button><button class="quiet" id="stuckReset" hidden>Reset and try again</button></p></div>
 
+<div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="four" aria-hidden="true"><svg><use href="#e-ao"/></svg><svg><use href="#e-rg"/></svg><svg><use href="#e-wim"/></svg><svg><use href="#e-uso"/></svg></div><span>Loading</span><div class="track"><div class="run"></div></div></div>
+
 <main id="menu" class="screen">
   <header><h1>Centre Stage</h1><p>Stand up. Your body is the controller.</p></header>
   <nav id="slams" aria-label="Choose a Grand Slam"></nav>
   <footer><button class="go" id="toPlayer">Play here</button><button class="quiet" id="toDraw">Grand Slam</button><button class="quiet" id="toFriend">Two players</button><button class="quiet" data-go="train">Training</button><p id="venue"></p></footer>
+  <p class="hint">Drag to look around</p>
   <p class="by">Created by <a href="https://x.com/Darziniserves" target="_blank" rel="noopener">@Darziniserves</a> <a href="https://www.linkedin.com/in/prateekchachra" target="_blank" rel="noopener">Prateek on LinkedIn</a></p>
 </main>
 
@@ -152,6 +157,13 @@
     net: ['The gates are stuck', 'Part of the game did not download. Check your connection and try again.'],
     other: ['The gates are stuck', 'Something went wrong while starting. If trying again does not help, reset your saved choices. That also clears any Grand Slam run.']
   }
+  // The loading bar: 0 to 1, never backwards. `ease` is how long it takes to get there; the browser keeps it gliding even while the stadium is being built.
+  var bar = q('#bar'), run = q('#bar .run'), at = 0
+  window.loaded = function (p, ease) {
+    if (p <= at) return
+    at = Math.min(1, p); run.style.transitionDuration = (ease || .35) + 's'; run.style.transform = 'translateX(' + (at * 97.6 - 97.6) + '%)'; bar.setAttribute('aria-valuenow', Math.round(at * 100))
+  }
+  requestAnimationFrame(function () { requestAnimationFrame(function () { window.loaded(.1, 2.5) }) }) // the game itself is on its way
   window.stuck = function (why) {
     if (b.classList.contains('stuck')) return
     b.classList.add('stuck'); q('#load b').textContent = words[why][0]; q('#loadmsg').textContent = words[why][1]; q('#stuckReset').hidden = why !== 'other'; q('#stuckAgain').focus()

@@ -87,6 +87,12 @@ export class Actor extends Mover {
     if (i !== r.i) { r.i = i; r.hop = 0; if (roam) this.go(x * this.s, this.tz) } if (!r.hop && u > 2.1) { r.hop = 1; this.split() }
     this.h.pose.twirl = i % 2 || i % 4 === 2 ? ss(3.3, 4.3, u) * Math.PI * 2 * (i % 4 === 2 ? -1 : 1) : 0
   }
+  /** On the home screen: shadow swings, one after another, with a breath and a split step in between. */
+  shadow(dt) {
+    const r = this.sh ??= { t: 1.2, i: 0 }; this.h.pose.twirl = 0; if ((r.t -= dt) > 0) { if (!this.stroke && !r.hop && r.t < 1) { r.hop = 1; this.split() } return } if (this.stroke) return
+    const [type, power, shot] = [['fh', .85, 'heavy'], ['bh', .8], ['sv', .9], ['fh', .7], ['bh', .5, 'slice'], ['fh', .9, 'drive'], ['bh', .85], ['fh', .5, 'volley']][r.i++ % 8]
+    this.serving = type === 'sv'; r.hop = 0; r.t = type === 'sv' ? 4.8 : 3.9; this.swing(type, type === 'sv' ? 1.9 : shot === 'volley' ? .6 : .95, null, null, power, shot)
+  }
   /** From one way of standing to another: starts gently, ends gently. */
   ease(k, to, w, dt, at = 0) { return spring((this.eases ??= {})[k] ??= { x: at, v: 0 }, to, w, dt) }
   /** Your toss: the ball arm and the racquet go up together into the trophy pose, and wait there, sinking slowly, for you to swing. */
@@ -178,7 +184,7 @@ export class Actor extends Mover {
     let pitch = srv ? (st.yours ? 0 : 1) * bump(-1.75, -1.5, -1.3, -.95, t) - .36 * bump(-.95, -.55, -.16, -.02, t) + .92 * bump(-.03, .17, .36, .72, t) : sv ? -.3 * bump(-.85, -.45, -.2, .0, t) + .52 * bump(-.12, .14, .3, .75, t) : .17 + breathe * .012 - .13 * wk, roll = srv ? -.16 * bump(-.8, -.4, -.2, -.05, t) - .5 * bump(-.24, -.04, .03, .24, t) : sv ? -.3 * bump(-.2, -.03, .05, .4, t) : side * (.07 * act + .22 * lg)
     pitch += .1 * act + .15 * lg + (st?.f === 'bh1' ? .32 : .2) * deep; let swayX = 0
     // waiting on the balls of the feet: weight drifts from side to side
-    if (!st && !this.rest && !this.hw && sp < .3) { const k = (1 - wk) * (this.sw = (this.sw ?? 1) + ((this.hop < .75 ? 0 : 1) - (this.sw ?? 1)) * (1 - exp(-dt * 5))), a = this.t * (this.calm ? 2.4 : 2.7), q = Math.sin(a), A = this.calm ? .08 : .075; p.hipX += A * q * k; p.hipZ += A * .4 * Math.sin(a * 2 + .6) * k; roll -= A * .7 * q * k; yaw += A * .9 * q * k; swayX = q * k }
+    if (!st && !this.rest && !this.hw && sp < .3) { const k = (1 - wk) * (this.sw = (this.sw ?? 1) + ((this.hop < .75 ? 0 : 1) - (this.sw ?? 1)) * (1 - exp(-dt * 5))), a = this.t * (this.calm ? 2.4 : 2.7), q = Math.sin(a), A = this.shadows ? .025 : this.calm ? .08 : .075; p.hipX += A * q * k; p.hipZ += A * .4 * Math.sin(a * 2 + .6) * k; roll -= A * .7 * q * k; yaw += A * .9 * q * k; swayX = q * k }
     if (track && !st && !this.hw) p.hipX += max(-.13, min(.13, (track.sway || 0) * .6)) * (1 - wk) // and when you sway, your player does
     // lean into every start and stop, as the body faces
     const wo = W.step(dt, { vx: this.vx * f, vz: this.vz * this.s, face: face + yaw * .5, yaw: O.yaw.x }), loose = this.loose = this.ease('loose', 1 - (st ? ss(-.46, -.12, raw) * ss(.3, .04, raw) : 0), 40, dt, 1); pitch += .1 * go
