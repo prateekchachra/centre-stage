@@ -27,6 +27,15 @@ function along(K, t) {
   const one = (P, A, B, Q) => { const m0 = i ? (B - P) / (b[0] - p[0]) * h : 0, m1 = i + 2 < K.length ? (Q - A) / (q[0] - a[0]) * h : 0, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * A + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * B + (u3 - u2) * m1 }
   return [1, 2, 3].map(k => Array.isArray(a[k]) ? a[k].map((_, c) => one(p[k][c], a[k][c], b[k][c], q[k][c])) : one(p[k], a[k], b[k], q[k]))
 }
+/** A stroke as people really prepare it, never twice the same: a unit turn, a loop up and behind the body, the drop, sometimes a wait. Returns its keys; the forward swing starts at -.2. */
+export function looped(r, side) {
+  const g = (a, b) => a + (b - a) * r(), s = side === 'fh' ? 1 : -1, wait = r() < .4 ? g(.1, .6) : 0, quick = g(.22, .5), out = g(.38, .62), hi = g(-.1, .42), back = g(-.32, .02), low = g(-.5, -.15), behind = g(.12, .5), turn = g(.35, 1.25), end = -.2 - wait
+  const L = side === 'fh' ? [g(-.2, .1), g(-.15, 0), .4] : null, lh = R => L || [R[0] - .1, R[1], R[2] - .03], c = (x, y, z) => [s * x, y, z], A = c(out * .8, hi * .7, .12), B = c(out, hi, (.12 + back) / 2), C = c(behind, g(-.1, hi * .8), back), D = c(out * .9, low, back + .05)
+  const X = c(.4, -.12, .48), Y = c(.05, .05, .6), Z = c(-.36, .2, .28), K = [[-3, RD.R, RD.L, 0], [end - quick * 1.6, RD.R, RD.L, 0], [end - quick, A, lh(A), s * turn * .6], [end - quick * .55, B, lh(B), s * turn], [end - quick * .22, C, lh(C), s * turn], [end, D, lh(D), s * turn]]
+  if (wait) K.push([-.2, [D[0] + s * .01, D[1] - .02, D[2]], lh(D), s * turn])
+  K.push([0, X, L ? [-.25, -.15, .15] : lh(X), s * .15], [.08, Y, L ? [-.28, -.2, .1] : lh(Y), -s * .1], [.24, Z, L ? [-.25, -.2, .12] : lh(Z), -s * .4], [.8, RD.R, RD.L, 0]); return K
+}
+export const keyed = (K, t) => { const [R, L, turn] = along(K, t); return { ...R0(), R, L, turn, low: .05 } }
 const R0 = () => ({ R: RD.R, L: RD.L, turn: 0, x: 0, z: 0, lean: 0, low: 0, air: 0 }), st = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }, hump = (a, b, c, d, x) => st(a, b, x) * (1 - st(c, d, x))
 /** Everyday movements: none of these is a stroke. */
 export const IDLE = {

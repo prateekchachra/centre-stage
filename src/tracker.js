@@ -20,20 +20,33 @@ export const MODELS = { POSE, LITE }
 export class Tracker {
   constructor(canvas) { this.canvas = canvas; this.video = document.createElement('video'); this.video.muted = true; this.video.playsInline = true; this.reader = new SwingReader(); this.track = null; this.want = null; this.steady = new Steady(); this.onSwing = null; this.ms = 0; this.lag = 0; this.rate = 0 }
   async camera(stream) {
-    if (this.stream) return
-    this.stream = stream || await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 }, facingMode: 'user' } })
-    this.video.srcObject = this.stream; await this.video.play()
+    if (this.stream && !this.stream.getVideoTracks().some(k => k.readyState === 'live')) this.release() // it was unplugged, or another program took it
+    if (this.stream && !stream) { if (this.video.paused) await this.video.play().catch(() => {}); return }
+    if (this.opening && !stream) return this.opening // pressed twice: the same camera, once
+    const run = this.run = (this.run || 0) + 1, open = async () => {
+      const s = stream || await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 }, facingMode: 'user' } })
+      if (run !== this.run) { if (s !== this.stream) s.getTracks().forEach(k => k.stop()); return } // you left while the browser was still asking
+      if (this.stream && this.stream !== s) this.release(); this.stream = s; this.video.srcObject = s; await this.video.play().catch(e => { if (run === this.run) throw e })
+      const k = s.getVideoTracks()[0]; if (k) k.onended = () => { if (this.stream === s) this.revive() }
+    }
+    return this.opening = open().finally(() => { if (run === this.run) this.opening = null })
   }
+  /** The camera went away by itself: open it again and carry on where we were. */
+  async revive() { this.release(); this.track = this.live = null; if (this.on) try { await this.camera(); if (this.on) this.watch?.() } catch {} }
+  release() { this.stream?.getTracks().forEach(k => { k.onended = null; k.stop() }); this.stream = null; this.video.srcObject = null }
   async start(stream) {
     this.seen = false
-    await this.camera(stream)
+    await this.camera(stream); if (!this.stream) return
+    if (this.on) return this.watch?.()
     if (!this.work && !this.pose) {
       this.work = await worker().catch(() => null)
       if (!this.work) { const make = async delegate => PoseLandmarker.createFromOptions(await fileset(), { baseOptions: { modelAssetPath: POSE, delegate }, runningMode: 'VIDEO', numPoses: 1 }); this.pose = await make('GPU').catch(() => make('CPU')) }
     }
-    if (this.on) return
-    this.on = true; this.warm = 0; let last = -1, busy = 0, shot = 0, sent = 0, seen = 0, slow = 0; const v = this.video, exact = !!v.requestVideoFrameCallback
+    if (this.on || !this.stream) return
+    const turn = this.turn = (this.turn || 0) + 1, mine = () => this.on && this.turn === turn // pictures still on their way from an earlier start are not for us
+    this.on = true; this.steady = new Steady(); this.drawn = null; this.track = this.live = null; this.warm = 0; let last = -1, busy = 0, shot = 0, sent = 0, seen = 0, slow = 0; const v = this.video, exact = !!v.requestVideoFrameCallback
     const done = (t, ms, lm, wl) => {
+      if (!mine()) return
       if (this.warm++ < 6) { seen = 0; if (this.on) this.take(t / 1000, lm, wl); return } // the first few are slow while the model settles in: not a fair measure
       this.ms = this.ms ? this.ms * .9 + ms * .1 : ms; const now = performance.now(), lag = Math.min(.6, (now - t) / 1000); this.lag = this.lag ? this.lag + (lag - this.lag) * .06 : lag // from the picture being taken to the game knowing about it
       if (seen) this.rate = this.rate ? this.rate + (1000 / Math.max(5, now - seen) - this.rate) * .05 : 30; seen = now
@@ -41,21 +54,25 @@ export class Tracker {
       if (this.on) this.take(t / 1000, lm, wl)
     }
     const send = () => { // always the newest picture, the moment there is room for it
-      const now = performance.now(); if (!this.on || v.readyState < 2 || v.currentTime === last || busy && now - busy < 1500) return
+      const now = performance.now(); if (!mine() || v.readyState < 2 || v.currentTime === last || busy && now - busy < 1500) return
       last = v.currentTime; const t = sent = Math.max(sent + 1, exact && shot && now - shot < 400 ? shot : now)
-      if (this.work) { busy = now; createImageBitmap(v).then(frame => this.work.postMessage({ frame, t }, [frame])).catch(() => busy = 0) }
-      else { const r = this.pose.detectForVideo(v, t); done(t, performance.now() - now, r.landmarks[0], r.worldLandmarks[0]) }
+      if (this.work) { busy = now; createImageBitmap(v).then(frame => this.work.postMessage({ frame, t, turn }, [frame])).catch(() => busy = 0) }
+      else { const r = this.pose.detectForVideo(v, this.count = Math.max((this.count || 0) + 1, t)); done(t, performance.now() - now, r.landmarks[0], r.worldLandmarks[0]) }
     }
-    this.hear = () => { if (this.work) this.work.onmessage = ({ data: d }) => { busy = 0; if (d.ms !== undefined && !d.error) done(d.t, d.ms, d.lm, d.wl); send() } }; this.hear()
-    const tick = (now, meta) => { if (!this.on) return; if (meta) { const c = meta.captureTime ?? meta.receiveTime ?? 0; shot = c > 0 && c <= performance.now() ? c : performance.now() } send(); exact ? v.requestVideoFrameCallback(tick) : requestAnimationFrame(tick) }
+    this.hear = () => { if (this.work) this.work.onmessage = ({ data: d }) => { busy = 0; if (d.turn !== undefined && d.turn !== turn) return send(); if (d.error) return // the next picture will tell
+      if (d.ms !== undefined) done(d.t, d.ms, d.lm, d.wl); send() } }; this.hear()
+    let beat = 0; const tick = (now, meta) => { if (!mine()) return; beat = performance.now(); if (meta) { const c = meta.captureTime ?? meta.receiveTime ?? 0; shot = c > 0 && c <= performance.now() ? c : performance.now() } send(); exact ? v.requestVideoFrameCallback(tick) : requestAnimationFrame(tick) }
     exact ? v.requestVideoFrameCallback(tick) : tick()
+    // the browser may pause a video it thinks nobody watches, and a camera may simply stop sending
+    this.watch = () => { if (mine() && this.stream) { last = -1; if (v.paused) v.play().catch(() => {}) } }
+    clearInterval(this.guard); this.guard = setInterval(() => { if (!mine()) return clearInterval(this.guard); if (document.hidden) return beat = performance.now(); if (v.paused) this.watch(); if (beat && performance.now() - beat > 4000 && !this.opening) { beat = performance.now(); this.revive() } }, 1000)
   }
   /** Swap to the smaller body model without stopping: half the work, a little less exact. */
   async lighten(model = LITE, on = 'CPU') {
     if (this.light && model === LITE && on === 'CPU') return; this.light = true
     try { const w = await worker(model, on), old = this.work; await new Promise(ok => { w.onmessage = ok; createImageBitmap(this.video).then(frame => w.postMessage({ frame, t: 1 }, [frame]), ok) }); this.warm = 0; this.work = w; this.hear?.(); old.terminate(); this.ms = 0 } catch {}
   }
-  stop() { this.on = false; this.stream?.getTracks().forEach(t => t.stop()); this.stream = null; this.video.srcObject = null; this.track = null }
+  stop() { this.on = false; this.run = (this.run || 0) + 1; this.opening = null; clearInterval(this.guard); this.release(); this.track = this.live = null; this.seen = false }
   configure(o) { Object.assign(this.reader, o) }
   take(t, lm, wl) {
     this.seen = true

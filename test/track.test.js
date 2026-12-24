@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { SwingReader } from '../src/swing.js'
 import { Aim, Glide, Steady, retarget } from '../src/follow.js'
-import { pose, shoot, seeded } from './person.js'
+import { keyed, looped, pose, shoot, seeded } from './person.js'
 test('drawing the racquet back is never a shot, on either side, even when the camera cannot judge depth', () => {
   let bad = 0, seen = 0, n = 0; const which = new Set()
   for (const depth of [.8, .35, .1]) for (const k of ['fh', 'fhSlice', 'bh', 'bhOne', 'takeback', 'takebackBh']) for (const want of ['fh', 'bh']) for (const fps of [15, 30, 60]) for (const tempo of [.8, 1.2, 1.7]) for (const lefty of [false, true]) {
@@ -28,4 +28,13 @@ test('your player stands still when you do, and keeps up when you swing', () => 
     const o = follow('fh', fps, 2), T = o.map((_, i) => retarget(world('fh', -2.8 + i / 60), false).faR); let best = [9, 0]; for (let L = 0; L < 20; L++) { let e = 0, m = 0; for (let k = 90; k < o.length; k++) { e += o[k].angleTo(T[k - L]) ** 2; m++ } e = Math.sqrt(e / m); if (e < best[0]) best = [e, L] }
     assert.ok(best[0] < .3, `off by ${best[0].toFixed(2)} at ${fps}`); assert.ok(best[1] <= 13, `behind by ${(best[1] * 16.7).toFixed(0)} ms at ${fps}`)
   }
+})
+test('a looping take-back, up, behind and down, is not a shot: only the swing forward is', () => {
+  let early = 0, right = 0, n = 0
+  for (let s = 1; s <= 60; s++) for (const side of ['fh', 'bh']) for (const fps of [15, 28]) for (const depth of [.8, .35]) {
+    const r = seeded(s * 7919 + 13); for (let i = 0; i < 5; i++) r(); const K = looped(r, side), rd = new SwingReader({ lefty: s % 2 > 0 }), w = Array.from({ length: 33 }, () => [0, 0, 0]), g = () => (r() + r() + r() - 1.5) * 1.15; let first = null; n++
+    for (let t = -2.6; t < .2 && first === null; t += (.8 + r() * .4) / fps) { const lm = shoot(keyed(K, t), { dist: 2.3, shake: .004, rnd: r, lefty: s % 2 > 0, depth }); lm.forEach((q, i) => { w[i] = w[i].map((v, c) => v * .72 + g() * [.006, .006, .02][c]); q.x += w[i][0] * .36; q.y += w[i][1] * .36; q.z += w[i][2] * .36 }); const e = rd.feed(t + 10, lm, 4 / 3, t > -1.4 ? side : null); if (e && !e.wrong) first = t }
+    if (first !== null) first < -.18 ? early++ : right++
+  }
+  assert.ok(early <= n * .02, `${early} of ${n} fired while preparing`); assert.ok(right >= n * .97, `only ${right} of ${n} swings seen`)
 })
