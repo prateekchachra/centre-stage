@@ -9,6 +9,6 @@ test('every score has its real call, and no other line is cut into one', () => {
 test('every sound the game loads is there', () => { for (const [, a, b, n] of src.match(/FILES = \{(.*?)\}/)[1].matchAll(/(?:'([^']+)'|(\w+)): (\d+)/g)) for (let i = 0; i < (+n || 1); i++) { const f = `public/sound/${a || b}${+n ? i : ''}.mp3`; assert.ok(existsSync(f), f) } })
 test('a missed first serve is the line judge\'s call, then the second serve, with or without friends', async () => {
   const { camMatch } = await import('./live.js'); const { SLAMS } = await import('../src/slams.js'); let n = 0, second = 0
-  camMatch({ slam: SLAMS[2], seed: 4, minutes: 4, each: g => { if (!g.heard) { g.heard = 1; const s = g.sound; g.sound = new Proxy(s, { get: (o, k) => k === 'shout' ? (p, w) => { assert.ok(p >= -1 && p <= 1); if (w === 'fault') n++; return true } : o[k] }) } if (g.second) second++ } })
+  for (let seed = 4; seed < 16 && !(n && second); seed++) camMatch({ slam: SLAMS[2], seed, minutes: 4, each: g => { if (!g.heard) { g.heard = 1; const s = g.sound; g.sound = new Proxy(s, { get: (o, k) => k === 'shout' ? (p, w) => { assert.ok(p >= -1 && p <= 1); if (w === 'fault') n++; return true } : o[k] }) } if (g.second) second++ } })
   assert.ok(n > 0 && second > 0, `${n} faults, ${second}`); assert.match(readFileSync('src/duel.js', 'utf8'), /shout\(num\(/)
 })

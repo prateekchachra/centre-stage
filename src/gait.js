@@ -43,7 +43,7 @@ export class Gait {
     this.spot = spot; this.sp = sp
     const near = (x, z, a) => { const dx = x - s.x, dz = z - s.z, d = hypot(dx, dz), k = d > .75 ? (.75 + .15 * (1 - exp(-(d - .75) / .15))) / d : 1; return [s.x + dx * k, s.z + dz * k, a] } // no leg reaches further than this
     // the split step: both feet leave together and land wide
-    if (s.split && this.hop < 0) { this.hop = 0; for (const n of 'RL') this.lift(F[n], HOP.air, f => { const r = f.sw.dur * (1 - f.sw.k); return [s.x + s.vx * r + f.m * .25, s.z + s.vz * r + .02, f.m * .3] }, null, .015) }
+    if (s.split && this.hop < 0) { this.hop = 0; for (const n of 'RL') this.lift(F[n], HOP.air, f => { const r = f.sw.dur * (1 - f.sw.k); return [s.x + s.vx * r + f.m * .3, s.z + s.vz * r + .02, f.m * .34] }, null, .015) }
     if (this.hop >= 0) { this.hop += dt; if (this.hop > HOP.air + .02) { this.hop = -1; this.go = false } }
     // set off with the foot nearest to where you are going
     const moving = !still && (sp > .28 || s.left > .1); if (!s.walk || !moving) this.n = 0; if (moving && !this.go && this.hop < 0) { const v = max(.01, sp), on = f => (f.x - s.x) * s.vx / v + (f.z - s.z) * s.vz / v, lead = s.walk ? (on(F.R) < on(F.L) ? 0 : .5) : (s.vx || 0) * cos(turn) + (s.vz || 0) * sin(turn) > 0 ? 0 : .5; this.c = (duty - lead + 1.001) % 1 } this.go = moving
