@@ -61,7 +61,7 @@ const bump = (a, b, c, d, t) => ss(a, b, t) * ss(d, c, t) // rises a->b, falls c
 export class Actor extends Mover {
   constructor(look, far) {
     super()
-    this.h = new Human(look, true); this.group = this.h.group; this.s = far ? -1 : 1; this.group.rotation.y = far ? Math.PI : 0
+    this.h = new Human(look, true); this.h.fine = !far; this.group = this.h.group; this.s = far ? -1 : 1; this.group.rotation.y = far ? Math.PI : 0
     this.m = look.lefty ? -1 : 1; this.one = look.backhand === 'one'; this.x = 0; this.z = 12.4 * this.s; this.vx = this.vz = 0; this.tx = 0; this.tz = this.z; this.max = 6; this.stroke = null
     this.smooth = null; this.tw = 0; this.hv = V(0, 0, 0); this.lastHand = V(0, 0, 0); this.jump = 0; this.look = V(0, 1, 0); this.mood = 0; this.t = 0; this.hop = 9; this.ax = this.az = 0; this.lunge = 0; this.power = .5; this.gait = new Gait(); this.by = null; this.wait = 0; this.stroll = 0; this.spin = 0; this.style = 0; this.gait.place(0, 12.4)
   }

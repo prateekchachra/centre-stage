@@ -44,7 +44,7 @@ export function sunAt(lat, lon, date) {
   return { az: ((az / r) % 360 + 360) % 360, el: el / r }
 }
 /** The last hour of sun: low over the far left corner, where it really does set in Paris and London in summer. It is held just high enough to clear the stands. */
-const lowSun = (s, later) => ({ ...s, session: 'evening', sky: { top: '#2560b4', horizon: '#dccfbd', sun: '#ffdcb0', az: (s.az || -138) + later * .002, el: (s.low || 26.5) - later * .0004, clouds: s.id === 'wim' ? .46 : .36, night: false }, key: 8.2, env: .8, fill: 1, haze: .0014, air: .00095, glare: .2, exposure: ({ ao: .7, wim: .68, uso: .84 }[s.id] || 1.04), grade: [1.01, 1, .99], split: 1 })
+const lowSun = (s, later) => ({ ...s, session: 'evening', sky: { top: '#2560b4', horizon: '#dccfbd', sun: '#ffeace', az: (s.az || -138) + later * .002, el: (s.low || 26.5) - later * .0004, clouds: s.id === 'wim' ? .46 : .36, night: false }, key: 8.2, env: .85, fill: 1.4, haze: .0014, air: .00095, glare: .2, exposure: ({ ao: .7, wim: .68, uso: .84 }[s.id] || 1.04), grade: [.99, 1, 1.025], split: 1 })
 /** The same court at a chosen session. All four main courts run close to north-south; the far end is north. */
 export function atSession(s, session, later = 0) { // later: seconds since the session began
   if (session === 'night') return { ...s, session, sky: { top: '#040711', horizon: '#141c36', sun: '#ffffff', az: 0, el: 60, clouds: .3, night: true }, key: 1.35, env: .58, haze: .0013, exposure: 1.02, grade: [.985, 1, 1.04] }
