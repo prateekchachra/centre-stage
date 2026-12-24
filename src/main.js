@@ -20,6 +20,7 @@ import { ROUNDS, ME, enter, mend, bracket, rival as rivalOf, form, played, champ
 import { makeTrophy, Confetti } from './trophy.js'
 import { Framing } from './framing.js'
 import { makeBall } from './ball.js'
+import { Habits } from './habits.js'
 import { grade as gradeOf, Practice } from './practice.js'
 import { Duel, Rally } from './duel.js'
 import { Link, pack, unpack, guest, mine } from './link.js'
@@ -47,10 +48,11 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(48, 1, .1, 90
 const comp = new EffectComposer(gl, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }))
 const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .2, .5, 1)
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, tint: { value: new THREE.Vector3(1, 1, 1) }, punch: { value: .85 }, split: { value: 0 }, t: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, tint: { value: new THREE.Vector3(1, 1, 1) }, punch: { value: .85 }, split: { value: 0 }, t: { value: 0 }, px: { value: new THREE.Vector2(1, 1) }, crisp: { value: .5 } },
   vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
-  fragmentShader: `varying vec2 v; uniform sampler2D tDiffuse; uniform vec3 tint; uniform float t,punch,split;
+  fragmentShader: `varying vec2 v; uniform sampler2D tDiffuse; uniform vec3 tint; uniform float t,punch,split,crisp; uniform vec2 px;
 void main(){ vec2 c=v-.5; float r=dot(c,c); vec3 k=vec3(texture2D(tDiffuse,v-c*r*.006).r,texture2D(tDiffuse,v).g,texture2D(tDiffuse,v+c*r*.006).b);
+ { vec3 a=texture2D(tDiffuse,v+vec2(px.x,0.)).rgb, b=texture2D(tDiffuse,v-vec2(px.x,0.)).rgb, e=texture2D(tDiffuse,v+vec2(0.,px.y)).rgb, f=texture2D(tDiffuse,v-vec2(0.,px.y)).rgb; vec3 lo=min(k,min(min(a,b),min(e,f))), hi=max(k,max(max(a,b),max(e,f))); k=clamp(k+(k-(a+b+e+f)*.25)*crisp,lo,hi); } // as sharp as the neighbours allow, so no halo
  k*=tint; k=mix(k,k*k*(3.-2.*k),punch); float g=dot(k,vec3(.2126,.7152,.0722)); k=max(mix(vec3(g),k,1.+.3*(1.-smoothstep(.15,.6,max(k.r,max(k.g,k.b))-min(k.r,min(k.g,k.b))))),0.); float lum=dot(k,vec3(.2126,.7152,.0722)); k=mix(k,vec3(lum),split*.22*(1.-smoothstep(.02,.35,lum))); k*=mix(vec3(1.),mix(vec3(.88,.97,1.13),vec3(1.04,1.,.95),smoothstep(.03,.5,lum)),split); k*=1.-r*(.2+.35*split); // cool shade, warm light; film contrast, and a little more life in quiet colours than in loud ones
  float n=fract(sin(dot(gl_FragCoord.xy+t,vec2(12.9898,78.233)))*43758.5453); k+=(n-.5)*.014; gl_FragColor=vec4(k,1.); }`,
 })
@@ -79,13 +81,14 @@ const sound = new Sound(), me = new Actor(store.look, false), opp = new Actor({ 
 const mini = $('#mini'), tracker = new Tracker($('#cam'))
 scene.add(me.group, opp.group)
 // ball with felt and seam
-const ball = makeBall(); scene.add(ball)
+const ball = makeBall(); scene.add(ball); const spare = ball.clone(); spare.visible = false; scene.add(spare) // the one a ball kid throws
 const blob = new THREE.Mesh(new THREE.CircleGeometry(.09, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .4, depthWrite: false })); scene.add(blob)
 // motion blur behind a fast ball: one soft streak, brightest at the ball
 const trU = { a: { value: new THREE.Vector3() }, b: { value: new THREE.Vector3() }, c: { value: new THREE.Vector3() } }, trail = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 24, 1), new THREE.ShaderMaterial({
   uniforms: trU, transparent: true, depthWrite: false, side: THREE.DoubleSide,
   vertexShader: `uniform vec3 a,b,c; varying vec2 v; void main(){ v=uv; float t=uv.x; vec3 p=t<.5?mix(a,b,t*2.):mix(b,c,t*2.-1.), d=normalize((t<.5?a-b:b-c)+vec3(1e-5)), s=normalize(cross(d,cameraPosition-p)); p+=s*(uv.y-.5)*${(R * 1.9).toFixed(4)}*(1.-.55*t); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
   fragmentShader: 'varying vec2 v; void main(){ float e=1.-pow(abs(v.y*2.-1.),2.); gl_FragColor=vec4(.82,.9,.38,e*pow(1.-v.x,1.6)*.34); }' })); trail.frustumCulled = false; scene.add(trail)
+const habits = new Habits([me, opp], () => spare, { bounce: (at, v) => slam && sound.bounce(slam.kind, at.z < 0, at.x / 7, v), catch: at => sound.cloth?.(.5) })
 const past = Array.from({ length: 3 }, () => new THREE.Vector3(0, -5, 0))
 // what the match leaves on the ground
 const marks = new Marks(scene), lastSq = [0, 0]
@@ -118,12 +121,13 @@ async function loadSlam(id, session = store.session) {
   if (venue) { scene.remove(venue.root); free(venue.root); venue.env.dispose() }
   slam = atSession(SLAMS.find(s => s.id === id), session); store.session = session; if (sound.ctx) sound.court(slam.kind); else sound.kind = slam.kind; venue = buildStadium(slam, gl); scene.add(venue.root); await surfacesReady(); for (const n of ['hard', 'clay', 'grass'].slice(slam.kind, slam.kind + 1).flatMap(k => [k + '_n', k + '_c']).concat('knit_n', 'weave_n', 'terry_n', 'skin_n', 'concrete_n', 'concrete_c', 'felt_n')) gl.initTexture(surf(n).value)
   scene.environment = venue.env; scene.environmentIntensity = slam.env; scene.fog = new THREE.FogExp2(slam.sky.horizon, slam.haze); gl.toneMappingExposure = slam.exposure
-  bloom.strength = slam.sky.night ? .3 : .12; bloom.threshold = slam.sky.night ? 1.4 : 1.5; grade.uniforms.tint.value.set(...slam.grade); grade.uniforms.split.value = slam.split || 0; glow.u.air.value = slam.air || 0; glow.u.glare.value = slam.glare || 0
+  bloom.strength = slam.sky.night ? .3 : .2; bloom.threshold = slam.sky.night ? 1.4 : 3.4; // only a true glint glows, never a sunlit shirt
+  grade.uniforms.tint.value.set(...slam.grade); grade.uniforms.split.value = slam.split || 0; glow.u.air.value = slam.air || 0; glow.u.glare.value = slam.glare || 0
   document.documentElement.style.setProperty('--a', slam.accent)
   me.slides = opp.slides = slam.kind === 1; me.setLook(soil(store.look))
   opp.setLook({ ...soil(opp.h.look), ...kit() })
   ball.court(slam.kind); ball.castShadow = !venue.sun; if (venue.sun) { // the stadium's shadow never changes: draw it once, then leave the shadow maps to the players
-    const dyn = [me.group, opp.group, ball], was = dyn.map(o => o.visible), L = venue.sun[0].shadow; dyn.forEach(o => o.visible = false); L.autoUpdate = false; L.needsUpdate = true; gl.shadowMap.needsUpdate = true; suns(); comp.render(); dyn.forEach((o, i) => o.visible = was[i]); casters = []; day = drawn = 0; venue.root.traverse(o => { if (o.isMesh && o.castShadow) { casters.push(o); o.castShadow = false } })
+    const dyn = [me.group, opp.group, ball], was = dyn.map(o => o.visible), L = venue.sun[0].shadow; dyn.forEach(o => o.visible = false); L.autoUpdate = false; L.needsUpdate = true; gl.shadowMap.needsUpdate = true; suns(); comp.render(); scene.environment = venue.mirror(scene); dyn.forEach((o, i) => o.visible = was[i]); casters = []; day = drawn = 0; venue.root.traverse(o => { if (o.isMesh && o.castShadow) { casters.push(o); o.castShadow = false } })
   }
   wind.base = { ao: 2.6, rg: 2.2, wim: 1.7, uso: 3.1 }[id]; wind.dir = { ao: .5, rg: 2.4, wim: 4.1, uso: 5.3 }[id]
   if (['menu', 'player', 'match', 'train', 'friend', 'draw'].includes(screen)) { const f = me.showT; show(screen); me.showT = f; snap = true }
@@ -268,6 +272,7 @@ const box = new Commentary(), remark = e => { const t = store.box && box.point(e
 const endCeremony = () => { if (cer) { cer.stop(); sound.settle(2.5); cer = null; crowdU.waveOn.value = 0; body.classList.remove('cer') } }
 const results = () => { endCeremony(); if (rival) advance(); show('result'); body.classList.remove('cam') }
 const hooks = {
+  habit: (w, size, server) => habits.point(w, size, server),
   point: e => { if (!duo() && store.winners && e.w === 0 && (e.why === 'winner' || e.why === 'ace')) hlNext = { in: .75, hit: game.hitT, serve: e.why === 'ace', kmh: e.kmh, shot: e.why === 'ace' ? 'Ace' : WON[e.shot] || 'Winner' }; return e.match ? 0 : remark({ ...e, title: (e.why === 'winner' || e.why === 'ace' ? [store.look, foe()][e.w] : {}).title || (store.tour === 'f' ? 'Ms' : '') }) },
   umpire: t => { $('#ump p').textContent = t; $('#ump').classList.add('on'); umpT = 1.6 + t.length * .06 },
   score: () => { const s = game.score; board(); document.querySelectorAll('#bug .r').forEach((r, i) => { r.classList.toggle('sv', s.server === i && s.winner === null); r.querySelector('.n').textContent = [store.look.name, foe().name][i]; r.querySelector('.g').textContent = s.games[i]; r.querySelector('.p').textContent = s.winner === null ? s.label(i) : '' }); if (game.cheer) { cheerTo(game.cheer); game.cheer = 0 } },
@@ -471,6 +476,7 @@ export function frame(dt) {
     bp = game.view
   }
   const tr = useCam && screen === 'play' ? tracker.track : null
+  habits.update(dt, !!game && screen === 'play' && !cer && !hl && ['over', 'ready', 'await'].includes(game.phase), venue?.kids)
   if (venue) {
     me.spin = screen === 'player' ? spin : 0; me.rest = opp.rest = screen === 'result' || !!cer; me.calm = screen !== 'play' && screen !== 'result'; if (me.calm) me.ready(dt, screen !== 'player'); else if (!(me.showT > 0)) me.h.pose.twirl = 0
     if (hl) { me.h.billow(dt * hl.rate()); opp.h.billow(dt * hl.rate()) } else { me.update(dt, screen === 'player' ? { x: 0, y: 1.5, z: 5 } : bp, tr); opp.update(dt, bp, duo() && screen === 'play' ? theirs() : null); if (duo()) report(tr); if (film && game && screen === 'play' && !cer) film.take(game.t, bp) } suns()
@@ -489,7 +495,7 @@ export function frame(dt) {
     cheer = Math.max(0, cheer - dt * .24); clap = Math.max(0, clap - dt * .2); crowdU.time.value = T; crowdU.cheer.value = cheer; crowdU.clap.value = game?.phase === 'replay' ? .9 : clap; crowdStep(dt); crowdU.ball.value.set(on ? bp.x : 0, 1, on ? bp.z : Math.sin(T * .2) * 9)
     venue.updNet(T); venue.sky.material.uniforms.t.value = T; { const g = cer?.visitor; if (g) venue.umpire.pose.look.copy(venue.umpire.root.worldToLocal(V3.set(g.x, 1.6, g.z))); else venue.umpire.pose.look.set(-(on ? bp.z : 0), 0, -7) } venue.umpire.apply()
     if ((tapT -= dt) < 0) $('#tm').classList.remove('on'); if ((umpT -= dt) < 0) $('#ump').classList.remove('on'); if ((comT -= dt) < 0) $('#com').classList.remove('on'); crowdU.wave.value = (T * 1.15) % (Math.PI * 2); if ((banT -= dt) < 0) $('#banner').classList.remove('on'); if ((spdT -= dt) < 0) $('#speed').classList.remove('on')
-    cameraRig(dt); daylight(dt, !game || screen !== 'play' || cer || ['over', 'ready', 'await', 'query'].includes(game.phase)); grade.uniforms.t.value = T % 10; comp.render()
+    cameraRig(dt); daylight(dt, !game || screen !== 'play' || cer || ['over', 'ready', 'await', 'query'].includes(game.phase)); grade.uniforms.t.value = T % 10; grade.uniforms.px.value.set(1 / comp.renderTarget1.width, 1 / comp.renderTarget1.height); comp.render()
   }
 }
 // ?auto lets the game play itself for demos and checks
@@ -504,7 +510,7 @@ function loop(now) {
   requestAnimationFrame(loop) // asked for first, so that one bad picture can never stop the match
   if (!dbg.freeze) try { frame(dt) } catch (e) { if (oops !== (oops = e.message)) console.error(e) }
 }
-export const dbg = window.centreStage = { glow, grade, setTour, loadWomen, comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get cer() { return cer }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, get link() { return link }, get friend() { return friend }, get step() { return step }, arrive, leave, openDraw, get rival() { return rival }, get slam() { return slam }, loadSlam, wearFace, captureFace, cam, scene, gl, frame, daylight, draw: () => { suns(); comp.render() }, get screen() { return screen } }
+export const dbg = window.centreStage = { habits, get venue() { return venue }, glow, grade, setTour, loadWomen, comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get cer() { return cer }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, get link() { return link }, get friend() { return friend }, get step() { return step }, arrive, leave, openDraw, get rival() { return rival }, get slam() { return slam }, loadSlam, wearFace, captureFace, cam, scene, gl, frame, daylight, draw: () => { suns(); comp.render() }, get screen() { return screen } }
 ;(async () => { try {
   // the opening screen hands over once the tracker has a ball and a number to show, and the court has finished drawing
   const rest = ms => new Promise(r => setTimeout(r, ms)), ball = Promise.race([$('#load img').decode().catch(() => {}), rest(4000)]), drawn = rest(params.has('auto') ? 0 : Math.max(0, 1700 - performance.now()))

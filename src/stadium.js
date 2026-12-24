@@ -1,3 +1,4 @@
+import { Kid } from './habits.js'
 import * as THREE from 'three'
 import { playerSun } from './sun.js'
 import { surf } from './surface.js'
@@ -241,6 +242,11 @@ export function buildStadium(s, renderer) {
   const w = new THREE.Mesh(new THREE.CylinderGeometry(62, 50, 34, 24, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(tone).multiplyScalar(s.sky.night ? .22 : .42), side: THREE.BackSide })); w.position.y = 13; es.add(g, w)
   if (s.sky.night) for (let i = 0; i < 24; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(5, 2, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 14.5, 16) })); b.position.set(cos(i / 24 * PI * 2) * 46, 34, sin(i / 24 * PI * 2) * 46); b.lookAt(0, 0, 0); es.add(b) }
   const pm = new THREE.PMREMGenerator(renderer); out.env = pm.fromScene(es, .02).texture; pm.dispose()
+  /** What glossy things mirror: this court as it really stands, stands, crowd, sky and lines, seen from a racquet's height. The sun itself is left out, or things in the shade would catch it too. */
+  out.mirror = scene => {
+    const pm = new THREE.PMREMGenerator(renderer), u = sky.material.uniforms.disc, fog = scene.fog; u.value = 0; scene.fog = null
+    const e = pm.fromScene(scene, 0, .3, 900, { size: 256, position: new THREE.Vector3(0, 1.5, 0) }).texture; u.value = 1; scene.fog = fog; pm.dispose(); out.env.dispose(); return out.env = e
+  }
   out.topY = top
   return out
 }
@@ -275,7 +281,7 @@ function props(s, root, add, out) {
   const kid = { shirt: s.kit, shorts: s.id === 'wim' ? '#25364f' : '#1b2b4a', build: .84 }, sk = ['#e6b68f', '#8f5b3b', '#d79f77', '#c08357', '#f0c9a8', '#6e432c'], hr = ['short', 'ponytail', 'curly', 'short', 'ponytail', 'short']
   const kneel = p => { p.hipY = .5; p.pitch = .3; p.footR = V(.14, 0, -.2); p.footL = V(-.14, .02, .42); p.handR = V(.2, .62, -.32); p.handL = V(-.12, .45, -.3); p.kneeL = V(-.15, 0, -.05); p.rac = V(-.6, .1, -.8).normalize(); p.leftAxis = V(.5, -.2, -.8).normalize() }
   const stand = p => { p.hipY = .925; p.pitch = .02; p.footR = V(.17, 0, 0); p.footL = V(-.17, 0, 0); p.handR = V(.06, 1.02, .24); p.handL = V(-.06, 1.0, .24); p.rac = V(-.5, .7, .3).normalize(); p.leftAxis = V(.5, .7, .3).normalize() }
-  ;[[-6.9, 0, .45, -PI / 2, kneel], [6.75, 0, -1.0, PI / 2, kneel], [-6.4, 0, -s.hz + .7, PI, stand], [6.4, 0, -s.hz + .7, PI, stand], [-7.2, 0, s.hz - .7, 0, stand], [7.2, 0, s.hz - .7, 0, stand]].forEach(([x, y, z, r, f], i) => mk({ ...kid, skin: sk[i], hair: hr[i], top: i % 2 ? 'cap' : 'none', topColor: s.kit }, x, y, z, r, f))
+  ;[[-6.9, 0, .45, -PI / 2, kneel], [6.75, 0, -1.0, PI / 2, kneel], [-6.4, 0, -s.hz + .7, PI, stand], [6.4, 0, -s.hz + .7, PI, stand], [-7.2, 0, s.hz - .7, 0, stand], [7.2, 0, s.hz - .7, 0, stand]].forEach(([x, y, z, r, f], i) => { const h = mk({ ...kid, skin: sk[i], hair: hr[i], top: i % 2 ? 'cap' : 'none', topColor: s.kit }, x, y, z, r, f); if (f === stand) (out.kids ??= []).push(new Kid(h)) })
   // benches, bags, coolers, parasols
   for (const z of [-3.1, 3.1]) {
     const b = new THREE.Group(), w = std(s.id === 'wim' ? '#5d3d22' : '#e8e8e4', .5), q = (W, H, D, x, y, zz, m = w) => { const k = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), m); k.position.set(x, y, zz); k.castShadow = k.receiveShadow = true; b.add(k) }

@@ -467,7 +467,7 @@ export class Game {
     const big = this.score.matchPoint(w), st = this.stats[w]; st.pts++; if (why === 'ace') st.aces++; if (why === 'winner') st.win++
     const res = this.score.point(w), size = clamp(.35 + this.rally * .05 + (why === 'ace' || why === 'winner' ? .25 : 0) + (res.game ? .3 : 0) + (big ? 1 : 0), 0, 1)
     this.sound.hush(false); this.cheer = this.sound.point(w, size, why === 'double' || why === 'net' || why === 'out'); if (size > .55 && why !== 'double' && random() < .6) this.after(.35, () => this.sound.joy(w))
-    this.A[w].mood = size; this.A[1 - w].mood = -size
+    this.A[w].mood = size; this.A[1 - w].mood = -size; if (!res.match) this.hooks.habit?.(w, size, this.score.server)
     const T = { ace: 'ACE', winner: this.tr('WINNER', 'GAGNANT'), double: this.tr('DOUBLE FAULT', 'DOUBLE FAUTE') }[why]; if (T) this.hooks.call(T, w ? 'bad' : 'good')
     const wait = this.hooks.point?.({ w, why, shot: this.lastShot, rally: this.rally, kmh: this.lastKmh || 0, big, match: res.match, game: res.game }) || 0 // the umpire lets the commentator finish
     this.hooks.score()

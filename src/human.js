@@ -164,7 +164,7 @@ const SURF = {
   skin: `if(vR.y<SOCK) discard; if(HERS==0&&vR.y>.685&&vR.y<1.02&&abs(vR.x)<.28) discard; if(HERS==0&&vR.y>1.&&vR.y<NECKY+.012-.075*smoothstep(-.02,-.06,vR.z-NECKZ)&&abs(vR.x)<.19&&length(vec2(vR.x/.071,(vR.z-NECKZ)/.083))>1.) discard; { vec3 a=vec3(abs(vR.x),vR.yz)-ARM0; float t=dot(a,ARMD); if(HERS==0&&vR.y>.98&&a.x>-.05&&t<.26+.16*smoothstep(.0,.03,dot(a-ARMD*t/dot(ARMD,ARMD),vec3(-.7,-.7,0.)))) discard; } // hidden under the kit
  if(uHat>0.){ float a9=atan(abs(vR.x),uHatS-vR.z), e9=vR.y-uHat-hairline(a9); if(e9>-.02&&!(abs(vR.x)>.0775&&vR.y<uHat+.012&&vR.z>-.08&&vR.z<0.)){ vec2 sc=normalize(vec2(vR.x,vR.z-uHatS)); float s1=n3(vec3(sc*120.,vR.y*60.)), s2=n3(vR*900.); diffuseColor.rgb=mix(diffuseColor.rgb,uCol*(.6+.7*s1),smoothstep(-.005,.011,e9+(s2-.5)*.009+(s1-.5)*.006)*.96); } } // the scalp showing dark between the roots
  float m=n3(vR*30.)*.6+n3(vR*70.)*.4, fine2=n3(vR*420.); gB=0.; fab(.024,.6+.4*fine2,1.); diffuseColor.rgb*=.95+.1*m; limbs(); diffuseColor.rgb*=limbC;
- float wet=smoothstep(.40,.72,n3(vR*vec3(47.,39.,47.)+9.)*.6+n3(vR*105.)*.4); gR=.56+.12*m-.10*wet-.05*smoothstep(1.7,1.76,vR.y); if(uSuit.x>=0.){ float leg=step(vR.y,1.)*step(abs(vR.x),.3), arm=step(1.05,vR.y)*step(.25,abs(vR.x))*step(dot(vec3(abs(vR.x),vR.yz)-ARM0,ARMD),1.75); if(leg+arm>.5){ float wv=n3(vR*vec3(700.,240.,700.)), cr=n3(vR*vec3(26.,11.,26.)); diffuseColor.rgb=(leg>.5?uSuit:uInk)*(.8+.25*wv+.2*cr); gR=.92; gB=cr*.004+wv*.0002; } } `,
+ float wet=smoothstep(.40,.72,n3(vR*vec3(47.,39.,47.)+9.)*.6+n3(vR*105.)*.4); gR=.54+.12*m-.12*wet-.05*smoothstep(1.7,1.76,vR.y); gW=.35+.65*wet; if(uSuit.x>=0.){ float leg=step(vR.y,1.)*step(abs(vR.x),.3), arm=step(1.05,vR.y)*step(.25,abs(vR.x))*step(dot(vec3(abs(vR.x),vR.yz)-ARM0,ARMD),1.75); if(leg+arm>.5){ float wv=n3(vR*vec3(700.,240.,700.)), cr=n3(vR*vec3(26.,11.,26.)); diffuseColor.rgb=(leg>.5?uSuit:uInk)*(.8+.25*wv+.2*cr); gR=.92; gW=0.; gB=cr*.004+wv*.0002; } } `,
   shirt: `vec3 q=vR; float up9=HERS==1?-9.:dot(vec3(abs(q.x),q.yz)-ARM0,ARMD); float kx=sin((abs(vN0.x)>.7?q.z:q.x)*5200.), ky=sin(q.y*4200.); float wf=1.-smoothstep(.4,1.4,fwidth(q.y*4200.)+fwidth(q.x*5200.)); gB=0.; fab(.0165,.8,.85); DRAWN(FOLD(foldS,.42*DRAWK)) float mesh2=n3(q*vec3(900.,600.,900.)); diffuseColor.rgb*=.8+.3*gA;
  float side=smoothstep(.052,.05,abs(q.z+.005))*smoothstep(1.262,1.255,q.y)*step(abs(q.x),.24)*step(.09,abs(q.x)), pipe=exp(-pow((abs(q.z+.005)-.051)/.0016,2.))*smoothstep(1.262,1.255,q.y)*step(.09,abs(q.x))*step(abs(q.x),.24);
  float yk=q.y-1.445+abs(q.x)*.12, yoke=exp(-pow(yk/.0011,2.))*step(abs(q.x),.2), arm=exp(-pow((abs(q.x)-.212+(q.y-1.4)*.12)/.0011,2.))*step(1.27,q.y); float seam=clamp(yoke+arm,0.,1.)*(1.-smoothstep(1.6,4.,length(vViewPosition))); diffuseColor.rgb*=1.-.22*seam;
@@ -192,12 +192,14 @@ const hidden = () => { if (sockY === undefined) { const g = people.geo.shoes0; g
 const RIM = (tint, k) => `{ float nv9 = saturate( dot( geometryNormal, geometryViewDir ) ), back9 = saturate( .5 - .5 * dot( geometryViewDir, directLight.direction ) ), w9 = fwidth( nv9 ); back9 *= back9; reflectedLight.directSpecular += directLight.color * ${tint} * ${k} * smoothstep( .46 + w9, .10, nv9 ) * smoothstep( -.12, .22, dot( geometryNormal, directLight.direction ) ) * back9 * back9 * ( 1. - .5 * smoothstep( .2, .8, w9 ) ); }
 	vec3 specularBRDF`
 // Light goes into skin and comes back out a little further along, red the furthest, so shadows on it never end hard or grey.
-const CLOTHLIT = skim(THREE.ShaderChunk.lights_physical_pars_fragment, '1.7', 'mix( material.diffuseColor, vec3( 1. ), .25 )')
+const CLOTHLIT = skim(THREE.ShaderChunk.lights_physical_pars_fragment, '.55', 'mix( material.diffuseColor, vec3( 1. ), .25 )')
   .replace('reflectedLight.directDiffuse += irradiance * diffuseBRDF', 'reflectedLight.directDiffuse += directLight.color * RECIPROCAL_PI * .16 * saturate( - dot( geometryNormal, directLight.direction ) ) * material.diffuseColor; reflectedLight.directDiffuse += irradiance * diffuseBRDF') // thin cloth lets some of the sun through, coloured by its dye
   .replace('vec3 specularBRDF', RIM('mix( material.diffuseColor, vec3( 1., .92, .78 ), .45 )', '.85'))
-const SKINLIT = skim(THREE.ShaderChunk.lights_physical_pars_fragment, '1.2', 'mix( material.diffuseColor, vec3( 1. ), .3 )').replace('vec3 irradiance = dotNL * directLight.color;', 'float rawNL = dot( geometryNormal, directLight.direction ); vec3 irradiance = dotNL * directLight.color, softNL = clamp( ( vec3( rawNL ) + vec3( .2, .07, .03 ) ) / vec3( 1.2, 1.07, 1.03 ), 0., 1. );')
+const SKINLIT = skim(THREE.ShaderChunk.lights_physical_pars_fragment, '.45', 'mix( material.diffuseColor, vec3( 1. ), .3 )').replace('vec3 irradiance = dotNL * directLight.color;', 'float rawNL = dot( geometryNormal, directLight.direction ); vec3 irradiance = dotNL * directLight.color, softNL = clamp( ( vec3( rawNL ) + vec3( .2, .07, .03 ) ) / vec3( 1.2, 1.07, 1.03 ), 0., 1. );')
   .replace('reflectedLight.directDiffuse += irradiance * diffuseBRDF', 'reflectedLight.directDiffuse += softNL * softNL * ( 1. + .25 * ( 1. - softNL ) ) * directLight.color * diffuseBRDF').replace('vec3 specularBRDF', RIM('vec3( 1., .52, .27 )', '1.1'))
-const HAIRLIT = CLOTHLIT.replace('vec3( 1., .92, .78 ), .45 ) * .85', 'vec3( 1., .8, .6 ), .16 ) * .6')
+// Fuzz, down and loose hair break up the mirror that smooth things turn into when the sun grazes them from behind.
+const broken = (chunk, k) => { const a = 'reflectedLight.directSpecular += irradiance * specularBRDF'; if (!chunk.includes(a)) console.warn('light patch missed'); return chunk.replace(a, `${a} * ( 1. - ${k} * saturate( dot( - geometryViewDir, directLight.direction ) * 1.3 ) )`) }
+const HAIRLIT = CLOTHLIT.replace('edge * edge * .55', 'edge * edge * .12').replace('vec3( 1., .92, .78 ), .45 ) * .85', 'vec3( 1., .8, .6 ), .1 ) * .3')
 if (!SKINLIT.includes('softNL * softNL')) console.warn('skin light patch missed')
 SURF.face = 'diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(uFace,vF.xy).rgb,vF.z);' + SURF.skin
 // How much of the sky the player's own arms, trunk, head and legs hide from each point, worked out for the pose of the moment.
@@ -211,22 +213,27 @@ function detail(m, kind, extra = {}, hers = false) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float sky; varying float vSky; varying vec3 vR,vN0,vW9; varying vec2 vU;').replace('#include <project_vertex>', '#include <project_vertex>\nvW9=(modelMatrix*vec4(transformed,1.)).xyz;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=position; vN0=normal; vU=uv; vSky=sky;')
     if (hers && (kind === 'skin' || kind === 'briefs')) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + behind(kind === 'skin' ? '.05*smoothstep(.68,.74,position.y)*smoothstep(1.0,.96,position.y)*step(abs(position.x),.24)' : '.045'))
     if (kind === 'face') sh.vertexShader = sh.vertexShader.replace('varying vec2 vU;', 'varying vec2 vU; attribute vec3 fuv; varying vec3 vF;').replace('vU=uv;', 'vU=uv; vF=fuv;')
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n#define DRAWN(x) x\n#define DRAWK ${extra.uNet ? '.5' : '1.'}\n#define BODYSUN ${kind === 'skin' || kind === 'face' ? '.84' : '.9'}\n#define BODYSKY .6 // a body in the sun has a bright side and a dark side\n${hidden()}#define HERS ${+hers}\n${kind === 'face' ? 'varying vec3 vF; uniform sampler2D uFace;' : ''}varying vec3 vR,vN0; varying vec2 vU; float gB=0.,gR=.6; uniform sampler2D uMark; uniform vec3 uTrim,uInk,uCol,uSuit; uniform float uHat,uHatS,uDirtK,uWeave; uniform vec3 uDirt;\n${NEAR}#define LIMBK ${hers ? '.3' : '.42'}
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n#define DRAWN(x) x\n#define DRAWK ${extra.uNet ? '.5' : '1.'}\n#define BODYSUN ${kind === 'skin' || kind === 'face' ? '.84' : '.9'}\n#define BODYSKY .6 // a body in the sun has a bright side and a dark side\n${hidden()}#define HERS ${+hers}\n${kind === 'face' ? 'varying vec3 vF; uniform sampler2D uFace;' : ''}varying vec3 vR,vN0; varying vec2 vU; float gB=0.,gR=.6,gW=1.; uniform sampler2D uMark; uniform vec3 uTrim,uInk,uCol,uSuit; uniform float uHat,uHatS,uDirtK,uWeave; uniform vec3 uDirt;\n${NEAR}#define LIMBK ${hers ? '.3' : '.42'}
 ${N3} ${kind === 'skin' || kind === 'face' ? HAIRLINE : ''} ${FABRIC} ${kind === 'skin' || kind === 'face' ? LIMB() : ''} ${kind === 'shirt' || kind === 'shorts' || kind === 'skirt' ? FOLDS : ''} ${LOGO}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat nearK=1.-smoothstep(1.8,6.,length(vViewPosition)); {${SURF[kind]}}`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gR;')
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor=gR; ${['skin', 'face', 'hair', 'strand'].includes(kind) ? '' : '{ float l9=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)); diffuseColor.rgb*=1.-.24*smoothstep(.25,.95,l9); } // even white cotton sends back little more than half the light: that is what leaves room for its folds in full sun'}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
  { vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,normal), r2=cross(normal,sx); float dt=dot(sx,r1); vec2 dh=vec2(dFdx(gB)+dot(dFdx(vR),gN),dFdy(gB)+dot(dFdy(vR),gN)); vec3 gr=sign(dt)*(dh.x*r1+dh.y*r2); vec3 nb=abs(dt)*normal-gr; float nl=dot(nb,nb); if(nl>1e-30&&nl<1e30) normal=nb*inversesqrt(nl); }`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
  { float lum9=dot(gl_FragColor.rgb,vec3(1.)); if(!(lum9<18.)) gl_FragColor.rgb=diffuseColor.rgb*.6; } // one impossible pixel would bloom into a flash`)
-      .replace('#include <lights_physical_pars_fragment>', () => kind === 'skin' || kind === 'face' ? SKINLIT : kind === 'strand' ? HAIRLIT : CLOTHLIT)
-      .replace('#include <aomap_fragment>', `{ vec3 n9=inverseTransformDirection(normal,viewMatrix); float near9=shade9(n9), sky9=${kind === 'skin' && !hers ? 'mix(vSky,1.,.85*smoothstep(.3,.5,dot(vec3(abs(vR.x),vR.yz)-ARM0,ARMD))*step(.2,abs(vR.x))*step(.9,vR.y))' : 'vSky'}; float o=gA*mix(1.,sky9,.95)*near9, c=mix(1.,sky9*sky9,.6)*mix(1.,gA,.5)*mix(1.,near9,.3); vec3 al=diffuseColor.rgb, m=max(vec3(o),((o*(2.0404*al-.3324)-(4.7951*al-.6417))*o+(2.7552*al+.6903))*o); reflectedLight.indirectDiffuse*=m; reflectedLight.indirectSpecular*=o*o; reflectedLight.directDiffuse*=c*BODYSUN; reflectedLight.directSpecular*=o; ${kind === 'skin' || kind === 'face' ? 'reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,dot(reflectedLight.indirectDiffuse,vec3(.2126,.7152,.0722))*vec3(1.38,.93,.68),.3)*1.12; ' : ''}reflectedLight.indirectDiffuse*=BODYSKY;
+      .replace('#include <lights_physical_pars_fragment>', () => kind === 'skin' || kind === 'face' ? broken(SKINLIT, '.6') : kind === 'strand' || kind === 'hair' ? broken(HAIRLIT, '.94') : broken(CLOTHLIT, '.85'))
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${kind === 'skin' || kind === 'face' ? 'material.clearcoat*=gW;' : ''}`)
+      .replace('#include <aomap_fragment>', `{ vec3 n9=inverseTransformDirection(normal,viewMatrix); float near9=shade9(n9), sky9=${kind === 'skin' && !hers ? 'mix(vSky,1.,.85*smoothstep(.3,.5,dot(vec3(abs(vR.x),vR.yz)-ARM0,ARMD))*step(.2,abs(vR.x))*step(.9,vR.y))' : 'vSky'}; float o=gA*mix(1.,sky9,.95)*near9, c=mix(1.,sky9*sky9,.6)*mix(1.,gA,.5)*mix(1.,near9,.3); vec3 al=diffuseColor.rgb, m=max(vec3(o),((o*(2.0404*al-.3324)-(4.7951*al-.6417))*o+(2.7552*al+.6903))*o); reflectedLight.indirectDiffuse*=m; reflectedLight.indirectSpecular*=o*o; reflectedLight.directDiffuse*=c*BODYSUN; reflectedLight.directSpecular*=o;
+#ifdef USE_CLEARCOAT
+ clearcoatSpecularIndirect*=o*o*o; clearcoatSpecularDirect*=o;
+#endif
+ ${kind === 'skin' || kind === 'face' ? 'reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,dot(reflectedLight.indirectDiffuse,vec3(.2126,.7152,.0722))*vec3(1.38,.93,.68),.3)*1.12; ' : ''}reflectedLight.indirectDiffuse*=BODYSKY;
 #if NUM_DIR_LIGHTS > 0
  { float kd=dot(normal,directionalLights[0].direction); reflectedLight.indirectDiffuse*=mix(.66,1.26,clamp(kd*.6+.42,0.,1.)); }
 #endif
  } // folds, armpits and hems keep light out, tinted by the cloth itself`)
   }
-  m.customProgramCacheKey = () => 'p21-' + kind + !!extra.uRing + !!extra.uNet + hers
+  m.customProgramCacheKey = () => 'p24-' + kind + !!extra.uRing + !!extra.uNet + hers
   return m
 }
 const C = c => new THREE.Color(c), val = v => ({ value: v })
@@ -263,7 +270,7 @@ export const HANDS = {
   open: [[-4, -4, 6, 8], [4, 12, 6, -7], [7, 15, 8, -1], [10, 18, 9, 4], [11, 20, 10, 10]],
   ball: [[12, 24, 20, 20], [26, 36, 22, -9], [30, 38, 22, -2], [34, 40, 24, 4], [38, 42, 24, 9]],
   release: [[-8, -8, 2, 4], [-4, 6, 3, -9], [-3, 7, 4, -2], [-2, 8, 4, 5], [0, 10, 5, 12]],
-  fist: [[24, 34, 30, 44], [66, 88, 52, 0], [70, 90, 54, 0], [72, 90, 54, 0], [74, 88, 54, 0]],
+  fist: [[-52, 60, 55, 70], [66, 84, 25, 8, -8], [78, 84, 20, 20, 8], [86, 84, 20, 20, 28], [78, 84, 20, 20, 40]], // the last number rolls a finger about its own length, so ring and little finger fold in beside the others; the thumb crosses in front
   shake: [[10, -6, 18, 22], [22, 26, 14, -5], [26, 30, 16, -1], [30, 34, 18, 3], [34, 36, 18, 6]],
   flat: [[4, 2, 6, 6], [5, 8, 4, 0], [6, 8, 4, 0], [7, 9, 5, 0], [8, 10, 5, 1]],
 }
@@ -319,7 +326,7 @@ export class Human {
     }
     const n = +personOf(l), W = this.woman, G = people.geo, T = people.tex, skinT = T['skin' + n], hc = l.hair === 'none' ? C('#2a1c14') : C(l.hairColor), nk = J.neck.clone().negate(), tone = C(l.skin)
     for (const k of ['r', 'g', 'b']) tone[k] = clamp(tone[k] / skinT.userData.mean[k], .25, 2.2)
-    const skin = (kind = 'skin', more) => detail(new THREE.MeshPhysicalMaterial({ map: skinT, color: tone, roughness: .55, specularIntensity: .75, sheen: .08, sheenRoughness: .5, sheenColor: C('#ff8a60') }), kind, { ...more, ...(l.suit ? { uSuit: val(C(l.suit)), uInk: val(C(l.shirt)) } : {}), uCol: val(hc), uHat: val(l.hair !== 'none' ? people.eyeAt(n).y : -1), uHatS: val(fit(n).z) }, W)
+    const skin = (kind = 'skin', more) => detail(new THREE.MeshPhysicalMaterial({ map: skinT, color: tone, roughness: .55, specularIntensity: .85, clearcoat: .5, clearcoatRoughness: .34, sheen: .08, sheenRoughness: .5, sheenColor: C('#ff8a60') }), kind, { ...more, ...(l.suit ? { uSuit: val(C(l.suit)), uInk: val(C(l.shirt)) } : {}), uCol: val(hc), uHat: val(l.hair !== 'none' ? people.eyeAt(n).y : -1), uHatS: val(fit(n).z) }, W)
     const trim = C(l.trim || (lumOf(C(l.shirt)) > .55 ? l.shorts : l.topColor)); if (abs(lumOf(trim) - lumOf(C(l.shirt))) < .08) trim.copy(against(l.shirt))
     const st = lumOf(C(l.shorts)) > .5 ? against(l.shorts) : C(l.shirt); if (abs(lumOf(st) - lumOf(C(l.shorts))) < .08) st.copy(against(l.shorts))
     add(W ? G.bodyF : G.body, skin()); this.headMesh = l.face?.mesh ? add(smiling(faceHead(n, l.face)), skin('face', { uFace: val(l.face.mesh.material.map) })) : add(smiling(G['head' + n]), skin()); this.lashes = null
@@ -338,7 +345,7 @@ export class Human {
     }
     const hat = l.top && l.top !== 'none'
     if (this.cloth && grows(l.hair)) {
-      const m = add(strands(this.headMesh.geometry, l.hair, n, l.top || 'none'), detail(new THREE.MeshPhysicalMaterial({ alphaTest: .4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .5, anisotropy: .75, anisotropyRotation: Math.PI / 2, specularIntensity: .9, specularColor: hc.clone().lerp(C('#fff'), .45) }), 'strand', { uCol: val(hc) }), 3)
+      const m = add(strands(this.headMesh.geometry, l.hair, n, l.top || 'none'), detail(new THREE.MeshPhysicalMaterial({ alphaTest: .4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .5, anisotropy: .75, anisotropyRotation: Math.PI / 2, specularIntensity: .7, specularColor: hc.clone().lerp(C('#fff'), .3) }), 'strand', { uCol: val(hc) }), 3)
     }
     if (l.hair !== 'none' && !(this.cloth && grows(l.hair) && !ties(l.hair))) { const m = add(hairGeo(l.hair === 'short' && (l.top === 'cap' || l.top === 'panama') ? 'crop' : l.hair, n, l.top || 'none'), null, 3), k = l.hair === 'short' && (l.top === 'cap' || l.top === 'panama') ? 'crop' : l.hair; m.material = detail(new THREE.MeshPhysicalMaterial({ map: T['hair_' + k], alphaTest: .38, side: THREE.DoubleSide, roughness: .6, sheen: .25, sheenRoughness: .35, sheenColor: hc.clone().lerp(C('#fff'), .3) }), 'hair', { uCol: val(hc), uHat: val(k === 'curly' ? 1 : 0), uHatS: val(fit(n).z), ...(this.cloth && ['long', 'ponytail', 'bob', 'braid'].includes(k) ? { ...this.cloth.u, uHairY: val(k === 'bob' ? 1.7 : 1.62) } : {}) }); if (this.cloth && ties(k)) { const g = strands(this.headMesh.geometry, k, n, l.top || 'none'), o = m.geometry; m.geometry = g.userData.bare ??= (() => { const c = new THREE.BufferGeometry(); for (const a in o.attributes) c.setAttribute(a, o.attributes[a]); c.setIndex(g.userData.tail); return c })() } }
     if (hat) { const f = fit(n), c = cloth(l.topColor, 'hat', { uInk: val(against(l.topColor)), uHat: val(l.top === 'panama' ? -1 : f.y + (l.top === 'cap' ? 1.818 : 1.777)), uHatS: val(l.top === 'cap' ? .042 : .03), ...(l.top === 'band' ? {} : { uFab: surf('weave_n'), uWeave: val(.02) }) }); add(placedHat(l.top, n), c, 5, this.head).position.copy(nk) }
@@ -364,10 +371,10 @@ export class Human {
   }
   /** Bends the fingers toward a hand shape. The little finger leads and the first finger follows, as in a real hand. */
   fingers(s, shape, rate = 13) {
-    const M = (this.mem ??= {})['f' + s] ??= FINGERS.map(() => [0, 0, 0, 0].map(() => ({ x: null, v: 0 }))), dt = this.dt, T = HANDS[shape] || HANDS.relax, r = Math.PI / 180, qa = new THREE.Quaternion(), life = dt ? this.life = (this.life || 0) + dt * .5 : 0
+    const M = (this.mem ??= {})['f' + s] ??= FINGERS.map(() => [0, 0, 0, 0, 0].map(() => ({ x: null, v: 0 }))), dt = this.dt, T = HANDS[shape] || HANDS.relax, r = Math.PI / 180, qa = new THREE.Quaternion(), life = dt ? this.life = (this.life || 0) + dt * .5 : 0
     FJ[s].forEach((k, i) => {
-      const a = M[i].map((o, j) => { const to = T[i][j] + (shape === 'relax' || shape === 'open' ? sin(life * (1.1 + i * .13) + i * .7 + j * .5) * 1.6 : 0); if (dt && o.x !== null) return spring(o, to, rate * (.82 + i * .09), dt); o.v = 0; return o.x = to }), b = k.bones.map(n => this.bone[n])
-      if (i) { b[0].quaternion.setFromAxisAngle(k.ax2, a[3] * r).multiply(qa.setFromAxisAngle(k.ax, a[0] * r)); b[1].quaternion.setFromAxisAngle(k.ax, a[1] * r); b[2].quaternion.setFromAxisAngle(k.ax, a[2] * r) }
+      const a = M[i].map((o, j) => { const to = (T[i][j] || 0) + (j < 4 && (shape === 'relax' || shape === 'open') ? sin(life * (1.1 + i * .13) + i * .7 + j * .5) * 1.6 : 0); if (dt && o.x !== null) return spring(o, to, rate * (.82 + i * .09), dt); o.v = 0; return o.x = to }), b = k.bones.map(n => this.bone[n])
+      if (i) { b[0].quaternion.setFromAxisAngle(k.ax2, a[3] * r).multiply(qa.setFromAxisAngle(k.long ??= k.at[1].clone().normalize(), a[4] * r * (s === 'L' ? -1 : 1))).multiply(qa.setFromAxisAngle(k.ax, a[0] * r)); b[1].quaternion.setFromAxisAngle(k.ax, a[1] * r); b[2].quaternion.setFromAxisAngle(k.ax, a[2] * r) }
       else { b[0].quaternion.setFromAxisAngle(k.ax2, a[1] * r).multiply(qa.setFromAxisAngle(k.ax, a[0] * r)); b[1].quaternion.setFromAxisAngle(k.ax, a[2] * r); b[2].quaternion.setFromAxisAngle(k.ax, a[3] * r) }
       k.half.forEach((n, j) => this.bone[n]?.quaternion.identity().slerp(b[j].quaternion, .5))
     })

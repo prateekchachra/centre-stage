@@ -280,7 +280,7 @@ export class Actor extends Mover {
     else this.look.lerp(V(ballPos.x, ballPos.y, ballPos.z), 1 - exp(-dt * 13))
     h.smile(spring(this.grin ??= { x: 0, v: 0 }, this.smile || 0, 5, dt)) // a face changes slower than a hand
     if (this.gaze) this.look.lerp(this.gaze, 1 - exp(-dt * 7))
-    p.look.copy(loc(this.look)); this.extra?.(p, loc, dt)
+    p.look.copy(loc(this.look)); this.habit?.(p, loc); this.extra?.(p, loc, dt)
     h.apply(); h.billow(dt)
     if (dt > 0) this.soles(dt)
     if (dt > 0) this.hv.lerp(h.P.R.clone().sub(this.lastHand).divideScalar(dt), .4); this.lastHand.copy(h.P.R)

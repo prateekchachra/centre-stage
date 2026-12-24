@@ -72,14 +72,14 @@ export function skyMaterial(k) {
   const a = k.az * Math.PI / 180, e = k.el * Math.PI / 180
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: lin(k.top) }, hor: { value: lin(k.horizon) }, sunC: { value: lin(k.sun) }, sun: { value: new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)) }, cov: { value: k.clouds }, night: { value: k.night ? 1 : 0 }, t: { value: 0 }, veil: { value: 0 } },
+    uniforms: { top: { value: lin(k.top) }, hor: { value: lin(k.horizon) }, sunC: { value: lin(k.sun) }, sun: { value: new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)) }, cov: { value: k.clouds }, night: { value: k.night ? 1 : 0 }, t: { value: 0 }, veil: { value: 0 }, disc: { value: 1 } },
     vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=gl_Position.w*.99999; }',
-    fragmentShader: `varying vec3 d; uniform vec3 top,hor,sunC,sun; uniform float cov,night,t,veil; ${NOISE}
+    fragmentShader: `varying vec3 d; uniform vec3 top,hor,sunC,sun; uniform float cov,night,t,veil,disc; ${NOISE}
 void main(){ vec3 n=normalize(d); float y=max(n.y,0.); vec3 c=mix(hor,top,pow(y,.48)); float s=max(dot(n,sun),0.);
  if(night<.5){ c+=sunC*(pow(s,6.)*.12+pow(s,60.)*.25)*(1.-.6*veil); }
  if(n.y>.02){ vec2 p=n.xz/(n.y+.12)*1.5+t*.011; float f=fbm(p*1.3+fbm(p*2.)*.6); float w=smoothstep(1.-cov-.28,1.-cov+.2,f)*smoothstep(.02,.25,n.y); w=max(w,veil*smoothstep(.9,.995,s+(f-.5)*.12)); // a cloud passing the sun
   float sh=fbm(p*1.3+sun.xz*.12+fbm(p*2.)*.6); vec3 lit=night>.5?vec3(.05,.055,.08):mix(vec3(.62,.67,.74),sunC*1.12,clamp(.62+(f-sh)*4.+pow(s,4.)*.3,0.,1.)); c=mix(c,lit,w*.88);
-  if(night<.5) c+=sunC*smoothstep(.99955,.9998,s)*40.*(1.-w); }
+  if(night<.5) c+=sunC*smoothstep(.99955,.9998,s)*40.*disc*(1.-w); }
  gl_FragColor=vec4(c,1.); }`,
   })
 }
