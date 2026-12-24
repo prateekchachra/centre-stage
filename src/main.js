@@ -34,8 +34,9 @@ import { Recorder, Highlight } from './highlight.js'
 const $ = s => document.querySelector(s), body = document.body
 const params = new URLSearchParams(location.search)
 // ---- saved choices ---------------------------------------------------------------------------
-const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#f1efe9', shorts: '#27354a' }, opp: { name: 'Nadal', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, winners: true, ring: true, meter: true, umpire: 'f', tour: 'm', kept: {}, duo: 'match', talk: true, drill: 'fh', pace: 'auto', bias: 0 }
+const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#f1efe9', shorts: '#27354a' }, opp: { name: 'Nadal', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, winners: true, ring: true, meter: true, umpire: 'f', tour: 'm', kept: {}, duo: 'match', talk: true, drill: 'rally', rallied: false, pace: 'auto', bias: 0 }
 try { const s = JSON.parse(localStorage.getItem('centre-stage')); if (s) Object.assign(store, s, { look: { ...store.look, ...s.look } }) } catch {}
+if (!store.rallied) { store.rallied = true; store.drill = 'rally' } // Training opens on the rally the first time it is there
 const save = () => { try { localStorage.setItem('centre-stage', JSON.stringify(store, (k, v) => k === 'mesh' ? undefined : v)) } catch {} }
 
 // ---- renderer --------------------------------------------------------------------------------

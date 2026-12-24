@@ -1,5 +1,5 @@
 import { Game } from './game.js'
-import { makeBall } from './physics.js'
+import { makeBall, solve } from './physics.js'
 const { abs, min, max, round, random, hypot } = Math
 export const PACE = [13, 15.5, 18, 21, 25] // metres a second, a gentle feed to a real rally ball
 export const median = a => { const s = [...a].sort((p, q) => p - q), n = s.length >> 1; return s.length % 2 ? s[n] : (s[n - 1] + s[n]) / 2 }
@@ -28,7 +28,8 @@ export class Practice extends Game {
       const at = this.t, go = () => { if (this.dead || this.drill !== 'serve') return this.next(); if (!me.there && this.t - at < 4) return this.after(.1, go); this.phase = 'await'; this.hand = 'held'; this.hooks.prompt('serve') }
       return this.after(.3, go)
     }
-    if (this.drill === 'rally') { this.count.streak = 0; op.max = this.opp0 * 1.8 } else op.max = this.opp0
+    this.L0 ??= this.L; this.L = this.drill === 'rally' ? { ...this.L0, assist: .9, window: max(.6, this.L0.window), reach: 1.75 } : this.L0
+    if (this.drill === 'rally') { this.count.streak = 0; op.max = this.opp0 * 2.3 } else op.max = this.opp0
     this.server = 1; this.hooks.prompt(null); const net = this.drill === 'volley' || this.drill === 'smash'; this.up = [net, false]; me.go(0, (net ? this.drill === 'smash' ? 5 : 3.5 : 12.7) * me.s, 1); op.go(0, 12.6 * op.s, .6)
     const side = this.drill === 'both' || this.drill === 'rally' || net ? (random() < .5 ? 'fh' : 'bh') : this.drill
     this.after(.45, () => {
@@ -48,6 +49,14 @@ export class Practice extends Game {
   planFor(i) { if (i === 0 || this.drill === 'rally') super.planFor(i); else this.plan[1] = null } // a feeder never plays the ball back, a rally partner always tries to
   /** A partner, not a rival: deep enough, to either side of you, at a pace you can live with. */
   pick() { return { kind: 'rally', x: (random() < .5 ? -1 : 1) * (.7 + random() * .9), z: 8.8 + random() * 1.2, pace: 1, spin: 220, risk: 0 } }
+  /** In a rally the timing meter tells you what was off, not the ball: whatever you touch goes over and in, so it can come back. */
+  strike(who, to, speed, top, o = {}) {
+    if (this.drill !== 'rally' || who !== 0) return super.strike(who, to, speed, top, o)
+    const bad = o.margin === null || to.z < -11.5 || abs(to.x) > 3.9 || !(to.z < 0); if (bad) { to = { x: max(-2.6, min(2.6, to.x)), z: -(7.6 + random() * 1.6) }; speed = 23; top = 260 }
+    to = { x: max(-3.4, min(3.4, to.x)), z: to.z }; const f = this.ball, from = { x: f.x, y: max(.25, f.y), z: f.z }, opt = { ...o, margin: max(.2, o.margin ?? .35) }
+    if (!o.drop && !(solve(from, to, min(speed, 31), top, opt).clear > .05)) Object.assign(opt, { lob: true, margin: .3 }) // no flat way over from down there: lift it
+    super.strike(who, to, min(speed, 31), top, opt)
+  }
   oppHit() {
     const p = this.plan[1], b = this.ball; if (this.drill !== 'rally') return super.oppHit(); this.plan[1] = null
     if (!p?.ok || hypot(b.x - p.x, b.z - p.z) > 1.4) return
