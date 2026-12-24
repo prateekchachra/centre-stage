@@ -60,10 +60,10 @@ export function pose(kind, t, { tempo = 1, big = 1, way = 0 } = {}) {
   if (IDLE[kind]) return IDLE[kind](t); const [R, L, turn] = along(way ? sent(S[kind], way) : S[kind], t * tempo), g = (p, r) => p.map((v, i) => r[i] + (v - r[i]) * big)
   return { ...R0(), R: g(R, RD.R), L: g(L, RD.L), turn: turn * big, low: .06 }
 }
-/** What the body tracker would report. dist: metres to the camera. shake: metres of jitter. */
+/** What the body tracker would report. Turned for a forehand (turn > 0) the racquet shoulder goes back, away from the camera; for a backhand it comes toward it. dist: metres to the camera. shake: metres of jitter. */
 export function shoot(p, { dist = 2.2, shake = .006, rnd = Math.random, lefty = false, feet = true, cut = 1, depth = .8 } = {}) {
   const f = lefty ? -1 : 1, lm = Array.from({ length: 33 }, () => ({ x: .5, y: .5, z: 0, visibility: 1 })), g = () => (rnd() + rnd() + rnd() - 1.5) * 1.15
-  const tip = Math.asin(min(1, p.lean / .5)), hip = .95 - p.low + p.air, top = hip + .5 * cos(tip), c = cos(p.turn), n = sin(p.turn), wide = (w, y, z) => [w * c, y, z + w * n]
+  const tip = Math.asin(min(1, p.lean / .5)), hip = .95 - p.low + p.air, top = hip + .5 * cos(tip), c = cos(p.turn), n = -sin(p.turn), wide = (w, y, z) => [w * c, y, z + w * n]
   const at = (i, [x, y, z], k = 1) => { const d = dist - p.z - z, j = shake * k; lm[lefty && i > 10 ? (i % 2 ? i + 1 : i - 1) : i] = { x: .5 - ((x + p.x) * f + g() * j) / d * .83, y: .5 - (y + g() * j - 1.12) / d * 1.107, z: -(z * depth + g() * j * 3) / d * .83, visibility: 1 } }
   at(0, [0, top + .22, p.lean + .08]); at(12, wide(.185, top, p.lean)); at(11, wide(-.185, top, p.lean)); at(24, wide(.13, hip, 0)); at(23, wide(-.13, hip, 0))
   const hand = (h, sh, el, wr) => { const w = [h[0], top + h[1], p.lean + h[2]], s = [sh * c, top, p.lean + sh * n]; at(el, s.map((v, i) => (v + w[i]) / 2 - (i === 1 ? .09 : 0))); at(wr, w, 1.4) }; hand(p.R, .185, 14, 16); hand(p.L, -.185, 13, 15)

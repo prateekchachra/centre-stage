@@ -55,6 +55,7 @@ export class Gait {
       let held = false
       if (s.plan) for (const e of s.plan[n] || []) { if (s.plan.t >= e[0] && !e.on) { e.on = true; this.lift(f, max(.15, e[1] - s.plan.t), () => { const sl = e[6], q = sl ? 1 - ss(e[1], e[1] + .36, max(e[1], s.plan ? s.plan.t + f.sw.dur * (1 - f.sw.k) : e[1])) : 0; return near(e[2] - (sl ? sl[0] * q : 0), e[3] - (sl ? sl[1] * q : 0), e[4]) }, null, e[5] || .05); f.sw.arc = e[7]; f.plan = e } held ||= e.on && s.plan.t < e[1] + (s.plan.t > .2 && s.left > .25 ? .03 : .3) } // once the ball has gone and the body leaves, the feet leave with it
       
+      if (s.plan && s.plan.t < s.plan.hold && hypot(f.x - s.x, f.z - s.z) < .8) held = true // planted for the whole swing, unless the body has truly run on
       if (!s.plan) f.plan = null
       const far = hypot(f.x - s.x, f.z - s.z)
       if (!f.sw && this.hop < 0) {
