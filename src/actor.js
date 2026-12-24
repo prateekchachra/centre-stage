@@ -81,8 +81,10 @@ export class Actor extends Mover {
   }
   /** Your toss: the ball arm and the racquet go up together into the trophy pose, and wait there, sinking slowly, for you to swing. */
   loadServe(at, ball) { this.swing('sv', at, ball); if (this.stroke) this.stroke.hold = this.stroke.yours = true }
+  /** The moment of the serve whose racquet hand is nearest to where yours is now. */
+  joins(st, raw) { const h = this.seen.R; let best = 9, at = raw; for (let t = raw; t <= -.5; t += .02) { const k = key(st.k, t).hand, d = abs(k.y - h.y) + .25 * hypot(k.x - h.x, k.z - h.z) + .1 * (t - raw); if (d < best) { best = d; at = t } } return at }
   /** You swung: up and through the ball, which is met in `at` seconds. */
-  hitServe(at, ball) { const st = this.stroke; if (!st?.serve) return this.swing('sv', at, ball); st.hold = false; st.t = max(st.t, -at); st.ball = V(ball.x, ball.y, ball.z) }
+  hitServe(at, ball) { const st = this.stroke; if (!st?.serve) return this.swing('sv', at, ball); st.hold = false; if (st.t < -at) st.rush = -st.t / at; /* the racquet still drops behind the back and comes up through the ball, only quicker */ st.ball = V(ball.x, ball.y, ball.z) }
   /** The little hop every player makes as the other one strikes. */
   split() { if (this.tw > .5) return; if (!this.stroke || this.stroke.t > .35) this.hop = 0 }
   /** A jump for the fun of it: down into the knees, up, and a heavy landing. */
@@ -123,7 +125,7 @@ export class Actor extends Mover {
   update(dt, ballPos, track) {
     this.t += dt
     const left = this.travel(dt), h = this.h, p = h.pose, st = this.stroke, f = this.s * this.m, sp = hypot(this.vx, this.vz), walking = this.stroll > 0 && !st
-    if (st) { st.t += st.hold && st.t > -.38 ? min(dt * .45, max(0, -.16 - st.t)) : dt; if (st.t > (st.type === 'sv' ? 1.1 : 1.05)) { this.stroke = null; this.plan = null } }
+    if (st) { st.t += st.rush && st.t < 0 ? min(dt * st.rush, -st.t + 1e-4) : st.hold && st.t > -.38 ? min(dt * .45, max(0, -.16 - st.t)) : dt; if (st.t > (st.type === 'sv' ? 1.1 : 1.05)) { this.stroke = null; this.plan = null } }
     const was = this.hop; this.hop += dt; const splitNow = was <= HOP.load && this.hop > HOP.load
     const raw = st ? st.t : -9, sv = st?.type === 'sv', t = sv ? calmSv(raw) : calm(raw), kf = key(st?.k || 'fh', st ? t : -.8), lead = key(st?.k || 'fh', st ? t + .075 : -.8)
     const heavy = st && !sv && !/[vo]$/.test(st.f) ? max(0, this.power - .45) * bump(-.16, .02, .06, .26, t) * .13 : 0 // big swings leave the ground
@@ -159,7 +161,7 @@ export class Actor extends Mover {
     this.group.updateMatrixWorld(true)
     const loc = v => h.root.worldToLocal(v.clone())
     const O = this.soft ??= { hand: new Soft(kf.hand), rac: new Aim(kf.rac), left: new Soft(kf.left), hx: { x: 0, v: 0 }, hz: { x: 0, v: 0 }, on: { x: 1, v: 0 }, yaw: { x: 0, v: 0 }, pel: { x: 0, v: 0 }, pit: { x: .15, v: 0 }, rol: { x: 0, v: 0 }, w: 16 }
-    p.handR.copy(kf.hand); p.rac.copy(kf.rac); p.handL.copy(kf.left); if (st?.yours && t < -.51) p.handL.copy(key(st.k, -.8 + .29 * ss(st.t0 ?? raw, -.51, t)).left); /* your tossing arm is already up: it carries on up, and only once */ p.leftOn = kf.on ? (st?.f === 'bh1' ? .27 : .13) : 0; p.elbowR = kf.elbow; let yaw = kf.yaw, pel = st ? lead.yaw * .66 : 0, w = 1
+    p.handR.copy(kf.hand); p.rac.copy(kf.rac); p.handL.copy(kf.left); if (st?.yours && t < -.45) { const from = st.r0 ??= this.seen && this.tw > .3 ? this.joins(st, raw) : raw, k = key(st.k, from + (-.45 - from) * min(1, max(0, (t - (st.t0 ?? raw)) / (-.45 - (st.t0 ?? raw))))); p.handR.copy(k.hand); p.rac.copy(k.rac); kf.elbow = k.elbow } /* the racquet arm joins the motion where yours already is, instead of starting again from below */ if (st?.yours && t < -.51) p.handL.copy(key(st.k, -.8 + .29 * ss(st.t0 ?? raw, -.51, t)).left); /* your tossing arm is already up: it carries on up, and only once */ p.leftOn = kf.on ? (st?.f === 'bh1' ? .27 : .13) : 0; p.elbowR = kf.elbow; let yaw = kf.yaw, pel = st ? lead.yaw * .66 : 0, w = 1
     const breathe = Math.sin(this.t * (2.1 + sp * .5)) * .5
     const srv = sv && st.serve
     let pitch = srv ? (st.yours ? 0 : 1) * bump(-1.75, -1.5, -1.3, -.95, t) - .36 * bump(-.95, -.55, -.16, -.02, t) + .8 * bump(-.06, .2, .4, .8, t) : sv ? -.3 * bump(-.85, -.45, -.2, .0, t) + .52 * bump(-.12, .14, .3, .75, t) : .17 + breathe * .012 - .13 * wk, roll = srv ? -.16 * bump(-.8, -.4, -.2, -.05, t) - .5 * bump(-.24, -.04, .1, .45, t) : sv ? -.3 * bump(-.2, -.03, .05, .4, t) : side * (.07 * act + .22 * lg)
@@ -207,7 +209,7 @@ export class Actor extends Mover {
     }
     // springs carry the body from pose to pose; they tighten only through the ball
     if (st && !st.began) { st.began = true; st.t0 = raw; if (this.tw > .3 && this.seen) { const q = this.seen, set = (o, x, v) => ['x', 'y', 'z'].forEach((c, i) => { o.o[i].x = x[c]; o.o[i].v = v[c] }); set(O.hand, q.R, this.hv); set(O.left, q.L, this.lv); O.rac.x.copy(q.rac); O.yaw.x = q.yaw; O.pel.x = q.pel } } // a stroke picks your arms up where they are, at the speed they are moving
-    const hot = st ? ss(-.34, -.1, raw) * ss(.42, .16, raw) : 0; O.w += ((sv ? 26 : 17) + hot * 95 - O.w) * (1 - exp(-dt * 22))
+    const hot = st ? ss(-.34, -.1, raw) * ss(.42, .16, raw) : 0; O.w += ((sv ? st.yours ? 11 + 15 * ss(0, .35, raw - (st.t0 ?? raw)) : 26 : 17) + hot * (st?.rush ? 60 : 95) - O.w) * (1 - exp(-dt * 22))
     O.hand.to(p.handR, O.w, dt); O.rac.to(p.rac, O.w, dt).normalize(); O.left.to(p.handL, max(16, O.w * .7), dt); p.yaw = spring(O.yaw, yaw, 13 + hot * 60, dt); p.pelvisYaw = spring(O.pel, pel, 13 + hot * 50, dt) + hips
     p.pitch = spring(O.pit, pitch, 11 + hot * 16, dt) + wo.lean * (.4 + .6 * loose); p.roll = spring(O.rol, roll, 10 + hot * 16, dt) + wo.tilt * (.4 + .6 * loose); p.face.set(st ? .25 : .7, .1, -.8).normalize(); p.kneeR = p.kneeL = null; p.hipY = G.hipY + .055 * this.hw * ss(.6, .1, sp); p.hipX = spring(O.hx, p.hipX, 12, dt) + G.side; p.hipZ = spring(O.hz, p.hipZ, 12, dt)
     for (const n of ['R', 'L']) { const q = G.f[n], v = turned(V(q.x - X0, 0, q.z - Z0), face).divideScalar(h.size); p['foot' + n].set(v.x, q.y / h.size, v.z); p['toe' + n] = q.toe; p['fy' + n] = q.yaw - face }

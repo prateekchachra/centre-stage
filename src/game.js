@@ -162,7 +162,7 @@ export class Game {
       this.hooks.timed?.((this.tossAt - this.tossT + lat - lead) * 1000)
       const e = (this.tossT - lat + lead - this.tossAt) / .3, q = max(0, 1 - e * e), b = this.ball
       if (b.y < 1.75 - clamp(slow, 0, .2) * 3 || abs(e) > 1.35) { this.hooks.call(this.tr('Mistimed', 'Raté'), 'soft'); return }
-      const a = this.A[0], up = cam && a.hitServe ? .05 : 0, c = { x: b.x + b.vx * up, y: clamp(b.y + b.vy * up, 2.05, 2.85), z: b.z + b.vz * up }; this.served = true
+      const a = this.A[0], up = cam && a.hitServe ? .15 : 0, c = { x: b.x + b.vx * up, y: clamp(b.y + b.vy * up - 4.9 * up * up, 2.05, 2.85), z: b.z + b.vz * up }; this.served = true
       if (cam) a.hitServe ? a.hitServe(up, c) : a.swing('sv', 0, c) // out of the trophy pose and up to the ball
       const p = ev.power * (this.second ? .72 : 1), sp = lerp(27, 58, p) * (.82 + .18 * q), miss = (1 - q) * 1.9 + p * p * .55 * (1 - this.L.assist * .6)
       const ax = this.box * clamp(2.1 + (this.aim + this.lean * 1.6) * this.box * 1.5, .5, 3.6)
