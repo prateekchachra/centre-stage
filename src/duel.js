@@ -7,7 +7,7 @@ const KEYS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz'], LIM = { x: 12,
 /** Each of you sees yourself at the near end, so what crosses the wire is turned half way round the net post. */
 export const turn = b => ({ x: -b.x, y: b.y, z: -b.z, vx: -b.vx, vy: b.vy, vz: -b.vz, wx: -b.wx, wy: b.wy, wz: -b.wz })
 export const cleanBall = b => { const o = makeBall(); for (const k of KEYS) o[k] = num(b?.[k], k === 'y' ? 0 : -LIM[k], LIM[k]); return o }
-const SHOTS = ['drive', 'topspin', 'slice', 'drop', 'lob', 'chip', 'basic', 'smash', 'volley'], TYPES = ['fh', 'bh', 'sv'], WHY = ['ace', 'winner', 'double', 'net', 'out', 'end'], LINES = ['mid', 'line', 'cross', 'wide', 'body', 'tee']
+const SHOTS = ['drive', 'topspin', 'slice', 'drop', 'lob', 'chip', 'basic', 'smash', 'volley', 'heavy'], TYPES = ['fh', 'bh', 'sv'], WHY = ['ace', 'winner', 'double', 'net', 'out', 'end'], LINES = ['mid', 'line', 'cross', 'wide', 'body', 'tee']
 const one = (v, a) => a.includes(v) ? v : a[0]
 /**
  * Two people, two browsers. Whoever is about to receive the ball is in charge of it: their game judges their swing and calls

@@ -3,7 +3,7 @@ import { Game } from '../src/game.js'
 import { SwingReader } from '../src/swing.js'
 import { actor } from './harness.js'
 import { pose, shoot, seeded } from './person.js'
-const CAN = { drive: ['fh', 'bh'], topspin: ['fhTop', 'bhOne'], slice: ['fhSlice', 'bhSlice'], drop: ['fhDrop', 'bhDrop'], lob: ['fhLob', 'bh'] }
+const CAN = { flat: ['fhFlat', 'bhFlat'], heavy: ['fhHeavy', 'bhHeavy'], drive: ['fh', 'bh'], topspin: ['fhTop', 'bhOne'], slice: ['fhSlice', 'bhSlice'], drop: ['fhDrop', 'bhDrop'], lob: ['fhLob', 'bh'] }
 export function camMatch({ slam, level = 'easy', fps = 30, infer = .075, off = .04, bias = 0, big = 1, tempo = 1, dist = 2.3, lefty = false, minutes = 12, seed = 1, each, ways = false, mix = ['drive', 'drive', 'topspin', 'slice'] }) {
   const no = () => {}, q = [], rnd = seeded(seed * 7919 + 3), norm = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.73, tries = [], calls = {}; let done = null, now = null
   const sound = new Proxy({}, { get: (_, k) => k === 'say' ? (t, l, f) => { if (f) q.push(f) } : k === 'point' ? () => .5 : no })

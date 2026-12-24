@@ -76,14 +76,14 @@ export class SwingReader {
     const over = { fh: Math.max(...xs) > 0.2 && s.hand.x < -0.04, bh: Math.min(...xs) < -0.12 && s.hand.x > 0.16 }
     // A swing is reported the moment it starts, then read again as it speeds up: what counts is the path and pace at its fastest.
     if (this.cur && (t > this.cur.until || pace < this.cur.peak * 0.6)) this.cur = null
-    if (this.cur && pace > this.cur.peak) { const c = this.cur, e = c.ev; c.peak = pace; e.power = powerOf(pace * this.sensitivity); if (e.type !== 'serve' && e.shot !== 'smash') { e.rise = tilt; e.shot = this.shape(e.rise, e.power) } }
+    if (this.cur && pace > this.cur.peak) { const c = this.cur, e = c.ev; c.peak = pace; e.power = powerOf(pace * this.sensitivity); if (e.type !== 'serve' && e.shot !== 'smash') { e.rise = tilt; e.shot = this.shape(e.rise, e.power); brush(e) } }
     // Chopped down and stopped short: a drop shot, however briskly it began. Swung on through, it stays a slice.
     if (this.chop) { const c = this.chop, dy = s.hand.y - c.y, far = Math.hypot(s.hand.x - c.x, dy); c.peak = Math.max(c.peak, pace); if (t > c.until || far > 0.6 || c.peak > 4.6) this.chop = null; else if (pace < c.peak * 0.6 && dy < -0.06 && (c.ev.rise < -0.2 || dy < -0.22 * Math.hypot(far, s.hand.z - c.z))) { c.ev.shot = c.chip ? 'chip' : 'drop'; this.chop = this.cur = null } }
     // Lifted from low to high without hurry, more up than forward: a lob.
     if (this.scoop) { const c = this.scoop, dy = s.hand.y - c.low.y; if (t > c.until || c.ev.power > 0.6) this.scoop = null; else if (dy > 0.42 && dy > 0.72 * Math.hypot(s.hand.x - c.low.x, dy, s.hand.z - c.low.z)) { c.ev.shot = 'lob'; this.scoop = this.cur = this.chop = null } }
     // Where the hand has gone by the time the arm is furthest forward is where the ball goes.
     if (this.above) { const l = this.above; if (t > l.until) { l.ev.sure = true; this.above = null } else l.ev.aim = this.overAim(l, s.hand) ?? l.ev.aim }
-    if (this.line) { const l = this.line; if (t > l.until || l.ev.aim !== null && s.hand.z < l.best - 0.06) { l.ev.sure = true; this.line = null } else if (s.hand.z > l.best) { l.best = s.hand.z; l.ev.aim = this.aimOf(l.ev.type, l.from, s.hand, l.short) ?? l.ev.aim } }
+    if (this.line) { const l = this.line; if (s.hand.z > l.best || flat && t < l.t + 0.1) this.climb(l, s.hand); if (t > l.until || l.ev.aim !== null && s.hand.z < l.best - 0.06) { l.ev.sure = true; this.line = null } else if (s.hand.z > l.best) { l.best = s.hand.z; l.ev.aim = this.aimOf(l.ev.type, l.from, s.hand, l.short) ?? l.ev.aim } }
     let ev = null
     // The volley: a short punch out toward the ball, much of it straight at the camera, so depth counts here.
     if (this.punch && (want === 'fh' || want === 'bh') && t > this.cool && n >= 4 && s.speed <= thr) {
@@ -98,8 +98,10 @@ export class SwingReader {
     if (want && t > this.cool && !(up3 && want !== 'serve') && (s.speed > thr || want !== 'serve' && push) && n >= 3 && (want === 'serve' || !away)) {
       // A take-back runs the opposite way to the stroke, so direction tells them apart.
       const go = want === 'fh' ? -s.vx : want === 'bh' ? s.vx : 0
+      // brushed almost straight up the back of the ball: from by the knee, fast, hardly across the picture at all
+      const ys = this.hist.map(h => h.y), foot = Math.min(...ys), steep = want !== 'serve' && foot < -0.4 && s.hand.y - foot > 0.3 && s.speed > thr * 1.2 && s.vy > 0.6 * s.speed && (flat || on > 0.04)
       // a serve has to come from overhead: racquet hand above the face within the last instant
-      const ok = want === 'serve' ? t - this.high < 0.22 : (coming || over[want]) && (drawn[want] || bare) && t > (this.not || 0) && (go > thr * 0.6 || push && (want === 'fh') === right)
+      const ok = want === 'serve' ? t - this.high < 0.22 : (coming || over[want]) && (drawn[want] || bare) && t > (this.not || 0) && (go > thr * 0.6 || (push || steep) && (want === 'fh') === right)
       const old = this.hist.find(h => t - h.t < 0.2)
       const travel = Math.hypot(s.hand.x - old.x, s.hand.y - old.y, want === 'serve' ? 0 : Math.max(0, s.hand.z - old.z))
       // the other stroke entirely: reported so the game can tell a take-back from a wrong choice
@@ -138,7 +140,13 @@ export class SwingReader {
   /** Starts reading a stroke's direction from where the hand was furthest back within the last moments. */
   follow(ev, t, back) {
     const h = this.hist.filter(o => t - o.t < back), from = h.reduce((a, o) => o.z < a.z ? o : a), far = h.slice(h.indexOf(from)).reduce((a, o) => o.z > a.z ? o : a)
-    ev.aim = this.aimOf(ev.type, from, far, this.punch); this.line = { ev, from, best: far.z, until: t + 0.21, short: this.punch }
+    ev.aim = this.aimOf(ev.type, from, far, this.punch); const under = this.hist.slice(0, this.hist.indexOf(far) + 1).filter(o => t - o.t < 0.34).concat(far)
+    this.line = { ev, from, best: far.z, until: t + 0.21, short: this.punch, t, low: under.reduce((a, o) => o.y < a.y ? o : a) }; this.climb(this.line, far)
+  }
+  /** How steeply the hand has come up the back of the ball, from its lowest point to where it is stretched out furthest: 0 level, 1 straight up. */
+  climb(l, p) {
+    const dy = p.y - l.low.y, deep = Math.min(1.7, Math.max(0.8, 0.62 / Math.max(0.1, this.nearest - this.deepest))), w = Math.hypot(p.x - l.low.x, dy, Math.max(0, p.z - l.low.z) * deep) // every camera has its own idea of depth
+    if (w > 0.12) { l.ev.steep = dy / w; l.ev.lift = dy; brush(l.ev) }
   }
   /** Serves and smashes: the hand comes up from behind the head, so what tells is how far it drifts to the side on its way up and over. */
   overhead(ev, t, long = 0.2) {
@@ -155,6 +163,12 @@ export class SwingReader {
     if (b.z - a.z < 0.06 || Math.hypot(b.x - a.x, b.z - a.z) < 0.14) return null
     return Math.min(1, Math.max(-1, type === 'fh' ? 0.68 - 2.6 * b.x + (short ? 0.42 : 0) : 2.6 * b.x + (short ? 0.65 : 0)))
   }
+}
+/** Flat, topspin or heavy topspin, and how much of it (spin, 0..1), by the whole path of the hand rather than one instant of it. */
+const brush = e => {
+  if (e.steep === undefined || !['drive', 'topspin', 'heavy'].includes(e.shot)) return
+  const u = Math.min(1, Math.max(0, (e.steep - 0.3) / 0.5)); e.spin = u * u * (3 - 2 * u)
+  e.shot = e.steep > 0.74 && e.lift > 0.5 && e.power > 0.42 ? 'heavy' : e.steep > 0.5 ? 'topspin' : 'drive'
 }
 const MIDDLE = 0.13, SPREAD = 0.25 // a serve hit straight still finishes a little across the body
 /** Three ways to hit: 1 across the body, 0 the middle, -1 out to the racquet's side. null when the camera could not tell. */

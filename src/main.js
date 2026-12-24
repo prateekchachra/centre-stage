@@ -273,7 +273,7 @@ const hooks = {
   prompt: k => { const e = $('#prompt'); e.classList.toggle('on', !!k); if (k) e.innerHTML = PROMPT[k]() },
   call: (t, c) => { $('#call').textContent = t; flash($('#call'), c) },
   banner: t => { $('#banner').textContent = t; $('#banner').classList.add('on'); banT = 4 },
-  speed: (w, v, serve, shot, line) => { if (serve || w === 0) { $('#speed b').textContent = v; $('#speed em').textContent = shot ? { drop: 'Drop shot', slice: 'Slice', topspin: 'Topspin', chip: 'Chip', smash: 'Smash', lob: 'Lob', volley: 'Volley', drive: 'Drive', basic: 'No preparation' }[shot] + (shot === 'basic' || shot === 'smash' || !line ? '' : { mid: ', center', line: ', down the line', cross: ', cross court' }[line]) : serve && w === 0 ? { wide: 'Out wide', body: 'At the body', tee: 'Down the T' }[line] || '' : ''; $('#speed').classList.add('on'); spdT = 2.4 } },
+  speed: (w, v, serve, shot, line) => { if (serve || w === 0) { $('#speed b').textContent = v; $('#speed em').textContent = shot ? { drop: 'Drop shot', slice: 'Slice', topspin: 'Topspin', heavy: 'Heavy topspin', chip: 'Chip', smash: 'Smash', lob: 'Lob', volley: 'Volley', drive: 'Flat', basic: 'No preparation' }[shot] + (shot === 'basic' || shot === 'smash' || !line ? '' : { mid: ', center', line: ', down the line', cross: ', cross court' }[line]) : serve && w === 0 ? { wide: 'Out wide', body: 'At the body', tee: 'Down the T' }[line] || '' : ''; $('#speed').classList.add('on'); spdT = 2.4 } },
   mark: (x, z) => { const b = game.ball, v = Math.hypot(b.vx, b.vz); marks.ball(x, z, Math.atan2(b.vx, b.vz) + Math.PI, 1, .75 + v * .02); puff(x, z, slam.kind === 1 ? 22 : 6, 1, b.vx * .12, b.vz * .12) },
   drill: e => meter(e), learned: b => { store.bias = Math.round(b * 1000) / 1000; save() },
   net: x => venue.netHit(x, T), swing: p => { const i = $('#power i'); i.style.transition = 'none'; i.style.width = p * 100 + '%'; setTimeout(() => { i.style.transition = ''; i.style.width = 0 }, 420) },
@@ -287,7 +287,7 @@ const hooks = {
 const esc = s => s.replace(/[<>&"]/g, c => `&#${c.charCodeAt(0)};`)
 let rep = null
 // ---- a second look at your winners -----------------------------------------------------------
-const WON = { drop: 'Drop shot winner', slice: 'Slice winner', topspin: 'Topspin winner', smash: 'Smash winner', volley: 'Volley winner', lob: 'Lob winner' }
+const WON = { drop: 'Drop shot winner', slice: 'Slice winner', topspin: 'Topspin winner', heavy: 'Heavy topspin winner', smash: 'Smash winner', volley: 'Volley winner', lob: 'Lob winner' }
 let snap = false, film = null, hl = null, hlNext = null
 function roll() {
   const n = hlNext; hlNext = null; if (!film || film.size < 60) return
@@ -411,7 +411,7 @@ $('#f-talk').checked = store.talk; $('#f-talk').onchange = () => { store.talk = 
 seg('#f-kind', () => store.duo, v => { store.duo = v; $('#friend').dataset.kind = v }); $('#friend').dataset.kind = store.duo; seg('#f-mode', () => store.mode, v => store.mode = v); seg('#f-level', () => store.level, v => store.level = v)
 addEventListener('pagehide', () => link?.send({ k: 'bye' }))
 let mouseX = 0
-function press(side = 'fh') { if (!game) return; if (hl) return endHighlight(); if (cer) { if (cer.t > 1) results(); return } if (game.phase === 'await') return game.raise(); const w = game.want(); if (game.overhead && game.ball.y > 1.9 && !keys.KeyE) { game.under(); return game.swing({ hands: 1, type: 'fh', power: keys.ShiftLeft || keys.ShiftRight ? .92 : .65, shot: 'smash' }) } if (w) game.swing({ hands: 0, type: w === 'serve' ? w : side, power: keys.ShiftLeft || keys.ShiftRight ? .92 : .55, shot: keys.KeyE ? 'drop' : keys.KeyS ? 'slice' : keys.KeyW ? 'topspin' : keys.KeyQ ? 'lob' : 'drive' }) }
+function press(side = 'fh') { if (!game) return; if (hl) return endHighlight(); if (cer) { if (cer.t > 1) results(); return } if (game.phase === 'await') return game.raise(); const w = game.want(); if (game.overhead && game.ball.y > 1.9 && !keys.KeyE) { game.under(); return game.swing({ hands: 1, type: 'fh', power: keys.ShiftLeft || keys.ShiftRight ? .92 : .65, shot: 'smash' }) } if (w) game.swing({ hands: 0, type: w === 'serve' ? w : side, power: keys.ShiftLeft || keys.ShiftRight ? .92 : .55, shot: keys.KeyE ? 'drop' : keys.KeyS ? 'slice' : keys.KeyW ? (keys.ShiftLeft || keys.ShiftRight ? 'heavy' : 'topspin') : keys.KeyQ ? 'lob' : 'drive' }) }
 const keys = {}; let hopL = null, pushL = null
 addEventListener('keydown', e => { if (e.target.matches?.('input,select')) return; keys[e.code] = true; if (screen !== 'play' || e.repeat) return; if (e.code === 'Space') { e.preventDefault(); if (!useCam) press() } if (e.code === 'Space' && useCam && hl) endHighlight(); if (e.code === 'KeyB' && !useCam) press('bh'); if (e.code === 'KeyF' && !useCam && game?.server === 0) game.dribble(.4); if (e.code === 'KeyC') game?.both(); if (e.code === 'KeyM') aid(); if ((e.code === 'KeyJ' || e.code === 'ArrowUp') && !useCam && game && !cer && !hl) { e.preventDefault(); me.jumpUp() } if (e.code === 'Escape') $('#quit').click() }); addEventListener('keyup', e => keys[e.code] = false)
 tracker.onSwing = ev => hl || game?.swing(ev)

@@ -23,6 +23,8 @@ export function margin(x, z, side, box) {
   const a = [[COURT.single - abs(x), 'sideline'], [COURT.half - zz, 'baseline']], m = a.reduce((p, q) => q[0] < p[0] ? q : p)
   return { m: m[0] + pad, line: m[1] }
 }
+/** How much a stroke is brushed, 0 flat to 1 everything: read off your arm, or what the key you pressed stands for. */
+export const spinOf = (ev, shot) => ev.spin !== undefined && ev.steep !== undefined ? ev.shot === 'heavy' ? max(.85, ev.spin) : ev.spin : { heavy: 1, topspin: .6, lob: .6 }[shot] ?? .12
 export class Game {
   constructor({ slam, me, opp, names, level, mode, sound, hooks, camera, first, form }) {
     Object.assign(this, { slam, names, sound, hooks, camera, L: { ...LEVELS[level], ...form }, surf: slam.surf })
@@ -234,7 +236,7 @@ export class Game {
     if (volley) return this.volley(ev, e, side)
     // No shoulder turn, no free hand, no take-back: the ball just goes back, soft and down the middle.
     const prep = this.camera && !(this.returning && !this.second) ? clamp(ev.prep ?? 1, 0, 1) : 1, plain = prep < .34 && ev.shot !== 'drop' // a drop shot is meant to be short: disguise, not a wind-up
-    const q = 1 - abs(e) ** 1.6, pull = side === 'fh' ? -1 : 1, pw = ev.power * lerp(.45, 1, clamp((prep - .2) / .5, 0, 1))
+    this.spun = 0; let fly = null; const q = 1 - abs(e) ** 1.6, pull = side === 'fh' ? -1 : 1, pw = ev.power * lerp(.45, 1, clamp((prep - .2) / .5, 0, 1))
     const shot = plain ? 'basic' : ev.shot === 'lob' && !this.atNet(1) ? 'topspin' : ev.shot || 'drive', hard = clamp((pw - .62) / .3, 0, 1) * (shot === 'slice' || shot === 'drop' || shot === 'lob' ? 0 : 1)
     const swung = this.camera && ev.aim != null, way = this.way(ev) // your own swing says where: left, middle or right. Timing only nudges it.
     const free = swung ? clamp((way * WIDE + e * .35) * pull * a.m, -3.7, 3.7) : this.camera ? clamp(e * pull * a.m * 2.6 + this.lean * 5, -3.7, 3.7) : clamp(this.aim * 3.8, -3.8, 3.8)
@@ -257,12 +259,15 @@ export class Game {
     else if (shot === 'slice') this.strike(0, { x: free + gauss() * (.25 + (1 - q) * .8), z: -clamp(8.4 + pw * 1.6 + gauss() * (.5 + (1 - q)), 6.5, 11.7) }, lerp(16, 25, pw), -230, { margin: .1, pow: pw * .7 })
     else if (shot === 'lob') this.strike(0, { x: free * .7 + gauss() * .5, z: -(10.4 + gauss() * (.4 + (1 - q))) }, 17, 160, { margin: .16, lob: true, pow: pw })
     else {
-      const sd = (1 - q) * 1.2 * (1.15 - As) + .16, brush = shot === 'topspin'
+      const sd = (1 - q) * 1.2 * (1.15 - As) + .16, heat = this.heat
       // a clean, full-blooded hit is pushed out toward the line and leaves the other player standing
       const x = lerp(free, sign(free || pull) * max(abs(free), 3.1), hard * q * .8 * (swung ? abs(way) : 1))
-      this.strike(0, { x: clamp(x + gauss() * sd, -3.98 - (1 - q), 3.98 + (1 - q)), z: -clamp(7.8 + pw * 2.7 + gauss() * sd, 6.6, 11.6 + (1 - q) * .7) }, lerp(20, 40, pw) * (.8 + .2 * q) + this.heat * 11 - (brush ? 3 * pw : 0), (brush ? 300 : 150) + 170 * pw, { margin: .13, pow: pw })
+      // Flat skims the tape, fast. The more the ball is brushed the higher it goes over, the harder it dips and the more it kicks.
+      fly = sp => ({ speed: lerp(20, 40, pw) * (.8 + .2 * q) + heat * 11 + (1 - sp) * 4 * pw - sp * 7 * pw, top: lerp(110, 430, sp) + 130 * pw, margin: lerp(.08, 1.75, sp ** 1.6) })
+      this.spun = spinOf(ev, shot); const f = fly(this.spun)
+      this.strike(0, { x: clamp(x + gauss() * sd, -3.98 - (1 - q), 3.98 + (1 - q)), z: -clamp(7.8 + pw * 2.7 + gauss() * sd, 6.6, 11.6 + (1 - q) * .7) }, f.speed, f.top, { margin: f.margin, pow: pw })
     }
-    if (swung) this.steer(ev, pull * a.m * (shot === 'basic' ? .35 : shot === 'chip' || first && compact ? .8 : shot === 'lob' ? .7 : 1))
+    if (swung || fly && this.camera) this.steer(ev, swung ? pull * a.m * (shot === 'basic' ? .35 : shot === 'chip' || first && compact ? .8 : shot === 'lob' ? .7 : 1) : 0, fly)
     this.hooks.timing(e)
   }
   /** The lane read so far: until the arm has shown where it goes, the middle. */
@@ -271,13 +276,14 @@ export class Game {
    * The arm only shows where it is going as it reaches through the ball, a few hundredths of a second after the racquet meets it.
    * So the ball leaves toward the middle and is turned into its lane before it has gone two or three metres.
    */
-  steer(ev, k) { this.turning = ev.sure || !this.aimed || this.aimed.margin === null ? null : { ev, k, hit: this.hitT } }
+  steer(ev, k, fly) { this.turning = ev.sure || !this.aimed || this.aimed.margin === null ? null : { ev, k, fly, hit: this.hitT } }
   settle() {
     const s = this.turning; if (s.hit !== this.hitT || this.last !== 0 || this.phase !== 'rally' || this.bounces) return this.turning = null
-    if (!s.ev.sure && this.t < s.hit + .15) return
-    this.turning = null; const w = lane(s.ev.aim) || 0, b = this.ball, q = this.aimed; if (!w || b.z < .7) return
+    if (s.fly) this.A[0].finish?.(s.ev.shot); if (!s.ev.sure && this.t < s.hit + .15) return
+    this.turning = null; const w = lane(s.ev.aim) || 0, b = this.ball, q = this.aimed, kind = s.ev.shot === 'lob' ? 'topspin' : s.ev.shot, sp = s.fly ? spinOf(s.ev, kind) : 0, more = s.fly && (abs(sp - this.spun) > .08 || kind !== this.shot); if (!(w && s.k) && !more || b.z < .7) return
+    if (more) { const f = s.fly(sp); this.spun = sp; this.shot = this.lastShot = kind; q.top = f.top; q.margin = f.margin; q.speed = f.speed }
     const to = { x: clamp(q.to.x + w * s.k * WIDE, -max(3.98, abs(q.to.x)), max(3.98, abs(q.to.x))), z: q.to.z }, f = { x: b.x, y: max(.25, b.y), z: b.z }
-    Object.assign(b, q.drop ? solveDrop(f, to, q.top, q.margin, this.surf) : solve(f, to, speedOf(b), q.top, { margin: q.margin, lob: q.lob }))
+    Object.assign(b, q.drop ? solveDrop(f, to, q.top, q.margin, this.surf) : solve(f, to, more ? min(q.speed, speedOf(b) + 3) : speedOf(b), q.top, { margin: more ? min(q.margin, .3 + f.z * .14) : q.margin, lob: q.lob }))
     this.lined(0, q.from, to); this.turned()
   }
   turned() { this.planFor(1); this.hooks.speed(0, this.lastKmh, false, this.shot, this.line) }
@@ -318,7 +324,7 @@ export class Game {
   }
   /** The ball has just left a racquet, with its flight already decided. */
   struck(who, serve, pow) {
-    this.phase = 'rally'; this.last = who; this.bounces = 0; this.serveLive = serve; this.netTouch = false; this.rally++; this.hitT = this.t
+    this.phase = 'rally'; this.last = who; this.bounces = 0; if (who || serve) this.spun = 0; this.serveLive = serve; this.netTouch = false; this.rally++; this.hitT = this.t
     this.trail = []; this.hooks.prompt(null)
     const kmh = Math.round(speedOf(this.ball) * 3.6); this.lastKmh = kmh; this.lastShot = serve ? 'serve' : who === 0 ? this.shot : this.oppShot; this.hooks.speed(who, kmh, serve, who === 0 && !serve ? this.shot : null, this.line); if (serve) this.serveKmh = kmh; this.stats[who].fast = max(this.stats[who].fast, kmh)
     this.sound.hit(pow, who === 1, clamp(this.ball.x / 6, -1, 1))
@@ -376,13 +382,13 @@ export class Game {
     // their returns follow the same rule: chip the first serve deep, step into the second
     const away = sign(-me.x || gauss()), P = p.over ? { kind: 'smash', x: away * 3, z: 8, pace: 1.5, spin: 60, risk: .2 } : p.volley ? { kind: me.z > 12.4 && random() < .3 * L.iq ? 'drop' : 'volley', x: random() < .35 + L.iq * .6 ? away * 2.9 : gauss() * 2.5, z: p.y < .7 ? 9.6 : 8.6, pace: p.y < .7 ? .68 : .88, spin: -90, risk: .5 + clamp((.8 - p.y) * 3, 0, 1.6) } : ret && !this.second && this.serveKmh > 125 ? { kind: 'chip', x: random() < L.iq ? weakX : gauss() * 2.5, z: 9.9, pace: .78, spin: -170, risk: clamp((this.serveKmh - 140) * .03, 0, 3) } : ret && this.second && random() < L.iq ? { kind: 'attack', x: weakX * 1.25, z: 9.5, pace: 1.18, spin: 220, risk: .7 } : p.P || this.pick(st, b)
     // unforced errors: more when stretched, late in a rally, or facing a heavy ball
-    const err = random() < L.miss * (.6 + st * 1.6 + P.risk) + min(.1, this.rally * .003) * (1.1 - L.iq) + max(0, speedOf(b) - 17) * .009 * (1.3 - L.iq * .6), how = random(), sd = L.err * (.45 + st * .7)
+    const err = random() < L.miss * (.6 + st * 1.6 + P.risk) + min(.1, this.rally * .003) * (1.1 - L.iq) + max(0, speedOf(b) - 17) * .009 * (1.3 - L.iq * .6) + this.spun ** 2 * .09 * (1.3 - L.iq * .6), how = random(), sd = L.err * (.45 + st * .7)
     const to = { x: clamp(P.x, -3.75, 3.75) + gauss() * sd, z: P.z + gauss() * sd * (P.kind === 'drop' ? .4 : .8) }
     if (err && how < .4) to.z = 11.9 + random() ** 1.5 * 1.3; else if (err && how < .7) to.x = sign(P.x || 1) * (4.13 + random() ** 1.5 * .9)
     this.heat = 0; this.oppShot = P.kind; this.charge = P.kind === 'attack' && random() < .5 * L.iq * (L.net ?? 1) // a good approach shot is followed in
     if (P.kind === 'drop') this.strike(1, p.volley ? { x: to.x, z: 1.9 + random() * .8 } : to, 0, -280, { drop: true, margin: err ? null : .15, pow: .12 })
     else if (P.kind === 'lob') this.strike(1, to, 17, 150, { margin: .2, lob: true, pow: .4 })
-    else this.strike(1, to, max(err ? 25 : 0, lerp(...L.pace, random()) * P.pace), P.spin, { margin: err && how >= .7 ? null : .16, pow: clamp(.55 * P.pace, .3, .9) })
+    else this.strike(1, to, max(err ? 25 : 0, lerp(...L.pace, random()) * P.pace * (1 - .1 * this.spun)), P.spin, { margin: err && how >= .7 ? null : .16, pow: clamp(.55 * P.pace, .3, .9) })
   }
   /** Shot selection. Every option is scored against where you are, which way you are moving and what has been breaking down. */
   pick(st, b) {
