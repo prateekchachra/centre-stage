@@ -49,7 +49,8 @@ float bx=exp(-pow(p.x/2.9,2.))*exp(-pow((abs(p.y)-12.35)/1.15,2.));
  float dust=(.1+.2*play2)*smoothstep(.25,.75,fleck*.6+mid*.4)+play2*.08; col=mix(col,cLine*.84*(.7+.32*gA),ln*(1.-dust)); gS*=1.-.3*ln;
  rgh=.96; gH=(scuff-.5)*.009*(.25+play2)*(1.-smoothstep(8.,26.,dist))+(net-.5)*.0009*(1.-smoothstep(5.,14.,dist));
 #else
- float st=smoothstep(-.06,.06,sin(p.x*3.14159/.686)); vec3 vd=normalize(vW-cameraPosition); float dir=vd.z>0.?1.-st:st;
+ float st=smoothstep(-.06,.06,sin(p.x*3.14159/.686)); vec3 vd=normalize(vW-cameraPosition); float dir=mix(st,1.-st,smoothstep(-.4,.4,vd.z)); // blades bent toward you look dark, away from you light: level with you the stripes melt away and come back the other way round
+
  vec3 a=cIn*vec3(.9,.93,.86), b=cIn*vec3(1.13,1.11,1.1); col=mix(a,b,dir)*(.86+.28*big);
  vec3 lc=lay(p,.36,.8); lc=mix(vec3(dot(lc,vec3(.3,.6,.1))),lc,.4); vec3 t1=texture2D(tN,p/.95).xyz, t2=texture2D(tN,mat2(.8,.6,-.6,.8)*p/4.1).xyz; float tuft=(t1.z-.744)*1.5+(t2.z-.744)*1.1; gS+=(t1.xy*2.-1.)*.4; // single leaves up close, tufts from further off
  col*=mix(vec3(1.),lc,.92)*(.42+.72*gA)*(1.+tuft); float blade=clamp(gA+tuft,0.,1.3); col=mix(col,col*vec3(1.25,1.16,.78),smoothstep(.5,.85,fbm(p*4.)*.6+fbm(p*.6)*.45)*.3);
@@ -65,7 +66,7 @@ float bx=exp(-pow(p.x/2.9,2.))*exp(-pow((abs(p.y)-12.35)/1.15,2.));
  vec2 dh=vec2(dFdx(gH)-dot(dFdx(vW.xz),gS),dFdy(gH)-dot(dFdy(vW.xz),gS)); vec3 gr=sign(dt)*(dh.x*r1+dh.y*r2); normal=normalize(abs(dt)*normal-gr); }`)
   }
   { const was = m.onBeforeCompile; m.onBeforeCompile = (sh, gl) => { was(sh, gl); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', () => skim(THREE.ShaderChunk.lights_physical_pars_fragment, ['.1', '.34', '.1'][s.kind], ['vec3(1.)', 'vec3(1.,.8,.66)', 'vec3(.8,1.,.5)'][s.kind])) } }
-  m.customProgramCacheKey = () => 'court10' + s.kind
+  m.customProgramCacheKey = () => 'court11' + s.kind
   return m
 }
 export function skyMaterial(k) {
