@@ -4,7 +4,7 @@ html,body{height:100%;overflow:hidden;background:#0a0e12;color:var(--pa);font:16
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 h1,h2{font-family:var(--f);font-weight:700;line-height:.95;letter-spacing:-.01em;text-wrap:balance}
 button,input,select{font:inherit;color:inherit}
-button{cursor:pointer;border:0;background:none}
+button{border:0;background:none}
 :focus-visible{outline:3px solid var(--ball);outline-offset:3px}
 .screen{position:fixed;inset:0;display:none;z-index:2}
 body[data-screen=menu] #menu,body[data-screen=setup] #setup{display:grid}
@@ -148,3 +148,6 @@ body.stuck #load .again,body.slow[data-screen=load] #load .again{display:flex;ga
 @media(max-width:760px){#aid{right:12px;top:138px}.drill #aid{top:auto;bottom:12px;right:auto;left:150px}}
 #quit,#aid,#mic{background:rgba(9,14,20,.62);opacity:.85}.check input{flex:none}
 @media(max-width:760px){.drill #aid{bottom:60px;left:12px}.drill #mic{bottom:108px}}
+/* The pointer is a racquet, and over anything you can press it has a ball to hit. The tip of the frame does the pointing. */
+html{cursor:url(./cursor/racquet.png) 5 5,auto;cursor:image-set(url(./cursor/racquet.png) 1x,url(./cursor/racquet@2x.png) 2x) 5 5,auto}
+button,select,a,summary,label.check,input:is([type=checkbox],[type=range],[type=color]){cursor:url(./cursor/hit.png) 5 5,pointer;cursor:image-set(url(./cursor/hit.png) 1x,url(./cursor/hit@2x.png) 2x) 5 5,pointer}

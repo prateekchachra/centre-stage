@@ -33,7 +33,6 @@ three.js for the scene, MediaPipe for body and face tracking, Blender for the pe
 - `blender/moves.py` turns motion capture into `src/moves.js` (greeting, waving, celebrating) and MakeHuman's expression shapes into `src/smile.js`.
 - `blender/shade.py` bakes soft shade into the people and tidies the hems of their clothes.
 - `src/gait.js` plans each footstep, `src/cloth.js` moves shirts and shorts with the wind and the body, `src/pose-worker.js` tracks your body on its own thread.
-- `scripts/shoes.py` makes the shoe sounds for each court.
 - `scripts/voices.mjs` records the umpires once with ElevenLabs. Put `ELEVENLABS_API_KEY=...` in `.env.local`, then run `node scripts/voices.mjs`. Without recordings the umpire uses your computer's voice.
 
 ## Publishing
