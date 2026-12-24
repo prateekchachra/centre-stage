@@ -7,7 +7,7 @@ const KEYS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz'], LIM = { x: 12,
 /** Each of you sees yourself at the near end, so what crosses the wire is turned half way round the net post. */
 export const turn = b => ({ x: -b.x, y: b.y, z: -b.z, vx: -b.vx, vy: b.vy, vz: -b.vz, wx: -b.wx, wy: b.wy, wz: -b.wz })
 export const cleanBall = b => { const o = makeBall(); for (const k of KEYS) o[k] = num(b?.[k], k === 'y' ? 0 : -LIM[k], LIM[k]); return o }
-const SHOTS = ['drive', 'topspin', 'slice', 'drop', 'lob', 'chip', 'basic', 'smash', 'volley'], TYPES = ['fh', 'bh', 'sv'], WHY = ['ace', 'winner', 'double', 'net', 'out', 'end'], LINES = ['mid', 'line', 'cross']
+const SHOTS = ['drive', 'topspin', 'slice', 'drop', 'lob', 'chip', 'basic', 'smash', 'volley'], TYPES = ['fh', 'bh', 'sv'], WHY = ['ace', 'winner', 'double', 'net', 'out', 'end'], LINES = ['mid', 'line', 'cross', 'wide', 'body', 'tee']
 const one = (v, a) => a.includes(v) ? v : a[0]
 /**
  * Two people, two browsers. Whoever is about to receive the ball is in charge of it: their game judges their swing and calls
@@ -45,6 +45,7 @@ export class Duel extends Game {
     super.struck(who, serve, pow); this.drag = 1
     if (who === 0) { this.stretch() } // nobody reads your habits here: they can see you
   }
+  turned() { this.send({ k: 'bend', n: this.n, b: turn(this.ball), l: this.line, r: this.rally }); super.turned(); this.stretch() }
   /** Your ball takes a moment longer on the far side: exactly as long as the news takes to get there and back. */
   stretch() { const D = max(.45, abs(this.ball.z - (this.A[1].z > -8 ? this.A[1].z : -12.6)) / max(8, abs(this.ball.vz)) * 1.15); this.drag = max(.72, D / (D + this.rtt)) }
   planFor(i) { if (i === 0) super.planFor(0); else this.plan[1] = null } // their own game moves them, and tells us
@@ -79,6 +80,10 @@ export class Duel extends Game {
         this.ball = Object.assign(this.ball, cleanBall(m.b)); this.acc = 0; this.pending = null; this.shot1 = one(m.s, SHOTS); this.oppShot = this.shot1; this.plan0 = one(m.g, TYPES); this.line = one(m.l, LINES); this.heat = 0
         const o = { x: was.x - this.ball.x, y: was.y - this.ball.y, z: was.z - this.ball.z }; this.off = shown && hypot(o.x, o.y, o.z) < 6 ? o : null // slide from where it was seen, never jump
         this.rally = num(m.r, 1, 1e4, 1) - 1; return this.struck(1, serve, num(m.p, 0, 1, .5))
+      }
+      case 'bend': { // the arm has shown its lane: the same ball, turned a little, just after it was hit
+        if (!live || this.last !== 1 || this.phase !== 'rally' || this.pending || this.bounces || num(m.r, 1, 1e4, 0) !== this.rally) return
+        const was = { ...this.ball }; Object.assign(this.ball, cleanBall(m.b)); this.line = one(m.l, LINES); this.off = { x: was.x - this.ball.x, y: was.y - this.ball.y, z: was.z - this.ball.z }; return this.planFor(0)
       }
       case 'fault': case 'let': case 'end': {
         if (!live || !['rally', 'toss'].includes(this.phase)) return

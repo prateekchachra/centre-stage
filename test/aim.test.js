@@ -4,6 +4,7 @@ import { SwingReader } from '../src/swing.js'
 import { solveDrop, predict, netHeight, speedOf } from '../src/physics.js'
 import { oneShot } from './harness.js'
 import { SLAMS } from '../src/slams.js'
+import { camMatch } from './live.js'
 // A player in front of a 30 fps camera. The hand follows a curve through [x, y, z]: z is metres in front of the chest.
 const run = (path, want, lefty = false, noise = 0, fps = 30) => {
   const r = new SwingReader({ lefty }), ev = [], a = 4 / 3, k = .2 / .38; let n = 7; const rnd = () => ((n = n * 16807 % 2147483647) / 2147483647 - .5) * 2 * noise
@@ -57,4 +58,15 @@ test('a fast camera reads the same strokes as a slow one', () => {
     for (const w of ['line', 'cross']) { const ev = run(at(stroke(side, w, 8), fps), side, false, 0, fps); assert.equal(ev.length, 1, `${fps} ${side} ${w}: ${ev.length}`); assert.ok(fps < 30 ? ev[0].aim * (w === 'cross' ? 1 : -1) > .05 : way(ev[0].aim) === w, `${fps} ${side} ${w}: ${ev[0].aim}`); assert.equal(ev[0].shot === 'drop', false) }
     const s = side === 'fh' ? 1 : -1, a = [.5 * s, .12, .05], b = [.3 * s, -.14, .34], ev = run(at([...hold(a, 8), ...curve([a, b], 7), ...hold(b, 8)], fps), side, false, 0, fps); assert.deepEqual(ev.map(e => e.shot), ['drop'], `${fps} ${side} drop`)
   }
+})
+test('the ball is turned into its lane when the arm shows it late, and never leaves the court for it', () => {
+  for (const s of SLAMS) for (const side of ['fh', 'bh']) for (const m of [1, -1]) for (const aim of [-1, 0, 1]) for (const shot of ['drive', 'slice', 'topspin', 'drop']) { let ok = 0; const want = aim * (side === 'fh' ? -1 : 1) * m || 0
+    for (let i = 0; i < 10; i++) { const o = oneShot(s, { side, m, aim, shot, sure: false, power: shot === 'drop' ? .12 : .5 }), p = predict(o.ball, s.surf).find(q => q.n === 1); if (o.went === want && (want ? p.x * want > 1.2 && Math.abs(p.x) < 4.2 : Math.abs(p.x) < 1.8) && p.z < 0 && p.z > -12) ok++ }
+    assert.ok(ok >= 9, `${s.id} ${side} ${m} ${shot} ${aim}: ${ok} of 10`) }
+})
+test('whole matches: serves and strokes go left, center or right as the arm says', () => {
+  for (const lefty of [false, true]) { const by = {}
+    for (let s = 0; s < 4; s++) for (const t of camMatch({ slam: SLAMS[s], seed: s + 11, minutes: 8, lefty, ways: true }).tries) { if (t.went === undefined || t.hit === 'mishit' || t.hit === 'basic') continue; const b = by[t.want === 'serve' ? 'serve' : 'strokes'] ??= { n: 0, ok: 0, opp: 0 }; b.n++; if (process.env.SHOW) (b.map ??= {})[t.way + '>' + t.went] = (b.map[t.way + '>' + t.went] || 0) + 1; if (t.went === t.way) b.ok++; else if (t.way && t.went === -t.way) b.opp++ }
+    console.log(lefty ? 'left-hander' : 'right-hander', JSON.stringify(by))
+    for (const k of ['serve', 'strokes']) { const b = by[k]; assert.ok(b?.n > 15, `${k}: only ${b?.n}`); assert.ok(b.ok / b.n > .7, `${k} ${b.ok} of ${b.n}`); assert.ok(b.opp / b.n < .05, `${k} opposite ${b.opp} of ${b.n}`) } }
 })

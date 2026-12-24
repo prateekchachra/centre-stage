@@ -49,8 +49,10 @@ export const IDLE = {
   dropArms: t => { const [R, L, turn] = along([[-.4, RD.R, RD.L, 0], [.1, [.28, -.55, .05], [-.28, -.55, .05], 0], [1, [.28, -.55, .05], [-.28, -.55, .05], 0]], t); return { ...R0(), R, L, turn } },
   raiseArms: t => { const [R, L, turn] = along([[-1, [.28, -.55, .05], [-.28, -.55, .05], 0], [-.6, [.28, -.55, .05], [-.28, -.55, .05], 0], [-.1, RD.R, RD.L, 0], [1, RD.R, RD.L, 0]], t); return { ...R0(), R, L, turn } },
 }
-export function pose(kind, t, { tempo = 1, big = 1 } = {}) {
-  if (IDLE[kind]) return IDLE[kind](t); const [R, L, turn] = along(S[kind], t * tempo), g = (p, r) => p.map((v, i) => r[i] + (v - r[i]) * big)
+/** The same stroke sent another way: the hand leaves the ball further out (way 1, toward the racquet side) or further across (-1). */
+const sent = (K, way) => K.map(([t, R, ...r]) => [t, t < 0 || t > .5 ? R : [R[0] + way * (t === 0 ? .1 : t < .2 ? .26 : .3), R[1], R[2]], ...r])
+export function pose(kind, t, { tempo = 1, big = 1, way = 0 } = {}) {
+  if (IDLE[kind]) return IDLE[kind](t); const [R, L, turn] = along(way ? sent(S[kind], way) : S[kind], t * tempo), g = (p, r) => p.map((v, i) => r[i] + (v - r[i]) * big)
   return { ...R0(), R: g(R, RD.R), L: g(L, RD.L), turn: turn * big, low: .06 }
 }
 /** What the body tracker would report. dist: metres to the camera. shake: metres of jitter. */

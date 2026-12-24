@@ -82,7 +82,8 @@ export class SwingReader {
     // Lifted from low to high without hurry, more up than forward: a lob.
     if (this.scoop) { const c = this.scoop, dy = s.hand.y - c.low.y; if (t > c.until || c.ev.power > 0.6) this.scoop = null; else if (dy > 0.42 && dy > 0.72 * Math.hypot(s.hand.x - c.low.x, dy, s.hand.z - c.low.z)) { c.ev.shot = 'lob'; this.scoop = this.cur = this.chop = null } }
     // Where the hand has gone by the time the arm is furthest forward is where the ball goes.
-    if (this.line) { const l = this.line; if (t > l.until) this.line = null; else if (s.hand.z > l.best) { l.best = s.hand.z; l.ev.aim = this.aimOf(l.ev.type, l.from, s.hand) ?? l.ev.aim } }
+    if (this.above) { const l = this.above; if (t > l.until) { l.ev.sure = true; this.above = null } else l.ev.aim = this.overAim(l, s.hand) ?? l.ev.aim }
+    if (this.line) { const l = this.line; if (t > l.until || l.ev.aim !== null && s.hand.z < l.best - 0.06) { l.ev.sure = true; this.line = null } else if (s.hand.z > l.best) { l.best = s.hand.z; l.ev.aim = this.aimOf(l.ev.type, l.from, s.hand, l.short) ?? l.ev.aim } }
     let ev = null
     // The volley: a short punch out toward the ball, much of it straight at the camera, so depth counts here.
     if (this.punch && (want === 'fh' || want === 'bh') && t > this.cool && n >= 4 && s.speed <= thr) {
@@ -92,7 +93,7 @@ export class SwingReader {
     // The smash: racquet hand from above the head, thrown down through the ball.
     if (this.over && t > this.cool && s.speed > thr && t - this.top < 0.25 && s.vy < -0.42 * s.speed && n >= 3) {
       const old = this.hist.find(h => t - h.t < 0.2)
-      if (Math.hypot(s.hand.x - old.x, s.hand.y - old.y) > 0.18) { this.cool = t + 0.6; ev = { type: want || 'fh', prep: 1, power: powerOf(s.speed * this.sensitivity), rise: s.vy / s.speed, hands: 1, ago: 0.14, shot: 'smash' }; this.cur = { ev, until: t + 0.16, peak: s.speed }; return ev }
+      if (Math.hypot(s.hand.x - old.x, s.hand.y - old.y) > 0.18) { this.cool = t + 0.6; ev = { type: want || 'fh', prep: 1, power: powerOf(s.speed * this.sensitivity), rise: s.vy / s.speed, hands: 1, ago: 0.14, shot: 'smash' }; this.cur = { ev, until: t + 0.16, peak: s.speed }; this.overhead(ev, t, 0.07); return ev }
     }
     if (want && t > this.cool && !(up3 && want !== 'serve') && (s.speed > thr || want !== 'serve' && push) && n >= 3 && (want === 'serve' || !away)) {
       // A take-back runs the opposite way to the stroke, so direction tells them apart.
@@ -108,7 +109,7 @@ export class SwingReader {
         this.cool = t + 0.55
         const rise = want === 'serve' ? (s.hand.y - old.y) / travel : tilt, pw = powerOf((want === 'serve' ? s.speed : pace) * this.sensitivity)
         ev = { type: want, prep: want === 'serve' ? 1 : s[want], power: pw, rise, hands: s.off.v > 0.6 ? Math.hypot(s.hand.x - s.off.x, s.hand.y - s.off.y) : 0, shot: want === 'serve' ? 'serve' : this.shape(rise, pw) }; if (rise < -0.3 && want !== 'serve') ev.ago = 0.08; // a cut is met high, before the hand is at its fastest
-         this.cur = { ev, until: t + 0.2, peak: want === 'serve' ? s.speed : pace }; if (want !== 'serve') { this.follow(ev, t, 0.24); this.chop = { ev, x: old.x, y: old.y, z: old.z, peak: pace, chip: this.chip, until: t + 0.3 }; this.scoop = this.chip || this.punch || !this.loft ? null : { ev, low: this.hist.reduce((a, h) => h.y < a.y ? h : a), until: t + 0.3 } }
+         this.cur = { ev, until: t + 0.2, peak: want === 'serve' ? s.speed : pace }; if (want === 'serve') this.overhead(ev, t); else { this.follow(ev, t, 0.24); this.chop = { ev, x: old.x, y: old.y, z: old.z, peak: pace, chip: this.chip, until: t + 0.3 }; this.scoop = this.chip || this.punch || !this.loft ? null : { ev, low: this.hist.reduce((a, h) => h.y < a.y ? h : a), until: t + 0.3 } }
       }
     } else if ((want === 'fh' || want === 'bh') && t > this.cool && n >= 5) {
       // The drop shot: a gentle, short carve down the back of the ball. Judged as soon as the hand starts to slow, so the start of a full swing never reads as one.
@@ -137,15 +138,27 @@ export class SwingReader {
   /** Starts reading a stroke's direction from where the hand was furthest back within the last moments. */
   follow(ev, t, back) {
     const h = this.hist.filter(o => t - o.t < back), from = h.reduce((a, o) => o.z < a.z ? o : a), far = h.slice(h.indexOf(from)).reduce((a, o) => o.z > a.z ? o : a)
-    ev.aim = this.aimOf(ev.type, from, far); this.line = { ev, from, best: far.z, until: t + 0.3 }
+    ev.aim = this.aimOf(ev.type, from, far, this.punch); this.line = { ev, from, best: far.z, until: t + 0.21, short: this.punch }
   }
-  /** -1 down the hitting side, 0 middle, 1 pulled across the body. null when the camera gives no depth. */
-  aimOf(type, a, b) {
-    const across = (b.x - a.x) * (type === 'fh' ? -1 : 1), on = b.z - a.z
-    if (on < 0.06 || Math.hypot(across, on) < 0.14) return null
-    return Math.min(1, Math.max(-1, (Math.atan2(across, on) - 0.6) / 0.27))
+  /** Serves and smashes: the hand comes up from behind the head, so what tells is how far it drifts to the side on its way up and over. */
+  overhead(ev, t, long = 0.2) {
+    const h = this.hist.filter(o => t - o.t < 0.3), top = h.reduce((a, o) => o.y > a.y ? o : a), up = h.slice(0, h.indexOf(top) + 1), from = up.reduce((a, o) => o.y <= a.y ? o : a), l = this.above = { ev, from, last: from, path: 0, until: t + long }
+    for (const o of h.slice(h.indexOf(from) + 1)) ev.aim = this.overAim(l, o) ?? ev.aim ?? null; ev.aim ??= null
+  }
+  overAim(l, p) {
+    l.path += Math.hypot(p.y - l.last.y, (p.z - l.last.z) * 0.7); l.last = p
+    if (l.path < 0.3) return null
+    return Math.min(1, Math.max(-1, ((l.from.x - p.x) / l.path - MIDDLE) / SPREAD))
+  }
+  /** -1 down the hitting side, 0 middle, 1 pulled across the body: told by where the hand is, side to side, when it is stretched out furthest. null when the camera gives no depth. */
+  aimOf(type, a, b, short) {
+    if (b.z - a.z < 0.06 || Math.hypot(b.x - a.x, b.z - a.z) < 0.14) return null
+    return Math.min(1, Math.max(-1, type === 'fh' ? 0.68 - 2.6 * b.x + (short ? 0.42 : 0) : 2.6 * b.x + (short ? 0.65 : 0)))
   }
 }
+const MIDDLE = 0.13, SPREAD = 0.25 // a serve hit straight still finishes a little across the body
+/** Three ways to hit: 1 across the body, 0 the middle, -1 out to the racquet's side. null when the camera could not tell. */
+export const lane = aim => aim == null ? null : aim > 0.4 ? 1 : aim < -0.4 ? -1 : 0
 /** What the path of the hand does to the ball: softly down is a drop shot, firmly down through it cuts, up the back of it brushes, level drives. */
 export const shotOf = (rise, power) => rise < -0.3 && power < 0.37 ? 'drop' : rise < -0.34 ? 'slice' : rise > 0.84 && power < 0.5 ? 'lob' : rise > 0.3 ? 'topspin' : 'drive'
 export const powerOf = v => Math.min(1, Math.max(0.15, 0.2 + (v - 2.1) / 6.5))
