@@ -1,7 +1,7 @@
 // Real court recordings (public/sound, credits in README) for strings, bounces, grunts, applause and cheers.
 // Gasps, groans and the slow handclap are synthesised, as is everything until the recordings arrive.
 import { pieces, slug } from './umpire.js'
-const FILES = { hit: 6, far: 4, bounce: 3, gruntm: 8, gruntf: 6, swish: 6, cloth: 6, clap: 3, cheer: 0, bed: 0, 'shoe/scuff': 10, 'shoe/slideclay': 7, 'shoe/squeak': 10, 'ump/seats': 0, 'ump/out': 0 }
+const FILES = { hit: 6, far: 41, bounce: 3, gruntm: 8, gruntf: 16, swish: 6, cloth: 6, clap: 8, cheer: 0, roar: 6, ooh: 1, bed: 0, bedhard: 0, 'shoe/scuff': 10, 'shoe/slideclay': 7, 'shoe/squeak': 14, 'ump/seats': 0, 'ump/out': 5, joy: 1, tap: 6, 'shoe/skid': 2, 'ump/fault': 7 }
 const any = a => a[Math.random() * a.length | 0]
 export class Sound {
   constructor() { this.support = .7; this.voice = true }
@@ -42,8 +42,8 @@ export class Sound {
     this.ump = {}; fetch('sound/ump/index.json').then(q => q.json()).then(i => this.umpIx = i).catch(() => {}); fetch('sound/com/index.json').then(q => q.json()).then(i => this.comIx = i).catch(() => {})
     this.S = {}; this.bed = c.createGain(); this.bed.gain.value = .5; this.bed.connect(this.out)
     for (const [k, n] of Object.entries(FILES)) Promise.all(Array.from({ length: n || 1 }, async (_, i) => c.decodeAudioData(await (await fetch(`sound/${k}${n ? i : ''}.mp3`)).arrayBuffer()))).then(b => {
-      this.S[k] = b; if (k !== 'bed') return
-      const m = c.createBufferSource(); m.buffer = b[0]; m.loop = true; m.loopStart = .05; m.loopEnd = b[0].duration - .05; m.connect(this.bed); m.start()
+      this.S[k] = b; if (!k.startsWith('bed')) return; const air = c.createGain(); air.gain.value = 0; air.connect(this.bed); (this.airs ??= {})[k] = air; this.court()
+      const m = c.createBufferSource(); m.buffer = b[0]; m.loop = true; m.loopStart = .05; m.loopEnd = b[0].duration - .05; m.connect(air); m.start()
     }).catch(() => {})
   }
   /** Has the racquet hit for buttons ready before the first press, long before the match sounds are. */
@@ -54,6 +54,8 @@ export class Sound {
     const c = this.ui ??= new AudioContext({ latencyHint: 'interactive' }), s = c.createBufferSource(), a = c.createGain(); if (c.state !== 'running') c.resume()
     s.buffer = this.fresh(this.taps); s.playbackRate.value = .97 + Math.random() * .1; a.gain.value = .55; s.connect(a).connect(c.destination); s.start(); return true
   }
+  /** The air of the place: a big hard-court stadium has its own. kind: 0 hard, 1 clay, 2 grass. */
+  court(kind = this.kind) { this.kind = kind; const A = this.airs || {}, own = kind === 0 && A.bedhard ? 'bedhard' : 'bed'; for (const k in A) A[k].gain.setTargetAtTime(k === own ? 1 : 0, this.ctx.currentTime, .8) }
   play(b, g = 1, { dur, rate = 1, wet = .4, at = 0 } = {}) {
     if (!this.ctx || g < .01) return
     const c = this.ctx, t = c.currentTime + at, s = c.createBufferSource(), a = c.createGain(); s.buffer = b; s.playbackRate.value = rate * (.97 + Math.random() * .06)
@@ -102,6 +104,8 @@ export class Sound {
     g *= (far ? .3 : 1) * .11; a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(g, t + .008); a.gain.setValueAtTime(g * .8, t + d * .7); a.gain.exponentialRampToValueAtTime(.0003, t + d + .02); p.pan.value = pan
     b.connect(a).connect(p); p.connect(this.out); p.connect(this.wet); j.start(t); j.stop(t + d + .03)
   }
+  /** Sliding on a hard court: rubber dragged, not only squealing. */
+  skid(g, pan, far) { const L = this.S?.['shoe/skid']; if (this.ctx && L) this.shot(this.fresh(L), g * (far ? .12 : .35), .9 + Math.random() * .25, pan, far ? .8 : .3, 8000) }
   /** Sliding: grit under a shoe on clay, a rubbing hush on grass. */
   slide(kind, g, pan, far, d = .38) {
     if (!this.ctx) return; const L = this.S?.['shoe/slideclay']; if (L) return this.shot(this.fresh(L), g * (far ? .16 : .55), (kind === 1 ? 1 : .85) * Math.min(1.25, Math.max(.8, .5 / d)), pan, far ? .8 : .25, kind === 1 ? 5000 + g * 8000 : 2800)
@@ -114,21 +118,21 @@ export class Sound {
   whoosh(p) { if (!this.ctx) return; const L = this.S?.swish; if (L) this.shot(this.fresh(L), .2 + .45 * p, .8 + .4 * p, 0, .15); else this.tick(500 + 700 * p, 1.6, .22 + .2 * p, .16); this.cloth(.4 + .6 * p) }
   /** Shirt and shorts brushing as the body turns or lands. Only yours: nobody hears it from across the court. */
   cloth(g) { const L = this.S?.cloth; if (this.ctx && L) this.shot(this.fresh(L), .22 * g, .95 + Math.random() * .2, 0, .05, 7000) }
-  /** A line judge's shout, from where the ball landed. False when there is no recording or the voices are off. */
-  shout(pan = 0) { const b = this.S?.['ump/out']?.[0]; if (!b || !this.voice || !this.ctx) return false; this.shot(b, 1, any([.92, 1, 1.07]), pan * .8, .7); return true }
+  /** A line judge's shout, from where the ball landed: 'out', or 'fault' for a serve. False when there is no recording or the voices are off. */
+  shout(pan = 0, what = 'out') { const L = this.S?.['ump/' + what]; if (!L || !this.voice || !this.ctx) return false; this.shot(this.fresh(L), 1, any([.92, 1, 1.07]), pan * .8, .7); return true }
   /** who: 0 you, 1 opponent. size 0..1. `error`: the point was handed over, not won. */
   point(who, size, error) {
     const love = who === 0 ? this.support : 1 - this.support, k = love ** 1.4
     const other = 1 - love
     // The favourite gets the roar; the other gets a polite ripple.
-    if (k > .06) { const d = 2.6 + size * 3.2 * k; const clap = this.S?.clap ? any(this.S.clap) : this.dense, roar = this.S?.cheer?.[0] || clap; this.play(clap, (error ? .45 : .9) * (.35 + .65 * size) * k * 1.2, { dur: d }); this.play(roar, (error ? .3 : 1) * (.25 + .75 * size) * k * 1.2, { wet: .7, at: .06, dur: d + 1 }); if (size > .6 && k > .4) this.play(roar, size * k * 1.1, { wet: .8, at: .5, rate: .93, dur: d + 1.4 }) }
+    if (k > .06) { const d = 2.6 + size * 3.2 * k; const clap = this.S?.clap ? this.fresh(this.S.clap) : this.dense, roar = this.roars(size) || clap; this.play(clap, (error ? .45 : .9) * (.35 + .65 * size) * k * 1.2, { dur: d }); this.play(roar, (error ? .3 : 1) * (.25 + .75 * size) * k * 1.2, { wet: .7, at: .06, dur: d + 1 }); if (size > .6 && k > .4) this.play(roar, size * k * 1.1, { wet: .8, at: .5, rate: .93, dur: d + 1.4 }) }
     if (this.S?.clap) this.play(any(this.S.clap), .1 + .12 * love, { dur: 2.6 + size, at: .1, rate: .97 }); else this.play(this.thin, .16 + .22 * love, { dur: 2.2 + size, at: .1 })
     if (other > .5) this.play(this.groan, (other - .4) * 1.5 * (.4 + size * .6), { wet: .7 })
     return Math.min(1, (error ? .4 : 1) * (.3 + size * .8) * k + .05)
   }
   /** A long standing ovation: recorded applause laid end to end in overlapping layers, so it swells, holds and dies away with no seam. Starting another lets the last one fade. */
   ovation(sec, size = 1) {
-    if (!this.ctx) return; const c = this.ctx, t0 = c.currentTime + .02, claps = this.S?.clap || [this.dense], roar = this.S?.cheer?.[0], all = c.createGain(), w = c.createGain(); this.settle(1.6)
+    if (!this.ctx) return; const c = this.ctx, t0 = c.currentTime + .02, claps = this.S?.clap || [this.dense], roar = this.roars(), all = c.createGain(), w = c.createGain(); this.settle(1.6)
     const g = all.gain; g.setValueAtTime(.0001, t0); g.linearRampToValueAtTime(size * .75, t0 + .9); g.linearRampToValueAtTime(size, t0 + 2.4); g.setValueAtTime(size, t0 + sec * .55); g.linearRampToValueAtTime(size * .5, t0 + sec * .8); g.linearRampToValueAtTime(.0001, t0 + sec)
     w.gain.value = .5; all.connect(this.out); all.connect(w).connect(this.wet); const src = []
     const lay = (b, at, vol, pan, rate) => {
@@ -136,18 +140,23 @@ export class Sound {
       a.gain.setValueAtTime(.0001, at); a.gain.linearRampToValueAtTime(vol, at + f); a.gain.setValueAtTime(vol, at + len - f); a.gain.linearRampToValueAtTime(.0001, at + len); s.connect(a).connect(p).connect(all); s.start(at); s.stop(at + len); src.push(s); return len - f * 1.3
     }
     for (const [i, pan] of [-.45, .4].entries()) for (let t = t0 + i * .7, n = i; t < t0 + sec; n++) t += lay(claps[n % claps.length], t, .8, pan, .95 + Math.random() * .09)
-    if (roar) for (let t = t0 + .1, n = 0; t < t0 + sec * .7; n++) t += lay(roar, t, n ? .3 : .75, n % 2 ? .25 : -.15, .95 + Math.random() * .08) + n * 1.5
+    if (roar) for (let t = t0 + .1, n = 0; t < t0 + sec * .7; n++) t += lay(n ? this.roars() : roar, t, n ? .3 : .75, n % 2 ? .25 : -.15, .95 + Math.random() * .08) + n * 1.5
     this.ov = { all, src }
   }
   /** Lets a running ovation fade. */
   settle(sec = 1) { const o = this.ov; if (!o) return; this.ov = null; const t = this.ctx.currentTime, g = o.all.gain; g.cancelAndHoldAtTime ? g.cancelAndHoldAtTime(t) : (g.cancelScheduledValues(t), g.setValueAtTime(g.value, t)); g.linearRampToValueAtTime(.0001, t + sec); for (const s of o.src) try { s.stop(t + sec + .05) } catch {} }
-  ooh(g) { this.play(this.gasp, g, { wet: .6 }) }
+  ooh(g) { const b = this.S?.ooh; if (b && Math.random() < .5) this.play(b[0], g * 1.6, { wet: .5, rate: .92 + Math.random() * .16 }); else this.play(this.gasp, g, { wet: .6 }) }
+  /** A roar for a big point: one of the recorded ones, the lesser cheer for lesser points. */
+  roars(size = 1) { const L = this.S?.roar; return L && Math.random() < .35 + size * .6 ? this.fresh(L) : this.S?.cheer?.[0] }
   /** Slow handclap that speeds up while a challenge is reviewed. */
-  build(sec) { for (let t = 0, g = .5; t < sec; g *= .93, t += g) this.play(this.dense, .5, { dur: .16, at: t, wet: .5 }) }
+  build(sec) { const L = this.S?.tap; for (let t = 0, g = .5; t < sec; g *= .93, t += g) { this.play(this.dense, L ? .3 : .5, { dur: .16, at: t, wet: .5 }); if (L) this.after(t, () => { this.shot(this.fresh(L), .5, .94 + Math.random() * .1, -.3, .6); this.shot(this.fresh(L), .25, .85 + Math.random() * .1, .5, .9) }) } }
+  after(t, f) { setTimeout(f, t * 1000) }
+  /** A player's shout after winning a big one. */
+  joy(who) { const b = this.S?.joy?.[0]; if (b && this.ctx && this.sex?.[who] === 'f') this.shot(b, who ? .45 : .7, .94 + Math.random() * .1, 0, who ? .9 : .5) }
   hush(on) { this.bed?.gain.setTargetAtTime(on ? .12 : .6, this.ctx.currentTime, .7) }
   /** Joins recorded pieces of an umpire's line over the stadium speakers. */
   async callOut(text, lang, end) {
-    const k = `${lang === 'fr' ? 'fr' : 'en'}-${this.umpire || 'm'}`, P = pieces(text, this.umpIx?.[k] || {}); if (!P || !this.ctx) return false
+    const k = `${lang === 'fr' ? 'fr' : 'en'}-${this.umpire || 'm'}`, have = this.umpIx?.[k] || {}, P = pieces(text, have)?.map(id => { const n = Math.random() * have[id] | 0; return n ? `${id}~${n + 1}` : id }); if (!P || !this.ctx) return false
     const c = this.ctx, B = await Promise.all(P.map(id => this.ump[k + id] ??= fetch(`sound/ump/${k}/${id}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)))).catch(() => null); if (!B) return false
     let t = 0; for (const b of B) { this.pa(b, t); t += b.duration + .06 } setTimeout(end, t * 1000 + 250); return true
   }

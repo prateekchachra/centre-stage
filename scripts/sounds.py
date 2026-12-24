@@ -48,4 +48,30 @@ for a in FIRST:
         if n in WHOLE: save(f'ump/en-m/{n}', say(*WHOLE[n]), .17); continue
         p, q = lvl(say(*FIRST[a], tail=.05)), lvl(say(*LAST[b])); g = int(.06 * SR); y = np.zeros(len(p) + len(q) + g); y[:len(p)] += p; y[len(p) + g:] += q; save(f'ump/en-m/{n}', y, .17)
 # line judges
-save('ump/out', say(242.27, 242.84, 'old', .05), .25)
+save('ump/out0', say(242.27, 242.84, 'old', .05), .25)
+
+# --- everything else in the Cincinnati match, 819358: heard from the stands of a hard court ---
+C = '819358'
+def far(t, d, lo=250, hi=7500, nr=12, pre=.012, tail=.08, snap=False, at=.4): return cut(C, t, d, lo, hi, pre=pre, tail=tail, af=f'highpass=f=200,afftdn=nr={nr}:nf=-40', snap=snap, at=at)
+# strokes across the court (far0-3 come from the first match)
+for i, t in enumerate([18.96, 44.94, 116.32, 148.87, 161.55, 164.26, 193.97, 235.11, 269.92, 293.44, 319.37, 362.19, 376.2, 387.48, 423.34, 453.36, 488.85, 544.8, 546.02, 550.0, 577.26, 578.58, 579.96, 622.28, 675.01, 677.82, 720.36, 747.74, 786.62, 789.51, 790.96, 792.42, 794.83, 797.78, 798.98, 800.34, 802.96]): save(f'far{i + 4}', ring(far(t, .16, tail=.05, pre=.002, snap=True), .09), .22, kbps='80k')
+# a player's grunts, and the line judge on missed serves
+for i, (t, d) in enumerate([(45.04, .3), (235.2, .34), (293.55, .34), (319.47, .34), (362.27, .3), (376.3, .32), (451.5, .36), (488.97, .36), (74.25, .4), (194.02, .45)]): save(f'gruntf{i + 6}', far(t, d, 420, 6500, 20, tail=.1), .17)
+for i, (t, d) in enumerate([(3.74, .3), (74.94, .3), (149.61, .32), (194.82, .4), (320.19, .32), (363.21, .34), (489.72, .32)]): save(f'ump/fault{i}', far(t, d, 300, 6500, 14, tail=.3), .24)
+for i, (t, d) in enumerate([(776.62, .06), (841.5, .07), (663.51, .09), (802.07, .06)]): save(f'shoe/squeak{i + 10}', far(t, d, 900, 9000, 16, pre=.01, tail=.06), .15)
+# the umpire's other words; ~2, ~3 are further takes of the same call
+for n, a, b in [('deuce', 429.52, 429.98), ('deuce~2', 750.93, 751.45), ('deuce~3', 271.78, 272.28), ('advantage', 244.64, 245.2), ('thirty-love', 589.02, 589.82)]: save(f'ump/en-m/{n}', say(a, b), .13)
+# the stands: big points, and polite ones. Each ends in a fade before anybody speaks
+def crowd(name, t, d, rms, tail=1.3): save(name, cut(C, t, d - tail, 140, 12000, pre=.08, tail=tail, snap=False), rms, kbps='80k')
+for i, (t, d) in enumerate([(679.4, 7.0), (804.5, 6.9), (454.4, 5.5), (391.0, 4.9), (168.5, 4.8), (623.5, 5.7)]): crowd(f'roar{i}', t, d, .11)
+for i, (t, d) in enumerate([(49.5, 4.6), (272.5, 4.8), (552.6, 5.0), (585.3, 3.6), (508.2, 3.8)]): crowd(f'clap{i + 3}', t, d, .15)
+crowd('ooh0', 583.9, 1.9, .16, .6)
+# a quiet stretch between points, joined end to start: the air of a hard-court stadium
+x = cut(C, 690.6, 17.6, 110, 9000, pre=.02, tail=.02, snap=False); k = 2 * SR; w = np.linspace(0, np.pi / 2, k); y = x[:-k].copy(); y[:k] = x[:k] * np.sin(w) + x[-k:] * np.cos(w); y *= .032 / np.sqrt((y ** 2).mean())
+subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-b:a', '64k', os.path.join(OUT, 'bedhard.mp3')], input=y.astype('<f4').tobytes(), check=True)
+# single words, a player's shout of joy, one person clapping in time, and two rough skids
+save('ump/en-m/game', say(506.95, 507.6), .13)
+for i, (a, b) in enumerate([(336.62, 337.05), (295.84, 296.2), (426.38, 426.72), (723.93, 724.35)]): save(f'ump/out{i + 1}', say(a, b), .22)
+save('joy0', far(748.42, 1.0, 350, 8000, 12, tail=.3), .18)
+for i, t in enumerate([341.23, 341.49, 341.76, 342.29, 342.55, 342.85]): save(f'tap{i}', ring(far(t, .1, 250, 9000, tail=.05, pre=.002, snap=True), .06), .2, kbps='80k')
+for i, (t, d) in enumerate([(608.72, .12), (119.86, .2)]): save(f'shoe/skid{i}', far(t, d, 400, 9000, 14, pre=.02, tail=.1), .15)

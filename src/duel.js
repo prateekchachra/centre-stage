@@ -58,8 +58,8 @@ export class Duel extends Game {
   fault() { this.tell('fault'); this.calledFault() }
   let() { this.tell('let'); this.calledLet() }
   calledFault() {
-    this.over(); this.hooks.call(this.tr('FAULT', 'FAUTE'), 'bad')
-    if (!this.second) return this.speak(this.tr('Fault. Second service.', 'Faute. Deuxième service.'), () => this.ready(true))
+    this.over(); this.hooks.call(this.tr('FAULT', 'FAUTE'), 'bad'); const shout = this.sound.shout(num(this.ball.x / 6, -1, 1), 'fault') === true
+    if (!this.second) { const say = this.tr('Fault. Second service.', 'Faute. Deuxième service.'), go = () => this.ready(true); if (!shout) return this.speak(say, go); this.hooks.umpire(say); return this.after(1.5, go) } // the line judge has said it all
     this.stats[this.server].df++; this.why = 'double'; this.award(1 - this.server, 'double')
   }
   calledLet() { this.over(); this.hooks.call('LET', 'soft'); const s = this.second; this.speak(s ? this.tr('Let. Second service.', 'Let. Deuxième service.') : this.tr('Let. First service.', 'Let. Premier service.'), () => this.ready(s)) }

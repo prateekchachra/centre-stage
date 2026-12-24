@@ -94,7 +94,7 @@ const marks = new Marks(scene), lastSq = [0, 0]
   if (kind === 'land') { marks.print(e.x, e.z, e.yaw, e.right, g); if (screen === 'play') { sound.step(k, g, pan, i); if (!i && g > .62) sound.cloth(g) } if (k === 1 && g > .6) puff(e.x, e.z, 4, .5) }
   else { marks.slide(e.ax, e.az, e.x, e.z, e.v); if (k === 1) puff(e.x, e.z, 3, .8, a.vx, a.vz) }
   const sq = kind === 'land' ? e.turn > 13 && e.speed > .8 : e.first
-  if (sq && T - lastSq[i] > .28 && screen === 'play') { lastSq[i] = T; k === 0 ? sound.squeak(Math.min(1, .4 + e.turn * .025), pan, i) : kind === 'slide' && sound.slide(k, Math.min(1, .35 + e.v * .16), pan, i, .25 + Math.min(.35, e.v * .07)) }
+  if (sq && T - lastSq[i] > .28 && screen === 'play') { lastSq[i] = T; k === 0 ? (kind === 'slide' && sound.skid(Math.min(1, .35 + e.v * .16), pan, i), sound.squeak(Math.min(1, .4 + e.turn * .025), pan, i)) : kind === 'slide' && sound.slide(k, Math.min(1, .35 + e.v * .16), pan, i, .25 + Math.min(.35, e.v * .07)) }
 })
 const ring = new THREE.Mesh(new THREE.RingGeometry(.91, 1, 64), new THREE.MeshBasicMaterial({ color: '#d8f24a', transparent: true, depthTest: false, side: THREE.DoubleSide })); ring.renderOrder = 9; ring.visible = false; scene.add(ring)
 // the three places a serve can go: wide, at the body, down the T. The one your arm picked stays lit for a moment.
@@ -116,7 +116,7 @@ async function loadSlam(id, session = store.session) {
   body.classList.add('busy'); $('#loadmsg').textContent = `Walking into ${SLAMS.find(s => s.id === id).arena}…`
   await new Promise(r => setTimeout(r, 60))
   if (venue) { scene.remove(venue.root); free(venue.root); venue.env.dispose() }
-  slam = atSession(SLAMS.find(s => s.id === id), session); store.session = session; venue = buildStadium(slam, gl); scene.add(venue.root); await surfacesReady(); for (const n of ['hard', 'clay', 'grass'].slice(slam.kind, slam.kind + 1).flatMap(k => [k + '_n', k + '_c']).concat('knit_n', 'weave_n', 'terry_n', 'skin_n', 'concrete_n', 'concrete_c', 'felt_n')) gl.initTexture(surf(n).value)
+  slam = atSession(SLAMS.find(s => s.id === id), session); store.session = session; if (sound.ctx) sound.court(slam.kind); else sound.kind = slam.kind; venue = buildStadium(slam, gl); scene.add(venue.root); await surfacesReady(); for (const n of ['hard', 'clay', 'grass'].slice(slam.kind, slam.kind + 1).flatMap(k => [k + '_n', k + '_c']).concat('knit_n', 'weave_n', 'terry_n', 'skin_n', 'concrete_n', 'concrete_c', 'felt_n')) gl.initTexture(surf(n).value)
   scene.environment = venue.env; scene.environmentIntensity = slam.env; scene.fog = new THREE.FogExp2(slam.sky.horizon, slam.haze); gl.toneMappingExposure = slam.exposure
   bloom.strength = slam.sky.night ? .3 : .12; bloom.threshold = slam.sky.night ? 1.4 : 1.5; grade.uniforms.tint.value.set(...slam.grade); grade.uniforms.split.value = slam.split || 0; glow.u.air.value = slam.air || 0; glow.u.glare.value = slam.glare || 0
   document.documentElement.style.setProperty('--a', slam.accent)

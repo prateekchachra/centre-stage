@@ -427,8 +427,8 @@ export class Game {
   }
   over() { this.phase = 'over'; this.rec = null; this.pending = null; this.plan = [null, null]; this.A.forEach(a => a.go(a.x + a.vx * .3, a.z + a.vz * .3)) }
   fault() {
-    this.over(); this.hooks.call(this.tr('FAULT', 'FAUTE'), 'bad')
-    if (!this.second) return this.speak(this.tr('Fault. Second service.', 'Faute. Deuxième service.'), () => this.ready(true))
+    this.over(); this.hooks.call(this.tr('FAULT', 'FAUTE'), 'bad'); const shout = this.sound.shout(clamp(this.ball.x / 6, -1, 1), 'fault') === true
+    if (!this.second) { const say = this.tr('Fault. Second service.', 'Faute. Deuxième service.'), go = () => this.ready(true); if (!shout) return this.speak(say, go); this.hooks.umpire(say); return this.after(1.5, go) } // the line judge has said it all
     this.stats[this.server].df++; this.finish(1 - this.server, 'double')
   }
   finish(w, why) {
@@ -466,7 +466,7 @@ export class Game {
     this.phase = 'over'; this.hooks.prompt(null)
     const big = this.score.matchPoint(w), st = this.stats[w]; st.pts++; if (why === 'ace') st.aces++; if (why === 'winner') st.win++
     const res = this.score.point(w), size = clamp(.35 + this.rally * .05 + (why === 'ace' || why === 'winner' ? .25 : 0) + (res.game ? .3 : 0) + (big ? 1 : 0), 0, 1)
-    this.sound.hush(false); this.cheer = this.sound.point(w, size, why === 'double' || why === 'net' || why === 'out')
+    this.sound.hush(false); this.cheer = this.sound.point(w, size, why === 'double' || why === 'net' || why === 'out'); if (size > .55 && why !== 'double' && random() < .6) this.after(.35, () => this.sound.joy(w))
     this.A[w].mood = size; this.A[1 - w].mood = -size
     const T = { ace: 'ACE', winner: this.tr('WINNER', 'GAGNANT'), double: this.tr('DOUBLE FAULT', 'DOUBLE FAUTE') }[why]; if (T) this.hooks.call(T, w ? 'bad' : 'good')
     const wait = this.hooks.point?.({ w, why, shot: this.lastShot, rally: this.rally, kmh: this.lastKmh || 0, big, match: res.match, game: res.game }) || 0 // the umpire lets the commentator finish
