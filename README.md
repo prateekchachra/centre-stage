@@ -36,6 +36,10 @@ three.js for the scene, MediaPipe for body and face tracking, Blender for the pe
 - `scripts/shoes.py` makes the shoe sounds for each court.
 - `scripts/voices.mjs` records the umpires once with ElevenLabs. Put `ELEVENLABS_API_KEY=...` in `.env.local`, then run `node scripts/voices.mjs`. Without recordings the umpire uses your computer's voice.
 
+## Publishing
+
+Every push to `main` is built and published by Vercel at https://centercourt-tennis.vercel.app.
+
 ## Credits
 
 - People, skins and hair: [MakeHuman](http://www.makehumancommunity.org/) system assets, CC0.
