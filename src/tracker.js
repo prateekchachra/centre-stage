@@ -2,6 +2,8 @@
 import { FilesetResolver, PoseLandmarker, FaceLandmarker } from '@mediapipe/tasks-vision'
 import * as THREE from 'three'
 import { SwingReader } from './swing.js'
+import { Steady, retarget } from './follow.js'
+export { retarget }
 const POSE = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task'
 const LITE = POSE.replaceAll('_full', '_lite') // for computers that cannot keep up with the full one
 const FACE = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
@@ -14,14 +16,6 @@ const worker = (model = POSE, on = 'CPU') => new Promise((ok, no) => {
 })
 const LINKS = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]]
 
-/** One Euro filter: heavy smoothing while you are still, almost none in a full swing. */
-export class Steady {
-  constructor(min = 1.1, beta = 5) { this.min = min; this.beta = beta; this.x = null }
-  feed(t, pts) {
-    const dt = Math.min(.2, Math.max(.005, t - (this.t ?? t - .033))), k = f => 1 / (1 + 1 / (6.283 * f * dt)); if (!this.x || t - this.t > .5) { this.x = pts.map(p => ({ ...p, d: 0 })); this.t = t; return this.x } this.t = t
-    return this.x = pts.map((p, i) => { const o = this.x[i], v = Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z) / dt, d = o.d + (v - o.d) * k(1.5), leg = i > 22, a = k(this.min * (leg ? .7 : 1) + this.beta * Math.max(0, d - .25) * (leg ? .6 : 1)); return { x: o.x + (p.x - o.x) * a, y: o.y + (p.y - o.y) * a, z: o.z + (p.z - o.z) * a * (.55 + .45 * Math.min(1, d)), visibility: p.visibility, d } })
-  }
-}
 export const MODELS = { POSE, LITE }
 export class Tracker {
   constructor(canvas) { this.canvas = canvas; this.video = document.createElement('video'); this.video.muted = true; this.video.playsInline = true; this.reader = new SwingReader(); this.track = null; this.want = null; this.steady = new Steady(); this.onSwing = null; this.ms = 0; this.lag = 0; this.rate = 0 }
@@ -72,30 +66,13 @@ export class Tracker {
     this.live = this.reader.live
     if (ctx) {
       ctx.lineWidth = 3; ctx.lineCap = 'round'
-      const q = i => [(1 - lm[i].x) * W, lm[i].y * H]
+      const at = (this.drawn ??= new Steady()).feed(t, lm.map(p => ({ ...p, x: p.x * 2, y: p.y * 2, z: 0 }))), q = i => [(1 - at[i].x / 2) * W, at[i].y / 2 * H] // the lines over your picture are steadied too
       for (const [a, b] of LINKS) if (lm[a].visibility > .4 && lm[b].visibility > .4) { const hot = (this.reader.lefty ? [13, 15] : [14, 16]).includes(b); ctx.strokeStyle = hot ? '#d8f24a' : 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(...q(a)); ctx.lineTo(...q(b)); ctx.stroke() }
     }
-    this.track = this.live ? retarget(this.steady.feed(t, wl), this.reader.lefty) : null; if (this.track) { this.track.air = this.live.air; this.track.sway = this.live.lean; this.track.dip = this.live.dip; this.track.landed = this.live.landed }
+    this.track = this.live ? retarget(this.steady.feed(t, wl), this.reader.lefty) : null; if (this.track) { this.track.air = this.live.air; this.track.sway = this.live.lean; this.track.dip = this.live.dip; this.track.landed = this.live.landed; this.track.t = t }
     if (ev) this.onSwing?.(ev)
   }
 }
-/** World landmarks -> limb directions in the avatar's space (right +x, up +y, forward -z). */
-export function retarget(w, lefty) {
-  const m = lefty ? 1 : -1, p = i => V(w[i].x * m, -w[i].y, w[i].z)
-  const I = lefty ? { shR: 11, shL: 12, elR: 13, elL: 14, wrR: 15, wrL: 16, hiR: 23, hiL: 24, knR: 25, knL: 26, anR: 27, anL: 28 } : { shR: 12, shL: 11, elR: 14, elL: 13, wrR: 16, wrL: 15, hiR: 24, hiL: 23, knR: 26, knL: 25, anR: 28, anL: 27 }
-  const J = Object.fromEntries(Object.entries(I).map(([k, i]) => [k, p(i)])), dir = (a, b) => J[b].clone().sub(J[a]).normalize()
-  const sh = J.shR.clone().sub(J.shL), up = J.shR.clone().add(J.shL).sub(J.hiR).sub(J.hiL).normalize(), hp = J.hiR.clone().sub(J.hiL)
-  const vis = i => w[i].visibility ?? 1, legs = [I.knR, I.knL, I.anR, I.anL].every(i => vis(i) > .55)
-  // the knuckle line, little finger to index, is the way the handle points
-  const k = lefty ? [15, 17, 19] : [16, 18, 20], grip = p(k[2]).sub(p(k[1])), sure = Math.min(vis(k[1]), vis(k[2])) > .5 && grip.length() > .02
-  const cl = (v, a) => Math.max(-a, Math.min(a, v))
-  return {
-    uaR: dir('shR', 'elR'), faR: dir('elR', 'wrR'), uaL: dir('shL', 'elL'), faL: dir('elL', 'wrL'),
-    thR: dir('hiR', 'knR'), snR: dir('knR', 'anR'), thL: dir('hiL', 'knL'), snL: dir('knL', 'anL'),
-    yaw: cl(Math.atan2(sh.z, sh.x), 1.5), hipYaw: cl(Math.atan2(hp.z, hp.x), 1.2), pitch: cl(Math.atan2(-up.z, up.y) * .6 + .04, .5), roll: cl(Math.atan2(up.x, up.y), .5), legs, grip: sure ? grip.normalize() : null, hands: J.wrR.distanceTo(J.wrL),
-  }
-}
-
 // ---- face capture ---------------------------------------------------------------------------
 let faceLm
 export async function captureFace(src, sw, sh) {

@@ -45,10 +45,10 @@ export function pose(kind, t, { tempo = 1, big = 1 } = {}) {
   return { ...R0(), R: g(R, RD.R), L: g(L, RD.L), turn: turn * big, low: .06 }
 }
 /** What the body tracker would report. dist: metres to the camera. shake: metres of jitter. */
-export function shoot(p, { dist = 2.2, shake = .006, rnd = Math.random, lefty = false, feet = true, cut = 1 } = {}) {
+export function shoot(p, { dist = 2.2, shake = .006, rnd = Math.random, lefty = false, feet = true, cut = 1, depth = .8 } = {}) {
   const f = lefty ? -1 : 1, lm = Array.from({ length: 33 }, () => ({ x: .5, y: .5, z: 0, visibility: 1 })), g = () => (rnd() + rnd() + rnd() - 1.5) * 1.15
   const tip = Math.asin(min(1, p.lean / .5)), hip = .95 - p.low + p.air, top = hip + .5 * cos(tip), c = cos(p.turn), n = sin(p.turn), wide = (w, y, z) => [w * c, y, z + w * n]
-  const at = (i, [x, y, z], k = 1) => { const d = dist - p.z - z, j = shake * k; lm[lefty && i > 10 ? (i % 2 ? i + 1 : i - 1) : i] = { x: .5 - ((x + p.x) * f + g() * j) / d * .83, y: .5 - (y + g() * j - 1.12) / d * 1.107, z: -(z * .8 + g() * j * 3) / d * .83, visibility: 1 } }
+  const at = (i, [x, y, z], k = 1) => { const d = dist - p.z - z, j = shake * k; lm[lefty && i > 10 ? (i % 2 ? i + 1 : i - 1) : i] = { x: .5 - ((x + p.x) * f + g() * j) / d * .83, y: .5 - (y + g() * j - 1.12) / d * 1.107, z: -(z * depth + g() * j * 3) / d * .83, visibility: 1 } }
   at(0, [0, top + .22, p.lean + .08]); at(12, wide(.185, top, p.lean)); at(11, wide(-.185, top, p.lean)); at(24, wide(.13, hip, 0)); at(23, wide(-.13, hip, 0))
   const hand = (h, sh, el, wr) => { const w = [h[0], top + h[1], p.lean + h[2]], s = [sh * c, top, p.lean + sh * n]; at(el, s.map((v, i) => (v + w[i]) / 2 - (i === 1 ? .09 : 0))); at(wr, w, 1.4) }; hand(p.R, .185, 14, 16); hand(p.L, -.185, 13, 15)
   for (const [i, x] of [[26, .16], [25, -.16]]) at(i, [x, hip * .52, .06]); for (const [i, x] of [[28, .2], [27, -.2]]) { at(i, [x, .08 + p.air, 0]); if (!feet) lm[i].visibility = .1 }
