@@ -174,5 +174,5 @@ const MIDDLE = 0.13, SPREAD = 0.25 // a serve hit straight still finishes a litt
 /** Three ways to hit: 1 across the body, 0 the middle, -1 out to the racquet's side. null when the camera could not tell. */
 export const lane = aim => aim == null ? null : aim > 0.4 ? 1 : aim < -0.4 ? -1 : 0
 /** What the path of the hand does to the ball: softly down is a drop shot, firmly down through it cuts, up the back of it brushes, level drives. */
-export const shotOf = (rise, power) => rise < -0.3 && power < 0.37 ? 'drop' : rise < -0.34 ? 'slice' : rise > 0.84 && power < 0.5 ? 'lob' : rise > 0.3 ? 'topspin' : 'drive'
+export const shotOf = (rise, power) => rise < -0.3 && power < 0.37 || rise < -0.16 && power < 0.3 ? 'drop' : rise < -0.34 ? 'slice' : rise > 0.84 && power < 0.5 ? 'lob' : rise > 0.3 ? 'topspin' : 'drive'
 export const powerOf = v => Math.min(1, Math.max(0.15, 0.2 + (v - 2.1) / 6.5))

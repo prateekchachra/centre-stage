@@ -177,12 +177,16 @@ vRt=rt*flip; vFw=toC; vH=at9.y-(both?bob*sat.w:0.); vPat=fract(sd*17.3); cS=cShi
  { float into = saturate( dot( - geometryViewDir, directLight.direction ) ); float edge9 = pow( 1. - gRound, 1.5 ), up9 = .45 + .55 * saturate( geometryNormal.y * 1.4 + .2 ); into *= into; reflectedLight.directDiffuse += directLight.color * into * edge9 * ( .5 + .9 * into * up9 ) * mix( mix( material.diffuseColor, vec3( 1., .93, .8 ), .4 ), vec3( 1., .55, .3 ), gSkin * .8 ); } // hair and shoulders edged with light when the sun is behind them`))
       .replace('#include <common>', `#include <common>
 varying vec2 vQ; varying vec4 vCell; varying float vMix,vPat,vH,vYaw; varying vec4 vBoth,vSat; varying vec3 vRt,vFw; varying vec3 cS,cK,cP,cH,cA; uniform sampler2D tM,tN; uniform float uDim; vec4 nT; float gRound=1.,gSkin=0.; varying float vFl;
-vec2 vQ9; vec4 cell(sampler2D t,vec2 c,vec2 dx,vec2 dy){ vec2 q=clamp(vQ9,.012,.988); return textureGrad(t,(c+q)/vec2(${COLS}.,${ROWS}.),dx,dy); }`)
+vec2 vQ9; vec4 cell(sampler2D t,vec2 c,vec2 dx,vec2 dy){ vec2 q=clamp(vQ9,.012,.988); return textureGrad(t,(c+q)/vec2(${COLS}.,${ROWS}.),dx,dy); }
+void look9(vec4 cc,float mx,vec2 q,vec2 dx,vec2 dy,out vec4 m,out vec4 n){ m=n=vec4(0.); if(q.x<0.||q.x>1.||q.y<0.||q.y>1.) return; vQ9=q;
+ float w=vYaw; vec2 s=vec2(w<.5?0.:1.,0.); m=mix(cell(tM,cc.xy+s,dx,dy),cell(tM,cc.zw+s,dx,dy),mx); n=mix(cell(tN,cc.xy+s,dx,dy),cell(tN,cc.zw+s,dx,dy),mx);
+ if(w>.002&&w<.998){ s.x=1.-s.x; w=w<.5?w:1.-w; m=mix(m,mix(cell(tM,cc.xy+s,dx,dy),cell(tM,cc.zw+s,dx,dy),mx),w); n=mix(n,mix(cell(tN,cc.xy+s,dx,dy),cell(tN,cc.zw+s,dx,dy),mx),w); } } // between two angles, a true blend: no dots`)
       .replace('#include <color_fragment>', `
-vec2 sc=vec2(${COLS}.,${ROWS}.); vec2 dx=dFdx(vQ)/sc*.72, dy=dFdy(vQ)/sc*.72; vQ9=vQ; vec4 cc=vCell; float mx=vMix, dot9=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-if(vBoth.w>=0.&&vBoth.w<=1.){ bool su=fract(dot9*7.31+.37)<vBoth.w; vec3 R=su?vec3(${STAND.map(v => v.toFixed(2)).join(',')}):vec3(${SIT.map(v => v.toFixed(2)).join(',')}); vQ9=vec2(vBoth.x/R.x+.5,(vBoth.y-(su?vBoth.z:0.)-R.z)/R.y); if(!su){ cc=vec4(vSat.w,vSat.x,vSat.w,vSat.y); mx=vSat.z; } if(vQ9.x<0.||vQ9.x>1.||vQ9.y<0.||vQ9.y>1.) discard; }
-vec2 yw=vec2(step(dot9,vYaw),0.); // from one angle to the next dot by dot, so nobody ever jumps
-vec4 mk=mix(cell(tM,cc.xy+yw,dx,dy),cell(tM,cc.zw+yw,dx,dy),mx); nT=mix(cell(tN,cc.xy+yw,dx,dy),cell(tN,cc.zw+yw,dx,dy),mx);
+vec2 sc=vec2(${COLS}.,${ROWS}.); vec2 dx=dFdx(vQ)/sc*.72, dy=dFdy(vQ)/sc*.72; vec4 mk;
+if(vBoth.w>=0.&&vBoth.w<=1.){ // getting up: the seated picture melts into the standing one
+ vec3 A9=vec3(${SIT.map(v => v.toFixed(2)).join(',')}), B9=vec3(${STAND.map(v => v.toFixed(2)).join(',')}); vec4 m1,n1,m2,n2;
+ look9(vec4(vSat.w,vSat.x,vSat.w,vSat.y),vSat.z,vec2(vBoth.x/A9.x+.5,(vBoth.y-A9.z)/A9.y),dx,dy,m1,n1); look9(vCell,vMix,vec2(vBoth.x/B9.x+.5,(vBoth.y-vBoth.z-B9.z)/B9.y),dx,dy,m2,n2); mk=mix(m1,m2,vBoth.w); nT=mix(n1,n2,vBoth.w); }
+else look9(vCell,vMix,vQ,dx,dy,mk,nT);
 float al=mk.a; if(al<.12) discard; mk/=al; nT/=al; 
 float pat=nT.a;
 vec3 sh=mix(cS,cA,pat); float ot=max(0.,1.-mk.r-mk.g-mk.b);
@@ -194,7 +198,7 @@ gSkin=clamp(mk.g*1.2-.1,0.,1.); vec3 col=(sh*mk.r+cK*mk.g+cP*mk.b+cH*ot)*nT.b*1.
 #endif
  reflectedLight.indirectDiffuse=id; }`)
   }
-  m.customProgramCacheKey = () => 'crowd7' + night
+  m.customProgramCacheKey = () => 'crowd8' + night
   return m
 }
 

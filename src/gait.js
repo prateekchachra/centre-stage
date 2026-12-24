@@ -9,7 +9,7 @@ const out = (x, z, a) => [x * cos(a) - z * sin(a), z * cos(a) + x * sin(a)] // b
 
 /** Speed to aim for: no faster than the ball demands, and always able to stop. */
 export function pace(d, left, top) {
-  if (left == null) return { v: min(top * .62, 2 + d * 1.6), a: 13 }
+  if (left == null) return { v: min(top * .62, 1.7 + d * 1.1), a: 10 }
   const A = 12, L = max(.02, left), q = L * L - 2 * d / A, v = q > 0 ? A * (L - sqrt(q)) : 99
   return v < top * .8 ? { v: max(v * 1.12, .9), a: A * 1.25 } : { v: top, a: 25 }
 }
@@ -32,12 +32,12 @@ export class Gait {
   /** s: { x, z, vx, vz, left: metres still to go, walk, stance: {R:[x,z,yaw],L}, plan: {t, R:[[t0,t1,x,z,yaw,lift,slide]], L}, split, low } */
   step(dt, now) {
     const s = Object.assign(this.s ??= {}, now) // steps in flight keep aiming at the live position
-    const sp = hypot(s.vx, s.vz), F = this.f, ang = atan2(s.vx, -s.vz), wk = this.walk += ((s.walk ? 1 : 0) - this.walk) * (1 - exp(-dt * 6)), rn = this.run = ss(s.back ? 3.9 : 2.5, s.back ? 5.4 : 4.2, sp) * (1 - wk)
+    const sp = hypot(s.vx, s.vz), F = this.f, ang = atan2(s.vx, -s.vz), wk = this.walk += ((s.walk ? 1 : 0) - this.walk) * (1 - exp(-dt * 6)), rn = this.run = ss(s.back ? 3 : 2.5, s.back ? 4.3 : 4, sp) * (1 - wk) // pulled wide you turn and run back, and only the last couple of steps are side steps
     // where the hips point: along the path when walking or sprinting, at the net when shuffling
-    let to = wk > .5 ? (sp > .3 && s.left > .22 ? ang : s.left > .22 && this.go ? this.turn.x : s.face || 0) : clamp(ang, -1.4, 1.4) * rn * (s.plan && s.plan.t > -.6 ? 0 : 1); to += Math.round((this.turn.x - to) / (2 * PI)) * 2 * PI
-    const T0 = spring(this.turn, to, wk > .5 ? 5.5 : 9, dt); spring(this.body, wk > .5 ? T0 : T0 * .5, 11, dt)
+    let to = wk > .5 ? (sp > .3 && s.left > .22 ? ang : s.left > .22 && this.go ? this.turn.x : s.face || 0) : clamp(ang, -1.4, 1.4) * (s.back ? .6 : 1) * rn * (s.plan && s.plan.t > -.6 ? 0 : 1); to += Math.round((this.turn.x - to) / (2 * PI)) * 2 * PI
+    const T0 = spring(this.turn, to, wk > .5 ? 5.5 : s.back ? 12 : 10, dt); spring(this.body, wk > .5 ? T0 : T0 * .5, 11, dt)
     if (abs(T0) > PI) { const w = sign(T0) * 2 * PI; this.turn.x -= w; this.body.x -= w } const turn = this.turn.x
-    const T = this.T = mix(mix((s.calm ? .74 : .44) + .02 * sp, .54, rn), clamp(1.4 - .25 * sp, .9, 1.25), wk), duty = this.duty = mix(mix(.56, clamp(.95 / (max(1, sp) * T), .3, .5), rn), .58, wk)
+    const T = this.T = mix(mix(s.calm ? .74 + .02 * sp : clamp(1.05 / max(.1, sp), .34, .46), clamp(.62 - .025 * sp, .46, .54), rn), clamp(1.4 - .25 * sp, .9, 1.25), wk), duty = this.duty = mix(mix(clamp(.5 / (max(.1, sp) * T), .4, .56), clamp(.78 / (max(1, sp) * T), .28, .5), rn), .58, wk) // a planted foot is left again before the body has gone half a metre past it
     const perp = abs(s.vx * cos(turn) + s.vz * sin(turn)), wide = mix(mix(max(.17, (perp * T / 2 + .1) / 2), .055, rn), .08, wk), still = sp < .28 && s.left < .12
     const spot = f => s.stance && still ? [s.x + s.stance[f.n][0], s.z + s.stance[f.n][1], s.stance[f.n][2]] : (() => { const w = still ? (wk > .5 ? .13 : s.calm ? .2 : .185) : wide + (s.calm ? .07 : 0), [a, b] = out(f.m * w, still ? f.m * .03 : 0, turn); return [s.x + a, s.z + b, turn + f.m * (still ? .28 : mix(.12, .02, rn))] })()
     this.spot = spot; this.sp = sp
@@ -46,7 +46,7 @@ export class Gait {
     if (s.split && this.hop < 0) { this.hop = 0; for (const n of 'RL') this.lift(F[n], HOP.air, f => { const r = f.sw.dur * (1 - f.sw.k); return [s.x + s.vx * r + f.m * .3, s.z + s.vz * r + .02, f.m * .34] }, null, .015) }
     if (this.hop >= 0) { this.hop += dt; if (this.hop > HOP.air + .02) { this.hop = -1; this.go = false } }
     // set off with the foot nearest to where you are going
-    const moving = !still && (sp > .28 || s.left > .1); if (!s.walk || !moving) this.n = 0; if (moving && !this.go && this.hop < 0) { const v = max(.01, sp), on = f => (f.x - s.x) * s.vx / v + (f.z - s.z) * s.vz / v, lead = s.walk ? (on(F.R) < on(F.L) ? 0 : .5) : (s.vx || 0) * cos(turn) + (s.vz || 0) * sin(turn) > 0 ? 0 : .5; this.c = (duty - lead + 1.001) % 1 } this.go = moving
+    const moving = !still && (sp > .28 || s.left > .1); if (!s.walk || !moving) this.n = 0; if (moving && !this.go && this.hop < 0) { const v = max(.01, sp), on = f => (f.x - s.x) * s.vx / v + (f.z - s.z) * s.vz / v, lead = s.walk ? (on(F.R) < on(F.L) ? 0 : .5) : (s.vx || 0) * cos(turn) + (s.vz || 0) * sin(turn) > 0 ? 0 : .5; this.c = (duty - lead + 1.001) % 1; this.first = !s.walk && !s.plan && !s.calm && abs(s.vx) > abs(s.vz) ? (lead ? 'L' : 'R') : null } this.go = moving; if (!moving || s.plan || sp > 3.4) this.first = null // the foot on the side you are going to steps out first
     this.c = (this.c + dt / T) % 1
     // waiting for the ball the feet never go dead: small quick steps on the spot, one shoe always down
     if (s.busy && still && !s.plan && this.hop < 0) { this.tap = (this.tap ?? .3) - dt; if (this.tap <= 0 && !F.R.sw && !F.L.sw) { const i = this.taps = (this.taps || 0) + 1, f = F[i % 2 ? 'R' : 'L'], w = [.16, .17, .195, .18][i % 4]; this.tap = .27 + .1 * sin(i * 2.4); this.lift(f, .19, () => { const [a, b] = out(f.m * w, .03 * sin(i * 1.7), turn); return [s.x + a, s.z + b, turn + f.m * .26] }, null, .035) } } else this.tap = .3
@@ -61,8 +61,13 @@ export class Gait {
         const p = spot(f), err = hypot(p[0] - f.x, p[1] - f.z) + abs(p[2] - f.yaw) * .12, due = u >= duty && u < .93, free = !o.sw || rn > .3 || wk < .5 && o.sw.k > .7
         // side-stepping, the leading foot reaches out first: the other one waits while it is behind the body
         const shuf = s.back && rn < .3 && wk < .5 && abs(s.vx) > 1.2 && abs(s.vx) > abs(s.vz), leads = shuf && f.m * s.vx > 0, lag = (s.x - (leads ? f : o).x) * sign(s.vx)
-        f.on = (f.on || 0) + dt; if (!(shuf && !leads && !o.sw && lag > -.02) && !held && (free || far > .6 && wk < .5) && f.on > .09 && ((due && (moving || err > .12)) || moving && far > mix(mix(leads && lag > .1 ? .1 : .5, .66, rn), .56, wk))) { f.plan = null; this.lift(f, max(mix(.15, .26, rn), (due ? 1 - u : 1 - duty) * T * (s.walk && (this.n = (this.n || 0) + 1) < 3 ? .72 : 1)), () => {
-          const r = f.sw.dur * (1 - f.sw.k), h = r + (f.sw.ahead ??= this.go ? this.duty * this.T * mix(mix(.5, .34, rn), .42, wk) : 0), q = this.spot(f), k = min(1, (s.left + .06) / max(.01, this.sp * h)); const bx = s.x + s.vx * r * k, X = bx + clamp(q[0] + s.vx * h * k - bx, -.68, .68), side = (1 - ss(.2, .8, rn)) * (1 - ss(.2, .6, wk)), gap = .24 - f.m * (X - o.x); return [X + (gap > 0 && !(s.stance && !moving) ? f.m * gap * side : 0), q[1] + s.vz * h * k, q[2]] // side steps push off a wide base: the shoes never meet
+        // whichever foot the body is leaving behind steps next, whatever the beat says
+        const back = q => moving && wk < .5 ? ((s.x - q.x) * s.vx + (s.z - q.z) * s.vz) / max(.01, sp) : 0, bh = back(f), late = !held && bh > mix(.32, .4, rn) && (o.sw ? o.sw.k > .45 && bh > .42 || bh > .56 : bh >= back(o))
+        const first = this.first === n && moving && (!o.sw || o.sw.k > .4), wait = this.first && !first; if (first) this.first = null
+        if (late || first) this.c = (duty - ph + 1.001) % 1
+        f.on = (f.on || 0) + dt; if (!wait && (first || late && f.on > .05 || !(shuf && !leads && !o.sw && lag > -.02) && !held && (free || far > .6 && wk < .5) && f.on > .09 && ((due && (moving || err > .12)) || moving && far > mix(mix(leads && lag > .1 ? .1 : .5, .66, rn), .56, wk)))) { f.plan = null; this.lift(f, late || first ? mix(.16, .21, rn) : max(mix(.15, .23, rn), (due ? 1 - u : 1 - duty) * T * (s.walk && (this.n = (this.n || 0) + 1) < 3 ? .72 : 1)), () => {
+          const r = f.sw.dur * (1 - f.sw.k), h = r + (f.sw.ahead ??= this.go ? this.duty * this.T * mix(mix(.5, .34, rn), .42, wk) : 0), q = this.spot(f), k = min(1, (s.left + .06) / max(.01, this.sp * h)); const bx = s.x + s.vx * r * k, X = bx + clamp(q[0] + s.vx * h * k - bx, -.68, .68), side = (1 - ss(.2, .8, rn)) * (1 - ss(.2, .6, wk)), gap = .24 - f.m * (X - o.x); const brace = f.sw.brace ??= wk < .5 && !s.calm && f.m * s.vx > 0 ? .17 * ss(1, .35, s.left) * ss(1.2, 2.8, this.sp) : 0 // the last step lands wide and stops you
+          return [X + f.m * brace + (gap > 0 && !(s.stance && !moving) ? f.m * gap * side : 0), q[1] + s.vz * h * k, q[2]] // side steps push off a wide base: the shoes never meet
         }, null, mix(mix(.045 + .012 * min(4, sp), .36, rn), .05, wk)) }
       }
       const amp = mix(mix(.35, 1, rn), .95, wk) * (moving ? 1 : .3)
@@ -82,9 +87,9 @@ export class Gait {
     }
     // how far the right foot leads the left, along the way we face: drives hips, shoulders and arms
     this.g = clamp(((F.R.x - F.L.x) * sin(turn) - (F.R.z - F.L.z) * cos(turn)) / .85, -1, 1) * max(rn, wk) * ss(.2, 1, sp)
-    const beat = cos(4 * PI * (this.c - duty / 2)), act = ss(.2, 1, sp); let hip = mix(mix(.855, .885, rn), .955, wk) - (s.low || 0) + act * (rn * -.032 * beat + wk * .014 * beat + (1 - rn) * (1 - wk) * -.012 * beat)
+    const beat = cos(4 * PI * (this.c - duty / 2)), act = ss(.2, 1, sp); let hip = mix(mix(.855, .885, rn), .981, wk) - (s.low || 0) + act * (rn * -.032 * beat + wk * .016 * beat + (1 - rn) * (1 - wk) * -.012 * beat)
     // the hips can only be as high as both planted legs allow
-    for (const n of 'RL') if (!F[n].sw) { const f = F[n], m = f.m, [hx, hz] = out(m * .09, 0, turn), [fw, up] = roll(f.toe), d = hypot(f.x + sin(f.yaw) * fw - s.x - hx - (s.hx || 0), f.z - cos(f.yaw) * fw - s.z - hz - (s.hz || 0)); hip = min(hip, sqrt(max(.18, mix(.672, .815, max(wk, .75 * (s.tall || 0))) - d * d)) + mix(.06, .073, max(wk, s.tall || 0)) + up) }
+    for (const n of 'RL') if (!F[n].sw) { const f = F[n], m = f.m, [hx, hz] = out(m * .09, 0, turn), [fw, up] = roll(f.toe), d = hypot(f.x + sin(f.yaw) * fw - s.x - hx - (s.hx || 0), f.z - cos(f.yaw) * fw - s.z - hz - (s.hz || 0)); hip = min(hip, sqrt(max(.18, mix(.672, .815, max(wk, .75 * (s.tall || 0))) - d * d)) + mix(.06, .073, max(wk, s.tall || 0)) + .019 * wk + up) }
     this.hipY = spring(this.hip, hip, mix(15, 24, wk), dt)
     const sup = (F.R.sw ? 0 : 1) - (F.L.sw ? 0 : 1); this.side = spring(this.sway, sup * mix(.02, .028, wk) * act, 12, dt)
     return this
@@ -95,7 +100,7 @@ export class Mover {
   /** by: seconds until you have to be there. Left out, the player recovers at an easy pace. */
   go(x, z, by = null, wait = 0) { this.tx = x; this.tz = z; this.by = by; this.wait = wait; this.stroll = 0; this.glide = false }
   /** Drift there without ever pushing off or braking hard: for shifting about while you wait. */
-  ease(x, z) { this.go(x, z); this.glide = true }
+  drift(x, z) { this.go(x, z); this.glide = true }
   /** Walk there between points, quicker when it is far. */
   walk(x, z) { this.go(x, z); this.stroll = min(1.35, max(1.22, hypot(x - this.x, z - this.z) / 6)) }
   get there() { return hypot(this.tx - this.x, this.tz - this.z) < .15 }
@@ -103,7 +108,8 @@ export class Mover {
   travel(dt) {
     if (this.wait > 0) { this.wait -= dt } else if (this.by != null) this.by -= dt
     const dx = this.tx - this.x, dz = this.tz - this.z, d = hypot(dx, dz), P = this.stroll ? { v: this.stroll, a: 1.9 } : this.calm ? { v: .72, a: 2.6 } : pace(d, this.by == null ? null : max(0, this.by - .1), this.max)
-    const v = this.glide ? min(2.8, d * 7.5) : this.wait > 0 || d < .02 ? 0 : min(P.v, sqrt(2 * (this.stroll ? 2 : this.calm ? 1.1 : 15) * d)), wx = d > .001 ? dx / d * v : 0, wz = d > .001 ? dz / d * v : 0
+    const v = this.glide ? min(2.8, 7.5 * max(0, d - .09 * hypot(this.vx, this.vz))) : this.wait > 0 || d < .02 ? 0 : min(P.v, sqrt(2 * (this.stroll ? 2 : this.calm ? 1.1 : 15) * max(0, d - (this.stroll || this.calm ? 0 : hypot(this.vx, this.vz) * .045)))) // the brakes take a moment to bite: begin that much sooner, and stop on the spot instead of past it
+    const wx = d > .001 ? dx / d * v : 0, wz = d > .001 ? dz / d * v : 0
     const ex = wx - (this.u?.x ?? 0), ez = wz - (this.u?.z ?? 0); const e = hypot(ex, ez), lim = (this.glide ? 9 : max(P.a, this.stroll ? 1.9 : this.calm ? 2.6 : 16)) * dt, k = e > lim ? lim / e : 1, px = this.vx, pz = this.vz
     const u = this.u ??= { x: this.vx, z: this.vz }; u.x += (wx - u.x) * k; u.z += (wz - u.z) * k; const soft = 1 - exp(-dt * (this.stroll || this.calm ? 9 : this.glide ? 16 : 26)) // a push builds up, it does not switch on
     this.vx += (u.x - this.vx) * soft; this.vz += (u.z - this.vz) * soft; this.x += this.vx * dt; this.z += this.vz * dt

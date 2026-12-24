@@ -48,11 +48,16 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(48, 1, .1, 90
 const comp = new EffectComposer(gl, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }))
 const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .2, .5, 1)
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, tint: { value: new THREE.Vector3(1, 1, 1) }, punch: { value: .85 }, split: { value: 0 }, t: { value: 0 }, px: { value: new THREE.Vector2(1, 1) }, crisp: { value: .5 } },
+  uniforms: { tDiffuse: { value: null }, tint: { value: new THREE.Vector3(1, 1, 1) }, punch: { value: .85 }, split: { value: 0 }, t: { value: 0 }, px: { value: new THREE.Vector2(1, 1) }, crisp: { value: .22 } },
   vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
   fragmentShader: `varying vec2 v; uniform sampler2D tDiffuse; uniform vec3 tint; uniform float t,punch,split,crisp; uniform vec2 px;
-void main(){ vec2 c=v-.5; float r=dot(c,c); vec3 k=vec3(texture2D(tDiffuse,v-c*r*.006).r,texture2D(tDiffuse,v).g,texture2D(tDiffuse,v+c*r*.006).b);
- { vec3 a=texture2D(tDiffuse,v+vec2(px.x,0.)).rgb, b=texture2D(tDiffuse,v-vec2(px.x,0.)).rgb, e=texture2D(tDiffuse,v+vec2(0.,px.y)).rgb, f=texture2D(tDiffuse,v-vec2(0.,px.y)).rgb; vec3 lo=min(k,min(min(a,b),min(e,f))), hi=max(k,max(max(a,b),max(e,f))); k=clamp(k+(k-(a+b+e+f)*.25)*crisp,lo,hi); } // as sharp as the neighbours allow, so no halo
+float lu(vec3 c){ return dot(c,vec3(.299,.587,.114)); }
+// Bright edges come out of the scene in steps. Look at the four corners, find which way the edge runs, and blend along it.
+vec3 soft(vec2 p,out float edge){ vec3 m=texture2D(tDiffuse,p).rgb; float a=lu(texture2D(tDiffuse,p+vec2(-1.,-1.)*px).rgb), b=lu(texture2D(tDiffuse,p+vec2(1.,-1.)*px).rgb), e=lu(texture2D(tDiffuse,p+vec2(-1.,1.)*px).rgb), f=lu(texture2D(tDiffuse,p+px).rgb), o=lu(m), lo=min(o,min(min(a,b),min(e,f))), hi=max(o,max(max(a,b),max(e,f)));
+ edge=smoothstep(.05,.14,(hi-lo)/max(.25,hi)); if(edge<=0.) return m; vec2 d=vec2(-((a+b)-(e+f)),(a+e)-(b+f)); d=clamp(d/(min(abs(d.x),abs(d.y))+max((a+b+e+f)*.03125,.0078)),-8.,8.)*px;
+ vec3 x=.5*(texture2D(tDiffuse,p+d*(-1./6.)).rgb+texture2D(tDiffuse,p+d*(1./6.)).rgb), y=x*.5+.25*(texture2D(tDiffuse,p-d*.5).rgb+texture2D(tDiffuse,p+d*.5).rgb); float l=lu(y); return mix(m,l<lo||l>hi?x:y,edge); }
+void main(){ vec2 c=v-.5; float r=dot(c,c), edge; vec3 k=soft(v,edge); k.r+=(texture2D(tDiffuse,v-c*r*.006).r-texture2D(tDiffuse,v).r)*(1.-edge); k.b+=(texture2D(tDiffuse,v+c*r*.006).b-texture2D(tDiffuse,v).b)*(1.-edge);
+ { vec3 a=texture2D(tDiffuse,v+vec2(px.x,0.)).rgb, b=texture2D(tDiffuse,v-vec2(px.x,0.)).rgb, e=texture2D(tDiffuse,v+vec2(0.,px.y)).rgb, f=texture2D(tDiffuse,v-vec2(0.,px.y)).rgb; vec3 lo=min(k,min(min(a,b),min(e,f))), hi=max(k,max(max(a,b),max(e,f))); k=clamp(k+(k-(a+b+e+f)*.25)*crisp*(1.-edge),lo,hi); } // as sharp as the neighbours allow, so no halo
  k*=tint; k=mix(k,k*k*(3.-2.*k),punch); float g=dot(k,vec3(.2126,.7152,.0722)); k=max(mix(vec3(g),k,1.+.3*(1.-smoothstep(.15,.6,max(k.r,max(k.g,k.b))-min(k.r,min(k.g,k.b))))),0.); float lum=dot(k,vec3(.2126,.7152,.0722)); k=mix(k,vec3(lum),split*.22*(1.-smoothstep(.02,.35,lum))); k*=mix(vec3(1.),mix(vec3(.88,.97,1.13),vec3(1.04,1.,.95),smoothstep(.03,.5,lum)),split); k*=1.-r*(.2+.35*split); // cool shade, warm light; film contrast, and a little more life in quiet colours than in loud ones
  float n=fract(sin(dot(gl_FragCoord.xy+t,vec2(12.9898,78.233)))*43758.5453); k+=(n-.5)*.014; gl_FragColor=vec4(k,1.); }`,
 })
@@ -506,7 +511,7 @@ function loop(now) {
   if (useCam && tracker.on && now - last < 12.5) return requestAnimationFrame(loop) // on a fast screen, sixty pictures a second is plenty: the rest of the machine is busy reading your body
   const dt = Math.min(.05, (now - last) / 1000); last = now
   // hold close to 60 fps by trading resolution. Resizing wipes the canvas, so it has to come before the frame is drawn, never after
-  if (venue && !dbg.freeze && document.visibilityState === 'visible' && !body.classList.contains('busy')) { fpsN++; fpsT += dt; if (fpsT > 1.5) { const f = fpsN / fpsT; dbg.fps = Math.round(f); fpsN = fpsT = 0; const least = useCam ? .8 : 1; if (f < (useCam ? 42 : 56) && f > (useCam ? 6 : 14) && dpr > least && warm > 200) { dpr = Math.max(least, dpr * .88); size() } } }
+  if (venue && !dbg.freeze && document.visibilityState === 'visible' && !body.classList.contains('busy')) { fpsN++; fpsT += dt; if (fpsT > 1.5) { const f = fpsN / fpsT; dbg.fps = Math.round(f); fpsN = fpsT = 0; const least = useCam ? .9 : 1; if (f < (useCam ? 42 : 56) && f > (useCam ? 6 : 14) && dpr > least && warm > 200) { dpr = Math.max(least, dpr * .88); size() } } }
   requestAnimationFrame(loop) // asked for first, so that one bad picture can never stop the match
   if (!dbg.freeze) try { frame(dt) } catch (e) { if (oops !== (oops = e.message)) console.error(e) }
 }

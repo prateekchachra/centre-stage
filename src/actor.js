@@ -154,7 +154,7 @@ export class Actor extends Mover {
     if (st && !st.go && (raw > -.62 || raw > -.86 && !sv && sp < 1 && hypot(this.tx - this.x, this.tz - this.z) < .3)) { st.go = true; this.steps(st, f) }
     const side = st?.type === 'bh' ? -1 : 1, act = !st || sv ? 0 : bump(-.5, -.16, .16, .6, t), lg = this.lunge = (st?.lg || 0) * act, sw = !sv && st ? bump(-.55, -.24, -.12, .02, t) : 0, svl = sv ? (st.serve ? bump(-1.02, -.62, -.4, -.2, t) * 1.12 : bump(-.95, -.45, -.27, -.04, t)) : 0
     // the server stands side-on, front foot to the post, back foot along the line
-    this.rdy = this.ease('rdy', !st && !this.rest && !this.holding && !walking && sp < 2.6 ? 1 : 0, 11, dt) // 1: low and waiting
+    this.rdy = this.ease('rdy', !st && !this.rest && !this.holding && !walking && this.gait.run < .5 ? 1 : 0, 9, dt) // 1: low and waiting
     this.hw = this.ease('hw', this.holding && !st ? 1 : 0, 9, dt); this.dr = (this.dr ?? 9) + dt
     const post = this.holding || st?.serve ? { L: [.13, -.25, .95], R: [-.17, .2, 1.5] } : this.rest ? { R: [.13, .02, .3], L: [-.13, -.02, -.3] } : null
     const deep = st && !sv ? (st.f === 'bh1' ? bump(-.5, -.3, .03, .24, t) : st.f === 'fh' || st.f === 'fho' || st.f === 'bho' ? bump(-.52, -.34, -.14, .02, t) : st.f === 'bh' ? bump(-.52, -.34, -.1, .08, t) : st.f === 'fhd' || st.f === 'bhd' || /v$/.test(st.f) ? bump(-.4, -.08, .22, .55, t) : 0) * (1 - lg) : 0 // sinks into the legs and over the ball, then rises through it
@@ -167,7 +167,7 @@ export class Actor extends Mover {
       const fell = ((W.high || 0) - jmp) / dt; if (jmp < .004 && W.high >= .004) W.land(min(1, fell * .5)); W.high = jmp
       if (st?.ball && !sv && raw >= 0 && raw - dt < 0) W.hit(side, this.power)
     }
-    const face = G.body.x, hips = G.turn.x - face, X0 = this.x * f, Z0 = this.z * this.s, go = G.run * (st ? ss(-.42, -.62, t) + ss(.42, .7, t) : 1), wk = G.walk * (st ? 0 : 1)
+    const face = G.body.x, hips = G.turn.x - face, X0 = this.x * f, Z0 = this.z * this.s, go = this.ease('go', G.run, 12, dt) * (st ? ss(-.42, -.62, t) + ss(.42, .7, t) : 1), wk = G.walk * (st ? 0 : 1)
     this.group.position.set(this.x, jmp, this.z); this.group.rotation.y = (this.s < 0 ? Math.PI : 0) - face * this.m + this.spin
     this.group.updateMatrixWorld(true)
     const loc = v => h.root.worldToLocal(v.clone())
@@ -190,8 +190,13 @@ export class Actor extends Mover {
     else if (!this.T && !this.rest && this.hw < .01) p.leftAxis = null
     if (this.rest && !st) { p.handR.set(.33, .94, -.14); p.rac.set(.1, -.64, -.76).normalize(); p.handL.set(-.33, .92, -.08); p.leftOn = 0; p.leftAxis = V(.2, .2, -1).normalize(); p.elbowR = V(.31, 1.14, .1); elL = V(-.31, 1.14, .12); p.handR.y = .86; p.handL.set(-.27, .835, -.07); pitch = .02 + breathe * .012 }
     // ready: chest over the toes, both hands together on the grip in front of the hips, racquet tipped up and forward
-    const rd = this.rdy * (1 - go) * (1 - wk) * (st || this.rest ? 0 : 1), give = min(1, hopSink(this.hop) / .058) * (this.hop > LAND ? 1 : 0)
-    if (rd > .01) { p.handR.lerp(V(.05 + .02 * swayX, .87 - .025 * give, -.47), rd); p.rac.lerp(V(-.36, .62, -.7), rd).normalize(); if (rd > .5) p.leftOn = .105; pitch += (.26 + .05 * give) * rd }
+    const rd = this.ease('both', !st && !this.rest && !this.holding ? 1 : 0, 10, dt) * (1 - go) * (1 - wk) * (st || this.rest ? 0 : 1), give = min(1, hopSink(this.hop) / .058) * (this.hop > LAND ? 1 : 0)
+    if (rd > .01) { p.handR.lerp(V(.05 + .02 * swayX, .87 - .025 * give, -.47), rd); p.rac.lerp(V(-.36, .62, -.7), rd).normalize(); if (rd > .5) p.leftOn = .105; pitch += (.26 + .05 * give) * rd
+      // side steps: the hands float. They open as the feet spread and gather as they close, a beat late, trail the way you came from, and on a longer shuffle the free hand lets go and balances
+      const gap = G.f.R.x - G.f.L.x, sv2 = this.ease('drag', max(-1, min(1, this.vx * f / 3)), 8, dt), beat = this.ease('beat', ss(.25, 1.6, sp) * max(-1, min(1, (gap - .42) / .22)), 13, dt), free = this.ease('free', !st && sp > 2.2 && left > .5 ? 1 : 0, 8, dt), q = rd
+      p.handR.x += q * (.035 * beat - .05 * sv2 + .1 * free); p.handR.y += q * (.03 * beat + .035 * free); p.handR.z += q * (.03 * beat + .06 * free); p.rac.x += q * (-.1 * sv2 + .12 * beat); p.rac.y -= q * .1 * beat; p.rac.normalize()
+      if (free > .5) p.leftOn = 0
+      p.handL.lerp(V(-.3 - .07 * beat - .05 * sv2, .97 + .05 * beat, -.36 + .05 * beat), rd * free); yaw += q * .1 * sv2 + q * .05 * beat; roll += q * .025 * beat }
     if (this.showT > 0) { this.showT -= dt; p.handR.set(.3, 1.2, -.34); p.rac.set(.12, 1, -.06).normalize(); p.twirl = ss(2.3, .8, this.showT) * Math.PI * 2 } // a new racquet, held up to look at
     // before the serve: ball in the free hand out in front of the chest, racquet waiting behind it, a push down for each bounce
     if (this.hw > .01 && !st?.yours) { const q = this.hw, d = bump(0, .16, .24, .55, this.dr); p.handR.lerp(V(.36, .85, .04), q); p.rac.lerp(V(.5, -.3, -.8), q).normalize(); p.handL.lerp(V(.2, .97 - .2 * d, -.47), q); p.leftAxis = V(.75, .1, -.65).normalize(); if (q > .5) p.leftOn = 0; pitch += (.2 + .07 * d) * q; yaw += .95 * q; pel += .8 * q }

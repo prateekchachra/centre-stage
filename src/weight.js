@@ -24,7 +24,7 @@ export class Weight {
     if (this.vx === null) { this.vx = vx; this.vz = vz; this.yaw = yaw }
     const q = 1 - exp(-dt * 22); this.ax += ((vx - this.vx) / dt - this.ax) * q; this.az += ((vz - this.vz) / dt - this.az) * q; this.turn += ((yaw - this.yaw) / dt - this.turn) * q; this.vx = vx; this.vz = vz; this.yaw = yaw
     const s = Math.sin(face), c = Math.cos(face), fw = this.ax * s - this.az * c, rt = this.ax * c + this.az * s
-    o.lean = this.lean.step(fw > 0 ? soft(fw * .02, .27) : soft(fw * .017, .19), dt); o.tilt = this.tilt.step(soft(rt * .02, .25), dt) // the legs push, and you lean into it
+    o.lean = this.lean.step(fw > 0 ? soft(fw * .02, .27) : soft(fw * .017, .19), dt); o.tilt = this.tilt.step(soft(rt * .013, .13), dt) // the legs push, and you lean into it
     o.pitch = this.pitch.step(soft(-fw * .008, .1), dt); o.roll = this.roll.step(soft(-rt * .008, .1), dt); o.twist = this.twist.step(soft(-this.turn * .028, .11), dt) // the chest is left behind, then catches up
     o.dip = min(.006, max(-.07, this.dip.step(0, dt)))
     const hx = soft(-rt * .008, .1), hz = soft(fw * .008, .1), t = soft(-this.turn * .016, .06)

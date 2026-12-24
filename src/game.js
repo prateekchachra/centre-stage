@@ -24,6 +24,8 @@ export function margin(x, z, side, box) {
   return { m: m[0] + pad, line: m[1] }
 }
 /** How much a stroke is brushed, 0 flat to 1 everything: read off your arm, or what the key you pressed stands for. */
+/** How fast a drive leaves, in metres a second, for how hard you swung: a lazy arm floats it back, a full one rips it. */
+export const paceOf = p => p < .55 ? max(15, lerp(12, 31, p / .55)) : lerp(31, 45, (p - .55) / .45)
 export const spinOf = (ev, shot) => ev.spin !== undefined && ev.steep !== undefined ? ev.shot === 'heavy' ? max(.85, ev.spin) : ev.spin : { heavy: 1, topspin: .6, lob: .6 }[shot] ?? .12
 export class Game {
   constructor({ slam, me, opp, names, level, mode, sound, hooks, camera, first, form }) {
@@ -88,7 +90,7 @@ export class Game {
         w.t = 1.05 + .35 * abs(Math.sin(this.t * 1.7 + i * 2)); if (w.still > .7) { w.d = w.d > 0 ? -.17 : .17; a.skip?.() } }
       if (serves || w.still < .1) w.d = 0
       const lo = serves ? sign(p.x) * .2 : null; let x = p.x + mine + w.d; if (lo !== null) x = sign(p.x) * clamp(x * sign(p.x), .2, 3.7) // a server stays on the right side of the mark
-      a.ease(x, p.z)
+      a.drift(x, p.z)
     })
   }
   /** Bounce the ball before serving. push: how hard the hand sends it down, 0 to 1. */
@@ -236,8 +238,8 @@ export class Game {
     if (volley) return this.volley(ev, e, side)
     // No shoulder turn, no free hand, no take-back: the ball just goes back, soft and down the middle.
     const prep = this.camera && !(this.returning && !this.second) ? clamp(ev.prep ?? 1, 0, 1) : 1, plain = prep < .34 && ev.shot !== 'drop' // a drop shot is meant to be short: disguise, not a wind-up
-    this.spun = 0; let fly = null; const q = 1 - abs(e) ** 1.6, pull = side === 'fh' ? -1 : 1, pw = ev.power * lerp(.45, 1, clamp((prep - .2) / .5, 0, 1))
-    const shot = plain ? 'basic' : ev.shot === 'lob' && !this.atNet(1) ? 'topspin' : ev.shot || 'drive', hard = clamp((pw - .62) / .3, 0, 1) * (shot === 'slice' || shot === 'drop' || shot === 'lob' ? 0 : 1)
+    this.spun = 0; let fly = null; const q = 1 - abs(e) ** 1.6, pull = side === 'fh' ? -1 : 1, full = lerp(.45, 1, clamp((prep - .2) / .5, 0, 1)), pw = ev.power * full
+    const shot = plain ? 'basic' : ev.shot === 'lob' && !this.atNet(1) ? 'topspin' : ev.shot || 'drive', hardOf = p => clamp((p - .62) / .3, 0, 1) * (shot === 'slice' || shot === 'drop' || shot === 'lob' ? 0 : 1), hard = hardOf(pw)
     const swung = this.camera && ev.aim != null, way = this.way(ev) // your own swing says where: left, middle or right. Timing only nudges it.
     const free = swung ? clamp((way * WIDE + e * .35) * pull * a.m, -3.7, 3.7) : this.camera ? clamp(e * pull * a.m * 2.6 + this.lean * 5, -3.7, 3.7) : clamp(this.aim * 3.8, -3.8, 3.8)
     // The harder the swing, the smaller the timing window. Outside it, early flies out and late finds the net.
@@ -246,7 +248,7 @@ export class Game {
     const loose = side === 'bh' && this.camera && !a.one && ev.hands > .5 ? .22 : 0 // a two-hander needs both hands on it
     const ret = this.returning, first = ret && !this.second, compact = shot === 'chip' || shot === 'slice' || shot === 'drop' || pw < .4
     // First serve: block it back with a short chip. A full swing has no time to arrive. Second serve: step in.
-    const kR = first ? (compact ? 1.3 : lerp(.3, .62, As * 2)) : ret ? 1.15 : 1, limit = kR * clamp((lerp(.8, .4, hard) + As * lerp(.3, .22, hard)) * (1 - tough * lerp(.35, .75, hard)) - loose, .1, 1), miss = abs(e) > limit && random() < .72 + hard * .24
+    const kR = first ? (compact ? 1.3 : lerp(.3, .62, As * 2)) : ret ? 1.15 : 1, limitOf = h => kR * clamp((lerp(.8, .26, h) + As * lerp(.3, .14, h)) * (1 - tough * lerp(.35, .75, h)) - loose, .1, 1), limit = limitOf(hard), miss = abs(e) > limit && random() < .72 + hard * .28
     this.note(side, miss ? 1 : 0); this.habit = this.habit * .7 + sign(free) * .3
     this.shot = shot; this.heat = miss ? 0 : hard * q
     if (miss) {
@@ -263,11 +265,11 @@ export class Game {
       // a clean, full-blooded hit is pushed out toward the line and leaves the other player standing
       const x = lerp(free, sign(free || pull) * max(abs(free), 3.1), hard * q * .8 * (swung ? abs(way) : 1))
       // Flat skims the tape, fast. The more the ball is brushed the higher it goes over, the harder it dips and the more it kicks.
-      fly = sp => ({ speed: lerp(20, 40, pw) * (.8 + .2 * q) + heat * 11 + (1 - sp) * 4 * pw - sp * 7 * pw, top: lerp(110, 430, sp) + 130 * pw, margin: lerp(.08, 1.75, sp ** 1.6) })
+      fly = (sp, p = pw) => ({ speed: paceOf(p) * (.8 + .2 * q) + max(heat, clamp((p - .72) / .28, 0, 1) * q * .75) * 11 + (1 - sp) * 4 * p - sp * 7 * p, top: lerp(110, 430, sp) + 130 * p, margin: lerp(.08, 1.75, sp ** 1.6) })
       this.spun = spinOf(ev, shot); const f = fly(this.spun)
-      this.strike(0, { x: clamp(x + gauss() * sd, -3.98 - (1 - q), 3.98 + (1 - q)), z: -clamp(7.8 + pw * 2.7 + gauss() * sd, 6.6, 11.6 + (1 - q) * .7) }, f.speed, f.top, { margin: f.margin, pow: pw })
+      this.strike(0, { x: clamp(x + gauss() * sd, -3.98 - (1 - q), 3.98 + (1 - q)), z: -clamp((pw < .5 ? lerp(5.2, 9.15, pw * 2) : 7.8 + pw * 2.7) + gauss() * sd, 5.4, 11.6 + (1 - q) * .7) }, f.speed, f.top, { margin: f.margin, pow: pw })
     }
-    if (swung || fly && this.camera) this.steer(ev, swung ? pull * a.m * (shot === 'basic' ? .35 : shot === 'chip' || first && compact ? .8 : shot === 'lob' ? .7 : 1) : 0, fly)
+    if (swung || fly && this.camera) this.steer(ev, swung ? pull * a.m * (shot === 'basic' ? .35 : shot === 'chip' || first && compact ? .8 : shot === 'lob' ? .7 : 1) : 0, fly, { full, e, wild: p => abs(e) > limitOf(hardOf(p)) && random() < .72 + hardOf(p) * .28 })
     this.hooks.timing(e)
   }
   /** The lane read so far: until the arm has shown where it goes, the middle. */
@@ -276,14 +278,17 @@ export class Game {
    * The arm only shows where it is going as it reaches through the ball, a few hundredths of a second after the racquet meets it.
    * So the ball leaves toward the middle and is turned into its lane before it has gone two or three metres.
    */
-  steer(ev, k, fly) { this.turning = ev.sure || !this.aimed || this.aimed.margin === null ? null : { ev, k, fly, hit: this.hitT } }
+  steer(ev, k, fly, more) { this.turning = ev.sure || !this.aimed || this.aimed.margin === null ? null : { ev, k, fly, hit: this.hitT, pw: ev.power, ...more } }
   settle() {
     const s = this.turning; if (s.hit !== this.hitT || this.last !== 0 || this.phase !== 'rally' || this.bounces) return this.turning = null
     if (s.fly) this.A[0].finish?.(s.ev.shot); if (!s.ev.sure && this.t < s.hit + .15) return
-    this.turning = null; const w = lane(s.ev.aim) || 0, b = this.ball, q = this.aimed, kind = s.ev.shot === 'lob' ? 'topspin' : s.ev.shot, sp = s.fly ? spinOf(s.ev, kind) : 0, more = s.fly && (abs(sp - this.spun) > .08 || kind !== this.shot); if (!(w && s.k) && !more || b.z < .7) return
-    if (more) { const f = s.fly(sp); this.spun = sp; this.shot = this.lastShot = kind; q.top = f.top; q.margin = f.margin; q.speed = f.speed }
+    this.turning = null; const w = lane(s.ev.aim) || 0, b = this.ball, q = this.aimed, kind = s.ev.shot === 'lob' ? 'topspin' : s.ev.shot, sp = s.fly ? spinOf(s.ev, kind) : 0, up = s.fly ? s.ev.power - s.pw : 0, more = s.fly && (up > .06 || abs(sp - this.spun) > .08 || kind !== this.shot); if (!(w && s.k) && !more || b.z < .7) return
+    // The racquet was still speeding up at the ball: only now is it known how hard you really went for it. A full swing with the timing off goes wrong like any other.
+    if (up > .06 && s.wild(s.ev.power * s.full)) { const p = s.ev.power * s.full, f = { x: b.x, y: max(.25, b.y), z: b.z }, late = s.e < 0; this.heat = 0; this.note(this.plan0 || 'fh', 1)
+      const to = { x: q.to.x + w * s.k * WIDE, z: late ? -9 : -(12.3 + random() * (.7 + p * 1.6)) }, v = lerp(24, 42, p); Object.assign(b, solve(f, to, v, late ? 60 : 90, { margin: late ? -9 : .12 })); if (late) b.vy -= v * .075; this.lined(0, q.from, to); return this.turned() }
+    if (more) { const f = s.fly(sp, up > .06 ? s.ev.power * s.full : undefined); this.spun = sp; this.shot = this.lastShot = kind; q.top = f.top; q.margin = f.margin; q.speed = f.speed }
     const to = { x: clamp(q.to.x + w * s.k * WIDE, -max(3.98, abs(q.to.x)), max(3.98, abs(q.to.x))), z: q.to.z }, f = { x: b.x, y: max(.25, b.y), z: b.z }
-    Object.assign(b, q.drop ? solveDrop(f, to, q.top, q.margin, this.surf) : solve(f, to, more ? min(q.speed, speedOf(b) + 3) : speedOf(b), q.top, { margin: more ? min(q.margin, .3 + f.z * .14) : q.margin, lob: q.lob }))
+    Object.assign(b, q.drop ? solveDrop(f, to, q.top, q.margin, this.surf) : solve(f, to, more ? min(q.speed, speedOf(b) + 3 + 9 * clamp(up / .3, 0, 1)) : speedOf(b), q.top, { margin: more ? min(q.margin, .3 + f.z * .14) : q.margin, lob: q.lob }))
     this.lined(0, q.from, to); this.turned()
   }
   turned() { this.planFor(1); this.hooks.speed(0, this.lastKmh, false, this.shot, this.line) }
