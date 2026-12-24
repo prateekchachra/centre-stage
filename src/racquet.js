@@ -25,8 +25,8 @@ function parts(id) {
   const arm = s => new THREE.CatmullRomCurve3([pv(.0065 * s, .125), pv(.0115 * s, .185), pv(f.open * s, .262), pv(ex * s, ey)])
   const xs = Array.from({ length: f.mains }, (_, k) => (k - (f.mains - 1) / 2) * f.A * .115), ys = Array.from({ length: f.crosses }, (_, k) => (k - (f.crosses - 1) / 2) * f.B * .1)
   // the handle: eight-sided, wound with an overlapping grip
-  const grip = new THREE.CylinderGeometry(.0158, .0166, .205, 8, 60), p = grip.attributes.position; for (let i = 0; i < p.count; i++) { const an = Math.atan2(p.getX(i), p.getZ(i)) / 6.2832, q = ((p.getY(i) / .024 + an) % 1 + 1) % 1, s = 1 + .045 * Math.min(1, q * 5) - .045 * q; if (Math.abs(p.getX(i)) + Math.abs(p.getZ(i)) > 1e-4) { p.setX(i, p.getX(i) * s); p.setZ(i, p.getZ(i) * s) } } grip.computeVertexNormals(); grip.translate(0, .022, 0)
-  const collar = new THREE.CylinderGeometry(.0142, .0166, .016, 16); collar.translate(0, .13, 0); const butt = new THREE.CylinderGeometry(.0175, .0195, .014, 8); butt.translate(0, -.084, 0)
+  const grip = new THREE.CylinderGeometry(.0158, .0166, .196, 8, 60), p = grip.attributes.position; for (let i = 0; i < p.count; i++) { const an = Math.atan2(p.getX(i), p.getZ(i)) / 6.2832, q = ((p.getY(i) / .024 + an) % 1 + 1) % 1, s = 1 + .045 * Math.min(1, q * 5) - .045 * q; if (Math.abs(p.getX(i)) + Math.abs(p.getZ(i)) > 1e-4) { p.setX(i, p.getX(i) * s); p.setZ(i, p.getZ(i) * s) } } grip.computeVertexNormals(); grip.translate(0, .0265, 0)
+  const collar = new THREE.CylinderGeometry(.0142, .0166, .016, 16); collar.translate(0, .13, 0); const butt = new THREE.CylinderGeometry(.0175, .0195, .014, 8); butt.translate(0, -.075, 0)
   return built[id] = { f, xs, ys, hoop: tube(new Arc(f, 0, 1), 96, f.wide, true), bands: f.bands.map(([u, v]) => tube(new Arc(f, u, v), 30, f.wide * 1.035)), guard: tube(new Arc(f, -.13, .13), 30, f.wide * 1.09), arms: [-1, 1].map(s => tube(arm(s), 24, f.wide * 1.05)), grip, collar, butt, map: stencil(id, f, xs, ys) }
 }
 const STRING = new THREE.CylinderGeometry(.00075, .00075, 1, 5)

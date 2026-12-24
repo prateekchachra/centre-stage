@@ -82,6 +82,10 @@ grips['r'] = dict(k=k, fwd=fwd, palm=palm, c=c); grips['l'] = {n: flipv(v) for n
 C.view_layer.update()
 for o in [body] + list(parts.values()): freeze(o)
 joints = {b.name: [*b.head_local] for b in rig.data.bones}
+def lean(top, end, marks): # a runner's leg, not a weightlifter's: thickness round the bone, by the place along it
+    co = coords(body); a, b = Vector(joints[top]), Vector(joints[end]); d = np.array(b - a); L = np.linalg.norm(d); d /= L; q = co - np.array(a); t = q @ d / L; ax = np.array(a) + np.outer(np.clip(t, 0, 1) * L, d); near = (np.abs(co[:, 0]) < .4) & (np.sign(co[:, 0]) == np.sign(a.x)) & (t > -.05) & (t < 1.05) & (np.linalg.norm(co - ax, axis=1) < .16) & (co[:, 2] < 1.0)
+    k = np.interp(t, *zip(*marks)); co[near] = ax[near] + (co[near] - ax[near]) * k[near][:, None]; setco(body, co)
+for s in 'lr': f_ = .55 if W_ else 1.; m_ = lambda ps: [(u, 1 - (1 - k) * f_) for u, k in ps]; lean('calf_' + s, 'foot_' + s, m_([(0, 1), (.1, .97), (.2, .90), (.3, .87), (.45, .88), (.62, .92), (.8, .95), (1, 1)])); lean('thigh_' + s, 'calf_' + s, m_([(0, 1), (.4, 1), (.6, .955), (.78, .93), (.9, .95), (1, 1)]))
 joints['hand'] = {'ax': [*ax], 'ta': [*ta], 'tf': [*tf], 'palm': [*palm], 'fingers': fingers}
 for s in 'lr': joints['grip_' + s] = {k: [*v] for k, v in grips[s].items()}
 if W_: # stretch and turn each limb so that every joint lands where the men's is; thickness and shape stay hers
@@ -232,21 +236,17 @@ if not W_:
     finish(shorts, [('hem', lambda c: c.z < .75, [(.0, .0022), (-.014, .0004)])])
     shorts.modifiers.new('c', 'COLLISION'); shorts.collision.thickness_outer = .003
     trunk = lambda p: (np.abs(p[:, 0]) < .19 + .05 * ss(1.0, .9, p[:, 2]))
-    shirt = solid('shirt', [tube(.80, 1.30, lambda z: .021 + .006 * float(ss(1.2, .98, z)), trunk)], lambda c: c.z > .78 and c.z < NK[2] + .015 and (abs(c.x) < .2 or c.z > 1.0 and armT(np.array([c[:]]))[0] < 1.02), .0135, .0078)
+    shirt = solid('shirt', [tube(.80, 1.30, lambda z: .021 + .006 * float(ss(1.2, .98, z)), trunk)], lambda c: c.z > .78 and c.z < NK[2] + .1 and (abs(c.x) < .2 or c.z > 1.0 and armT(np.array([c[:]]))[0] < 1.02), .0135, .0078)
     co = coords(shirt); t = armT(co) # let the sleeves out
-    nn = np.array([v.normal[:] for v in shirt.data.vertices]); setco(shirt, co + nn * (.014 * ss(.25, .8, t) * (np.abs(co[:, 0]) > .22))[:, None])
+    nn = np.array([v.normal[:] for v in shirt.data.vertices]); setco(shirt, co + nn * (-.0045 * ss(.25, .8, t) * (np.abs(co[:, 0]) > .22))[:, None])
     P = SH + AD * AL * .76; q = lambda s: Vector((P.x * s, P.y, P.z))
     cut(shirt, [((0, 0, .898), (0, 0, -1), lambda c: abs(c.x) < .3), (q(1), (AD.x, AD.y, AD.z), lambda c: c.x > .25), (q(-1), (-AD.x, AD.y, AD.z), lambda c: c.x < -.25)])
-    def collar(o, rx=.08, ry=.076): # a round neck opening, trimmed exactly to an ellipse leaning with the neck
-        bm = bmesh.new(); bm.from_mesh(o.data); cy = lambda z: NK[1] - .006; f = lambda c: math.hypot(c.x / rx, (c.y - cy(c.z)) / ry)
-        bmesh.ops.delete(bm, geom=[v for v in bm.verts if (v.co.z > 1.36 and f(v.co) < 1.05) or (abs(v.co.x) < .17 and v.co.z > 1.545)], context='VERTS')
-        for v in bm.verts:
-            if v.is_boundary and v.co.z > 1.36 and abs(v.co.x) < .13: k = f(v.co); c = cy(v.co.z); v.co.x /= k; v.co.y = c + (v.co.y - c) / k
-        bm.to_mesh(o.data); bm.free()
+    def collar(o): # a crew neck lies in one plane: high on the nape, low at the pit of the throat
+        n = Vector((0, -math.sin(math.radians(28)), math.cos(math.radians(28)))); cut(o, [((0, NK[1], NK[2] + .014), n, lambda c: abs(c.x) < .13 and c.z > 1.38)])
     collar(shirt)
     neck = lambda co: co[:, 2] - (NK[2] - .028) + (co[:, 1] - NK[1]) * -.5
     largest(shirt); tidy(shirt)
-    drape(shirt, lambda co: np.maximum(ss(-.05, -.02, np.asarray(-np.maximum(0, np.hypot(co[:, 0], co[:, 1] - NK[1] + .006) - .079))) * (co[:, 2] > 1.36), .75 * ss(1.455, 1.475, co[:, 2])), 60, 3., .02)
+    drape(shirt, lambda co: np.maximum(ss(-.05, -.012, (co[:, 2] - (NK[2] + .014)) * .883 - (co[:, 1] - NK[1]) * .469) * (np.abs(co[:, 0]) < .13) * (co[:, 2] > 1.36), .75 * ss(1.455, 1.475, co[:, 2])), 60, 3., .02)
     relax(shirt); hang(shirt); even(shirt, 90); tidy(shirt, .003, 4)
     finish(shirt, [('neck', lambda c: c.z > 1.36 and abs(c.x) < .17, [(.002, -.0022), (.015, .001), (.002, .0025), (-.012, .001)]), ('sleeve', lambda c: abs(c.x) > .24 and c.z > 1.05, [(0, .0022), (-.013, .0004)]), ('hem', lambda c: c.z < .95, [(0, .0022), (-.014, .0004)])])
 else:
@@ -385,6 +385,8 @@ def fine_hands(): # a finer mesh from the wrist down, slimmer fingers, and knuck
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v[tag] == 1 for v in f.verts)], context='FACES') # the faces that join body and head stay with the body
     wr = abs(joints['hand_r'][0])
     ed = [e for e in bm.edges if all(abs(v.co.x) > wr - .01 for v in e.verts)]; bmesh.ops.subdivide_edges(bm, edges=ed, cuts=1, use_grid_fill=True, smooth=0)
+    limb = lambda c: wr - .01 > abs(c.x) > .24 and c.z > .95 or abs(c.x) < .4 and .1 < c.z < .74 # rounder elbows, knees and calves
+    bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(limb(v.co) for v in e.verts) and not e.is_boundary], cuts=1, use_grid_fill=True, smooth=.6)
     near = [v for v in bm.verts if abs(v.co.x) > wr]; bmesh.ops.smooth_vert(bm, verts=near, factor=.35, use_axis_x=True, use_axis_y=True, use_axis_z=True); bm.to_mesh(o.data); bm.free(); o.data.update()
     W = weights(o); co = coords(o); ix = BONES.index
     for S, sg in (('R', 1), ('L', -1)):
