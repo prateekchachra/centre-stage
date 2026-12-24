@@ -39,6 +39,10 @@ three.js for the scene, MediaPipe for body and face tracking, Blender for the pe
 
 Every push to `main` is built and published by Vercel at https://centercourt-tennis.vercel.app.
 
+## Licence
+
+The code is open source under the [MIT licence](LICENSE). Borrowed sounds, models, motion capture and textures are not covered by it: they keep the terms of their own authors, listed below.
+
 ## Credits
 
 - Grass: [Grass005](https://ambientcg.com/a/Grass005) by ambientCG, CC0. Packed by `blender/lawn.py`.
