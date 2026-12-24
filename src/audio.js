@@ -49,7 +49,7 @@ export class Sound {
   play(b, g = 1, { dur, rate = 1, wet = .4, at = 0 } = {}) {
     if (!this.ctx || g < .01) return
     const c = this.ctx, t = c.currentTime + at, s = c.createBufferSource(), a = c.createGain(); s.buffer = b; s.playbackRate.value = rate * (.97 + Math.random() * .06)
-    a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(g, t + .12); if (dur) a.gain.exponentialRampToValueAtTime(.001, t + dur)
+    a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(g, t + .12); if (dur > 1) a.gain.setValueAtTime(g, t + dur * .4); if (dur) a.gain.exponentialRampToValueAtTime(.001, t + dur)
     const w = c.createGain(); w.gain.value = wet; s.connect(a); a.connect(this.out); a.connect(w).connect(this.wet); s.start(t, dur ? Math.random() * .5 : 0); if (dur) s.stop(t + dur)
   }
   tick(f, q, g, d, pan = 0) {
@@ -110,11 +110,26 @@ export class Sound {
     const love = who === 0 ? this.support : 1 - this.support, k = love ** 1.4
     const other = 1 - love
     // The favourite gets the roar; the other gets a polite ripple.
-    if (k > .06) { const d = 2.6 + size * 3.2 * k; const clap = this.S?.clap ? any(this.S.clap) : this.dense, roar = this.S?.cheer?.[0] || clap; this.play(clap, (error ? .45 : .9) * (.35 + .65 * size) * k * 1.5, { dur: d }); this.play(roar, (error ? .3 : 1) * (.25 + .75 * size) * k * 1.5, { wet: .7, at: .06, dur: d + 1 }); if (size > .6 && k > .4) this.play(roar, size * k * 1.1, { wet: .8, at: .5, rate: .93, dur: d + 1.4 }) }
-    this.play(this.thin, .16 + .22 * love, { dur: 2.2 + size, at: .1 })
+    if (k > .06) { const d = 2.6 + size * 3.2 * k; const clap = this.S?.clap ? any(this.S.clap) : this.dense, roar = this.S?.cheer?.[0] || clap; this.play(clap, (error ? .45 : .9) * (.35 + .65 * size) * k * 1.2, { dur: d }); this.play(roar, (error ? .3 : 1) * (.25 + .75 * size) * k * 1.2, { wet: .7, at: .06, dur: d + 1 }); if (size > .6 && k > .4) this.play(roar, size * k * 1.1, { wet: .8, at: .5, rate: .93, dur: d + 1.4 }) }
+    if (this.S?.clap) this.play(any(this.S.clap), .1 + .12 * love, { dur: 2.6 + size, at: .1, rate: .97 }); else this.play(this.thin, .16 + .22 * love, { dur: 2.2 + size, at: .1 })
     if (other > .5) this.play(this.groan, (other - .4) * 1.5 * (.4 + size * .6), { wet: .7 })
     return Math.min(1, (error ? .4 : 1) * (.3 + size * .8) * k + .05)
   }
+  /** A long standing ovation: recorded applause laid end to end in overlapping layers, so it swells, holds and dies away with no seam. Starting another lets the last one fade. */
+  ovation(sec, size = 1) {
+    if (!this.ctx) return; const c = this.ctx, t0 = c.currentTime + .02, claps = this.S?.clap || [this.dense], roar = this.S?.cheer?.[0], all = c.createGain(), w = c.createGain(); this.settle(1.6)
+    const g = all.gain; g.setValueAtTime(.0001, t0); g.linearRampToValueAtTime(size * .75, t0 + .9); g.linearRampToValueAtTime(size, t0 + 2.4); g.setValueAtTime(size, t0 + sec * .55); g.linearRampToValueAtTime(size * .5, t0 + sec * .8); g.linearRampToValueAtTime(.0001, t0 + sec)
+    w.gain.value = .5; all.connect(this.out); all.connect(w).connect(this.wet); const src = []
+    const lay = (b, at, vol, pan, rate) => {
+      const s = c.createBufferSource(), a = c.createGain(), p = c.createStereoPanner(), len = b.duration / rate, f = Math.min(1.3, len * .3); s.buffer = b; s.playbackRate.value = rate; p.pan.value = pan
+      a.gain.setValueAtTime(.0001, at); a.gain.linearRampToValueAtTime(vol, at + f); a.gain.setValueAtTime(vol, at + len - f); a.gain.linearRampToValueAtTime(.0001, at + len); s.connect(a).connect(p).connect(all); s.start(at); s.stop(at + len); src.push(s); return len - f * 1.3
+    }
+    for (const [i, pan] of [-.45, .4].entries()) for (let t = t0 + i * .7, n = i; t < t0 + sec; n++) t += lay(claps[n % claps.length], t, .8, pan, .95 + Math.random() * .09)
+    if (roar) for (let t = t0 + .1, n = 0; t < t0 + sec * .7; n++) t += lay(roar, t, n ? .3 : .75, n % 2 ? .25 : -.15, .95 + Math.random() * .08) + n * 1.5
+    this.ov = { all, src }
+  }
+  /** Lets a running ovation fade. */
+  settle(sec = 1) { const o = this.ov; if (!o) return; this.ov = null; const t = this.ctx.currentTime, g = o.all.gain; g.cancelAndHoldAtTime ? g.cancelAndHoldAtTime(t) : (g.cancelScheduledValues(t), g.setValueAtTime(g.value, t)); g.linearRampToValueAtTime(.0001, t + sec); for (const s of o.src) try { s.stop(t + sec + .05) } catch {} }
   ooh(g) { this.play(this.gasp, g, { wet: .6 }) }
   /** Slow handclap that speeds up while a challenge is reviewed. */
   build(sec) { for (let t = 0, g = .5; t < sec; g *= .93, t += g) this.play(this.dense, .5, { dur: .16, at: t, wet: .5 }) }

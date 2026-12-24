@@ -29,6 +29,8 @@ three.js for the scene, MediaPipe for body and face tracking, Blender for the pe
 
 - `blender/surfaces.py` bakes the clay, grass, hard court, concrete, skin, felt and fabric textures into `public/tex`.
 - `blender/build.py` makes the men; given their file as a third argument it makes the women instead (own bodies, faces, braid, tank top and pleated skirt), fitted to the same joints so every stroke works for both tours.
+- `blender/limbs.py` draws the veins, tendons, creases and hair of arms and legs.
+- `blender/moves.py` turns motion capture into `src/moves.js` (greeting, waving, celebrating) and MakeHuman's expression shapes into `src/smile.js`.
 - `blender/shade.py` bakes soft shade into the people and tidies the hems of their clothes.
 - `src/gait.js` plans each footstep, `src/cloth.js` moves shirts and shorts with the wind and the body, `src/pose-worker.js` tracks your body on its own thread.
 - `scripts/shoes.py` makes the shoe sounds for each court.
@@ -37,5 +39,6 @@ three.js for the scene, MediaPipe for body and face tracking, Blender for the pe
 ## Credits
 
 - People, skins and hair: [MakeHuman](http://www.makehumancommunity.org/) system assets, CC0.
+- Greeting, waving and celebrating: the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), free for all uses; BVH conversion by Bruce Hahne. The database was created with funding from NSF EIA-0196217.
 - Court sounds, all CC0 on Freesound: [114052](https://freesound.org/s/114052/) by huubjeroen, [803251](https://freesound.org/s/803251/) by AlexMilsom, [490341](https://freesound.org/s/490341/) by muse88, [438391](https://freesound.org/s/438391/) by craigsmith.
 - "Tramline" kit and shoes, and the Apex, Viento and Forge racquets, are made up for this game. Tournament and venue names belong to their owners; this is an unofficial fan project.

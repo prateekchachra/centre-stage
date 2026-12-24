@@ -1,10 +1,10 @@
-// The crowd. Twelve dressed people are photographed at load from the 7 angles the court can see, in 8 poses, into an atlas of
+// The crowd. Twelve dressed people are photographed at load from the 7 angles the court can see, in 10 poses, into an atlas of
 // surface normals and material masks; every seat then draws one, relit live by the stadium's own lights.
 import * as THREE from 'three'
 import { Human } from './human.js'
 import { people } from './people.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-const CW = 156, CH = 256, YAWS = 7, POSES = 8, VARS = 12, COLS = 21, ROWS = 32, W = COLS * CW, H = ROWS * CH
+const CW = 156, CH = 256, YAWS = 7, POSES = 10, VARS = 12, WIDE = 4, COLS = YAWS * WIDE, ROWS = POSES * 3, W = COLS * CW, H = ROWS * CH
 // world size of the picture and height of its lower edge above the floor, per pose
 const SIT = [.92, 1.5, 0], STAND = [1.36, 2.04, .38]
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
@@ -16,8 +16,9 @@ const VARIANTS = [
 ]
 // hands resting in different ways so neighbours do not match
 const REST = [[[.1, .72, -.36], [-.1, .7, -.37]], [[.2, .68, -.42], [-.2, .68, -.42]], [[.03, .86, -.27], [-.05, .82, -.25]], [[.12, .8, -.34], [-.02, .77, -.36]], [[.22, .66, -.3], [-.12, .7, -.4]], [[.02, .74, -.42], [-.03, .73, -.43]]]
+const seated = k => k < 4 || k === 6 || k === 7
 function pose(h, k, v) {
-  const p = h.pose, sit = k < 4 || k > 5, r = REST[(v * 5) % 6]; p.kneeR = p.kneeL = null
+  const p = h.pose, sit = seated(k), r = REST[(v * 5) % 6]; p.kneeR = p.kneeL = null
   if (sit) {
     const sp = .1 + (v % 4) * .03; p.hipY = .5; p.hipZ = 0; p.pitch = [.02, .2, -.08, .1, .32, .05][v % 6]; p.roll = ((v * 7) % 5 - 2) * .025; p.yaw = ((v * 3) % 5 - 2) * .06
     p.footR = V(sp + .04, 0, -.44 + (v % 3) * .06); p.footL = V(-sp - .04, 0, -.42 - (v % 2) * .07); p.kneeR = V(sp, .56, -.6); p.kneeL = V(-sp, .56, -.6)
@@ -31,6 +32,8 @@ function pose(h, k, v) {
   if (k === 7) { p.handR = V(.06, 1.15, -.23); p.pitch = -.06; p.look = V(0, 1.5, -9) } // a drink
   if (k === 4) { const up = v % 3; p.handR = up === 2 ? V(.05, 1.62, -.32) : V(.34, 2.0, -.12); p.handL = up === 0 ? V(-.33, 1.98, -.14) : up === 1 ? V(-.12, 1.25, -.33) : V(-.05, 1.6, -.33) }
   if (k === 5) { p.handR = v % 3 === 2 ? V(.15, 1.6, -.32) : V(.27, 2.02, -.2); p.handL = v % 3 === 0 ? V(-.26, 2.02, -.2) : V(-.16, 1.42, -.34) }
+  if (k === 8) { p.handR = V(.12, 1.28 + (v % 3) * .05, -.38); p.handL = V(-.12, 1.29 + (v % 3) * .05, -.37) } // on their feet and clapping: hands apart, hands together
+  if (k === 9) { p.handR = V(.035, 1.29 + (v % 3) * .05, -.4); p.handL = V(-.035, 1.3 + (v % 3) * .05, -.39) }
   p.rac = V(-.15, .95, -.25).normalize(); p.leftAxis = V(.15, .95, -.25).normalize(); p.leftOn = 0
 }
 const vert = `#include <common>
@@ -103,10 +106,10 @@ export function crowdAtlas(gl) {
     for (let pass = 0; pass < 2; pass++) {
       mats.forEach(m => m.uniforms.pass.value = pass); gl.setRenderTarget(tile); tile.scissorTest = false; tile.viewport.set(0, 0, tile.width, tile.height); gl.setRenderTarget(tile); gl.clear()
       for (let k = 0; k < POSES; k++) {
-        pose(h, k, v); h.apply(); phone.visible = k === 6; cup.visible = k === 7; const [w, hh, y0] = k < 4 || k > 5 ? SIT : STAND; cam.left = -w / 2; cam.right = w / 2; cam.bottom = y0; cam.top = y0 + hh; cam.updateProjectionMatrix()
+        pose(h, k, v); h.apply(); phone.visible = k === 6; cup.visible = k === 7; const [w, hh, y0] = seated(k) ? SIT : STAND; cam.left = -w / 2; cam.right = w / 2; cam.bottom = y0; cam.top = y0 + hh; cam.updateProjectionMatrix()
         for (let i = 0; i < YAWS; i++) { const a = (i - 3) * Math.PI / 6; cam.position.set(-Math.sin(a) * 6, .5, -Math.cos(a) * 6); cam.lookAt(0, .5, 0); cam.position.y = 0; tile.viewport.set(i * CW, k * CH, CW, CH); gl.setRenderTarget(tile); gl.render(scene, cam) }
       }
-      const t = out[pass]; t.viewport.set((v % 3) * YAWS * CW, Math.floor(v / 3) * POSES * CH, YAWS * CW, POSES * CH)
+      const t = out[pass]; t.viewport.set((v % WIDE) * YAWS * CW, Math.floor(v / WIDE) * POSES * CH, YAWS * CW, POSES * CH)
       if (v === VARS - 1) t.texture.generateMipmaps = true
       gl.setRenderTarget(t); gl.render(qs, qc)
     }
@@ -115,54 +118,83 @@ export function crowdAtlas(gl) {
   tile.dispose(); gl.autoClear = keep.ac; gl.shadowMap.enabled = keep.sh; gl.setClearColor(keep.c, keep.a); gl.setRenderTarget(keep.rt)
   return atlas = out.map(t => t.texture)
 }
-export const crowdU = { time: { value: 0 }, cheer: { value: 0 }, ball: { value: V(0, 0, 0) }, clap: { value: 0 }, wave: { value: 0 }, waveOn: { value: 0 } }
+// How far each kind of spectator has got: up on their feet, arms in the air, clapping. They react in their own time and take as long as a body takes, whatever the noise does.
+const KINDS = 256, life = new Float32Array(KINDS * 4), wait = new Float32Array(KINDS * 3), fr = x => x - Math.floor(x)
+let lifeT = null
+export function crowdStep(dt) {
+  const U = crowdU, cheer = U.cheer.value, clap = U.clap.value; U.soft.value += (cheer - U.soft.value) * (1 - Math.exp(-dt * 2.2)); U.stir.value += dt * U.soft.value
+  for (let i = 0; i < KINDS; i++) {
+    const sd = (i + .5) / KINDS, want = [cheer > sd * .88 + .05 + .06, cheer > .48 + .55 * fr(sd * 41), clap > fr(sd * 3.7) * .9 + .05], late = [.1 + .7 * fr(sd * 97), .15 + .6 * fr(sd * 53), .05 + .5 * fr(sd * 71)], up = [1 / .8, 1 / .7, 1 / .45], down = [1 / 1.25, 1 / .9, 1 / .7]
+    if (want[0]) want[2] = true // nobody stands there with their hands in their lap
+    for (let k = 0; k < 3; k++) { const j = i * 4 + k, w = i * 3 + k, on = want[k] ? 1 : 0, away = life[j] < .5 ? 0 : 1; if (life[j] === 0 || life[j] === 1) { wait[w] = on === away ? 0 : wait[w] + dt; if (wait[w] < late[k] * (on ? 1 : 1.8)) continue; if (on === away) continue } life[j] = Math.min(1, Math.max(0, life[j] + dt * (on ? up[k] : -down[k]))); if (life[j] === 0 || life[j] === 1) wait[w] = 0 }
+    if (life[i * 4 + 1] > life[i * 4]) life[i * 4 + 1] = life[i * 4]
+  }
+  if (U.life.value) U.life.value.needsUpdate = true
+}
+export const crowdU = { life: { value: null }, soft: { value: 0 }, stir: { value: 0 }, time: { value: 0 }, cheer: { value: 0 }, ball: { value: V(0, 0, 0) }, clap: { value: 0 }, wave: { value: 0 }, waveOn: { value: 0 } }
 export function crowdMaterial(gl, night) {
+  if (!lifeT) { lifeT = new THREE.DataTexture(life, KINDS, 1, THREE.RGBAFormat, THREE.FloatType); lifeT.magFilter = lifeT.minFilter = THREE.NearestFilter; lifeT.needsUpdate = true; crowdU.life.value = lifeT }
   const [mask, norm] = crowdAtlas(gl), m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaToCoverage: true })
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uT: crowdU.time, uCheer: crowdU.cheer, uBall: crowdU.ball, uClap: crowdU.clap, uWave: crowdU.wave, uWaveOn: crowdU.waveOn, tM: { value: mask }, tN: { value: norm }, uDim: { value: night ? .5 : 1 } })
+    Object.assign(sh.uniforms, { uT: crowdU.time, uCheer: crowdU.cheer, uBall: crowdU.ball, uClap: crowdU.clap, uWave: crowdU.wave, uWaveOn: crowdU.waveOn, uLife: crowdU.life, tM: { value: mask }, tN: { value: norm }, uDim: { value: night ? .5 : 1 } })
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-attribute vec3 cShirt,cSkin,cPants,cHair,cAlt; attribute vec4 info; uniform float uT,uCheer,uClap,uWave,uWaveOn; uniform vec3 uBall; varying float vFl;
-varying vec2 vQ; varying vec4 vCell; varying float vMix,vPat,vH; varying vec3 vRt,vFw; varying vec3 cS,cK,cP,cH,cA;`)
+attribute vec3 cShirt,cSkin,cPants,cHair,cAlt; attribute vec4 info; uniform float uT,uCheer,uClap,uWave,uWaveOn; uniform sampler2D uLife; uniform vec3 uBall; varying float vFl;
+varying vec2 vQ; varying vec4 vCell; varying float vMix,vPat,vH,vYaw; varying vec4 vBoth,vSat; varying vec3 vRt,vFw; varying vec3 cS,cK,cP,cH,cA;`)
       .replace('#include <beginnormal_vertex>', `
 vec3 wp=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz; vec3 toC=cameraPosition-wp; toC.y=0.; toC=normalize(toC); vec3 rt=vec3(toC.z,0.,-toC.x);
 float sd=info.y, flip=info.w; vec3 objectNormal=toC;`)
       .replace('#include <begin_vertex>', `
 // Every spectator is always between two pictures of themselves, so nothing ever snaps.
-float ph=uT+sd*37., up=sd*.88+.05, wave=pow(max(0.,cos(atan(wp.z,wp.x)-uWave)),26.)*uWaveOn*step(.12,fract(sd*23.)), rise=max(smoothstep(up,up+.09,uCheer),smoothstep(.12,.75,wave)); float cl=fract(sd*3.7)*.9+.03, clapIn=smoothstep(cl,cl+.07,uClap);
+vec4 me9=texture2D(uLife,vec2(sd,.5)); float ph=uT+sd*37., wave=pow(max(0.,cos(atan(wp.z,wp.x)-uWave)),26.)*uWaveOn*step(.12,fract(sd*23.)), rise=max(me9.x*me9.x*(3.-2.*me9.x),smoothstep(.12,.75,wave)); float clapIn=max(me9.z,step(.001,rise)*me9.z);
 // heads follow the ball from side to side, each with their own reaction time
 vec3 rgt=vec3(cos(info.x),0.,-sin(info.x)); float side=dot(uBall-wp,rgt)*flip; float look=smoothstep(-1.5,1.5,side-sin(sd*50.)*1.6);
 // now and then somebody films, drinks, or turns to a neighbour for a word
+vec2 base9=vec2(mod(info.z,${WIDE}.)*${YAWS}.,floor(info.z/${WIDE}.)*${POSES}.);
 float per=7.+fract(sd*61.)*9., tm=uT/per+sd*17., slot=fract(sin(floor(tm)*12.98+sd*78.2)*4375.5), fr=fract(tm), busy=smoothstep(0.,.05,fr)*smoothstep(1.,.95,fr);
 float p0=0., p1=1., k=look, clapRate=13.+fract(sd*7.)*6., beat=sin(uT*clapRate+sd*40.);
 if(slot>.8){ p0=look>.5?1.:0.; p1=slot>.91?7.:6.; k=busy; } else if(slot>.62){ k=mix(look,fract(sd*31.)>.5?1.:0.,busy); }
-if(clapIn>.001){ if(clapIn<.98){ p0=k>.5?p1:p0; p1=2.; k=clapIn; } else { p0=2.; p1=3.; k=smoothstep(-.6,.6,beat); } }
-float stand=step(.02,rise); if(stand>.5){ p0=4.; p1=5.; k=smoothstep(-.8,.8,sin(uT*(4.5+fract(sd*5.)*3.5)+sd*9.)); }
+float pat9=smoothstep(-.45,.45,beat); // hands together, hands apart
+if(clapIn>.001){ if(clapIn<.6){ p0=k>.5?p1:p0; p1=2.; k=clapIn/.6; } else { p0=2.; p1=3.; k=pat9*smoothstep(.6,1.,clapIn); } }
+vec4 sat=vec4(base9.y+p0,base9.y+p1,k,smoothstep(.02,.3,rise)); // the seated picture, kept while they get up: one melts into the other
+float stand=step(.02,rise); if(stand>.5){ // up on their feet they clap first; the keener they are, the sooner the arms go up
+ float arms=max(me9.y,smoothstep(.35,.9,wave)), swing9=smoothstep(-.8,.8,sin(uT*(4.5+fract(sd*5.)*3.5)+sd*9.));
+ if(arms<.3){ p0=8.; p1=9.; k=pat9*(1.-arms/.3)*smoothstep(0.,.3,rise); } else if(arms<.65){ p0=8.; p1=4.; k=(arms-.3)/.35; } else { p0=4.; p1=5.; k=swing9*smoothstep(.65,1.,arms); } }
 vec3 S=stand<.5?vec3(${SIT.join(',')}):vec3(${STAND.map(v => v.toFixed(2)).join(',')});
-float a=atan(-toC.x,-toC.z)-info.x; a=mod(a+3.14159,6.28318)-3.14159; a*=flip; float yi=clamp(a/.5236+3.,0.,5.999), y0=floor(yi), yn=floor(yi+.5);
-vec2 base=vec2(mod(info.z,3.)*${YAWS}.,floor(info.z/3.)*${POSES}.);
-if(k>.02&&k<.98){ vMix=k; vCell=vec4(base.x+yn,base.y+p0,base.x+yn,base.y+p1); } else { float ps=k>.5?p1:p0; vMix=smoothstep(.44,.56,yi-y0); vCell=vec4(base.x+y0,base.y+ps,base.x+y0+1.,base.y+ps); }
+float a=atan(-toC.x,-toC.z)-info.x; a=mod(a+3.14159,6.28318)-3.14159; a*=flip; float yi=clamp(a/.5236+3.,0.,5.999), y0=floor(yi);
+vec2 base=base9;
+vMix=k; vYaw=smoothstep(.36,.64,yi-y0); vCell=vec4(base.x+y0,base.y+p0,base.x+y0,base.y+p1);
 vFl=p1==6.&&k>.98&&stand<.5?step(.965,fract(sin(floor(uT*9.)*3.1+sd*913.)*437.5)):0.;
 vQ=vec2(uv.x,uv.y); if(flip<0.) vQ.x=1.-vQ.x;
-float live=1.+.8*uClap, lean=(sin(uT*(.42+sd*.5)+sd*60.)*.034+sin(uT*(.19+fract(sd*13.)*.2)+sd*19.)*.04)*live, nod=sin(uT*(.6+fract(sd*29.)*.7)+sd*33.)*.03*live;
+float live=1.+.8*me9.z, lean=(sin(uT*(.42+sd*.5)+sd*60.)*.034+sin(uT*(.19+fract(sd*13.)*.2)+sd*19.)*.04)*live, nod=sin(uT*(.6+fract(sd*29.)*.7)+sd*33.)*.03*live;
 if(slot>.62&&slot<.8) lean+=(fract(sd*31.)>.5?.09:-.09)*busy*flip; // leaning in to talk
-float sway=lean*uv.y*uv.y+stand*sin(ph*2.6)*.07*uv.y, bob=stand>.5?abs(sin(uT*(4.5+fract(sd*5.)*2.)+sd*11.))*.075*rise-(1.-rise)*.46:sin(ph*1.3)*.005+clapIn*beat*.006;
-vec3 transformed=rt*((uv.x-.5)*S.x+sway)+vec3(0.,S.z+uv.y*S.y+bob,0.)+toC*(stand<.5?mix(.42,.05+nod*uv.y,smoothstep(.12,.42,uv.y)):uv.y*.05);
-vRt=rt*flip; vFw=toC; vH=S.z+uv.y*S.y; vPat=fract(sd*17.3); cS=cShirt;cK=cSkin;cP=cPants;cH=cHair;cA=cAlt;`)
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', () => THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `reflectedLight.directDiffuse += irradiance * .86 * mix( .55, 1., gRound ) * BRDF_Lambert( material.diffuseColor );
- { float into = saturate( dot( - geometryViewDir, directLight.direction ) ); reflectedLight.directDiffuse += directLight.color * into * into * pow( 1. - gRound, 1.5 ) * .5 * mix( material.diffuseColor, vec3( 1. ), .3 ); } // hair and shoulders edged with light when the sun is behind them`))
+bool both=sat.w>.001&&sat.w<.999; vec3 F=both?vec3(1.36,2.16,-.1):S; vec2 at9=vec2((uv.x-.5)*F.x,F.z+uv.y*F.y); float hi=clamp((at9.y-S.z)/S.y,0.,1.);
+float sway=lean*hi*hi+stand*sin(ph*2.6)*.07*hi*sat.w, bob=stand>.5?abs(sin(uT*(4.5+fract(sd*5.)*2.)+sd*11.))*.075*rise-(1.-rise)*.46:sin(ph*1.3)*.005+clapIn*beat*.006;
+float seat=mix(.42,.05+nod*hi,smoothstep(.12,.42,uv.y)), up9=hi*.05; vBoth=vec4(at9.x*flip,at9.y,both?bob:0.,both?sat.w:stand>.5?2.:-1.); vSat=vec4(sat.xy,sat.z,base9.x+y0);
+vec3 transformed=rt*(at9.x+sway)+vec3(0.,at9.y+(both?0.:bob),0.)+toC*(stand<.5?seat:mix(.05+.1*(1.-sat.w),up9,sat.w));
+vRt=rt*flip; vFw=toC; vH=at9.y-(both?bob*sat.w:0.); vPat=fract(sd*17.3); cS=cShirt;cK=cSkin;cP=cPants;cH=cHair;cA=cAlt;`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', () => THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `{ float rawNL = dot( geometryNormal, directLight.direction ); vec3 soft9 = clamp( ( vec3( rawNL ) + vec3( .22, .08, .03 ) ) / vec3( 1.22, 1.08, 1.03 ), 0., 1. ); irradiance = mix( irradiance, soft9 * soft9 * ( 1.25 - .25 * soft9 ) * directLight.color, gSkin ); } // skin lets light creep round the edge of its shade, red the furthest
+ reflectedLight.directDiffuse += irradiance * .86 * mix( .55, 1., gRound ) * BRDF_Lambert( material.diffuseColor );
+ { float into = saturate( dot( - geometryViewDir, directLight.direction ) ); float edge9 = pow( 1. - gRound, 1.5 ), up9 = .45 + .55 * saturate( geometryNormal.y * 1.4 + .2 ); into *= into; reflectedLight.directDiffuse += directLight.color * into * edge9 * ( .5 + .9 * into * up9 ) * mix( mix( material.diffuseColor, vec3( 1., .93, .8 ), .4 ), vec3( 1., .55, .3 ), gSkin * .8 ); } // hair and shoulders edged with light when the sun is behind them`))
       .replace('#include <common>', `#include <common>
-varying vec2 vQ; varying vec4 vCell; varying float vMix,vPat,vH; varying vec3 vRt,vFw; varying vec3 cS,cK,cP,cH,cA; uniform sampler2D tM,tN; uniform float uDim; vec4 nT; float gRound=1.; varying float vFl;
-vec4 cell(sampler2D t,vec2 c,vec2 dx,vec2 dy){ vec2 q=clamp(vQ,.012,.988); return textureGrad(t,(c+q)/vec2(${COLS}.,${ROWS}.),dx,dy); }`)
+varying vec2 vQ; varying vec4 vCell; varying float vMix,vPat,vH,vYaw; varying vec4 vBoth,vSat; varying vec3 vRt,vFw; varying vec3 cS,cK,cP,cH,cA; uniform sampler2D tM,tN; uniform float uDim; vec4 nT; float gRound=1.,gSkin=0.; varying float vFl;
+vec2 vQ9; vec4 cell(sampler2D t,vec2 c,vec2 dx,vec2 dy){ vec2 q=clamp(vQ9,.012,.988); return textureGrad(t,(c+q)/vec2(${COLS}.,${ROWS}.),dx,dy); }`)
       .replace('#include <color_fragment>', `
-vec2 sc=vec2(${COLS}.,${ROWS}.); vec2 dx=dFdx(vQ)/sc*.72, dy=dFdy(vQ)/sc*.72;
-vec4 mk=mix(cell(tM,vCell.xy,dx,dy),cell(tM,vCell.zw,dx,dy),vMix); nT=mix(cell(tN,vCell.xy,dx,dy),cell(tN,vCell.zw,dx,dy),vMix);
+vec2 sc=vec2(${COLS}.,${ROWS}.); vec2 dx=dFdx(vQ)/sc*.72, dy=dFdy(vQ)/sc*.72; vQ9=vQ; vec4 cc=vCell; float mx=vMix, dot9=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+if(vBoth.w>=0.&&vBoth.w<=1.){ bool su=fract(dot9*7.31+.37)<vBoth.w; vec3 R=su?vec3(${STAND.map(v => v.toFixed(2)).join(',')}):vec3(${SIT.map(v => v.toFixed(2)).join(',')}); vQ9=vec2(vBoth.x/R.x+.5,(vBoth.y-(su?vBoth.z:0.)-R.z)/R.y); if(!su){ cc=vec4(vSat.w,vSat.x,vSat.w,vSat.y); mx=vSat.z; } if(vQ9.x<0.||vQ9.x>1.||vQ9.y<0.||vQ9.y>1.) discard; }
+vec2 yw=vec2(step(dot9,vYaw),0.); // from one angle to the next dot by dot, so nobody ever jumps
+vec4 mk=mix(cell(tM,cc.xy+yw,dx,dy),cell(tM,cc.zw+yw,dx,dy),mx); nT=mix(cell(tN,cc.xy+yw,dx,dy),cell(tN,cc.zw+yw,dx,dy),mx);
 float al=mk.a; if(al<.12) discard; mk/=al; nT/=al; 
 float pat=nT.a;
 vec3 sh=mix(cS,cA,pat); float ot=max(0.,1.-mk.r-mk.g-mk.b);
-vec3 col=(sh*mk.r+cK*mk.g+cP*mk.b+cH*ot)*nT.b*1.62; { vec2 r=nT.xy*2.-1.; gRound=smoothstep(.12,.8,sqrt(max(0.,1.-dot(r,r)))); } float lap=smoothstep(.3,1.05,vH); col*=mix(vec3(.3,.27,.27),vec3(1.),lap)*mix(.62,1.,gRound); col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.18); diffuseColor=vec4(col*uDim,clamp((al-.12)/.7,0.,1.)); if(vFl>.5) totalEmissiveRadiance+=vec3(1.,1.02,1.1)*mix(16.,5.,uDim)*smoothstep(.07,.0,length((vQ-vec2(.5,.835))*vec2(1.,1.63)));`)
+gSkin=clamp(mk.g*1.2-.1,0.,1.); vec3 col=(sh*mk.r+cK*mk.g+cP*mk.b+cH*ot)*nT.b*1.62; { vec2 r=nT.xy*2.-1.; gRound=smoothstep(.12,.8,sqrt(max(0.,1.-dot(r,r)))); } float lap=smoothstep(.3,1.05,vH); col*=mix(vec3(.3,.27,.27),vec3(1.),lap)*mix(.62,1.,gRound); col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.18); diffuseColor=vec4(col*uDim,clamp((al-.12)/.7,0.,1.)); if(vFl>.5) totalEmissiveRadiance+=vec3(1.,1.02,1.1)*mix(16.,5.,uDim)*smoothstep(.07,.0,length((vQ-vec2(.5,.835))*vec2(1.,1.63)));`)
       .replace('#include <normal_fragment_begin>', `vec2 nq=nT.xy*2.-1.; vec3 wn=normalize(vRt*nq.x+vec3(0.,nq.y,0.)+vFw*sqrt(max(.03,1.-dot(nq,nq)))); vec3 normal=normalize((viewMatrix*vec4(wn,0.)).xyz); vec3 nonPerturbedNormal=normal;`)
+      .replace('#include <aomap_fragment>', `{ vec3 id=reflectedLight.indirectDiffuse; id=mix(id,dot(id,vec3(.2126,.7152,.0722))*vec3(1.38,.93,.68),.35*gSkin); // skin in the shade stays warm
+#if NUM_DIR_LIGHTS > 0
+ id*=mix(.6,1.3,clamp(dot(normal,directionalLights[0].direction)*.62+.42,0.,1.));
+#endif
+ reflectedLight.indirectDiffuse=id; }`)
   }
-  m.customProgramCacheKey = () => 'crowd3' + night
+  m.customProgramCacheKey = () => 'crowd7' + night
   return m
 }
 
@@ -171,10 +203,10 @@ export function crowdFlags(spots, colours, rnd) {
   const n = spots.length, g = new THREE.PlaneGeometry(1.15, .72, 12, 4).translate(.575, 1.02, 0), pole = new THREE.PlaneGeometry(.028, 1.5).translate(0, .63, 0), c1 = new Float32Array(n * 3), c2 = new Float32Array(n * 3), info = new Float32Array(n * 2), C = new THREE.Color()
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), all = mergeGeometries([g, pole.clone()]), isPole = new Float32Array(all.attributes.position.count).fill(1); isPole.fill(0, 0, g.attributes.position.count); all.setAttribute('pole', new THREE.BufferAttribute(isPole, 1))
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uT: crowdU.time, uCheer: crowdU.cheer })
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 c1,c2; attribute vec2 info; attribute float pole; uniform float uT,uCheer; varying vec3 vA,vB; varying vec2 vF; varying float vPole;')
+    Object.assign(sh.uniforms, { uT: crowdU.time, uCheer: crowdU.soft, uStir: crowdU.stir })
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 c1,c2; attribute vec2 info; attribute float pole; uniform float uT,uCheer,uStir; varying vec3 vA,vB; varying vec2 vF; varying float vPole;')
       .replace('#include <beginnormal_vertex>', 'float u=position.x/1.15, w1=u*6.-uT*(6.+info.x*2.)+info.x*30.; float dz=.13*u*cos(w1)*6.*(1.-pole); vec3 objectNormal=normalize(vec3(-dz,.15*sin(w1*.6),1.));')
-      .replace('#include <begin_vertex>', 'vec3 transformed=position; transformed.z+=(1.-pole)*u*(.13*sin(w1)+.05*sin(w1*2.1+position.y*4.)); transformed.y-=(1.-pole)*u*u*.12; float A=.16+.62*uCheer, q=sin(uT*(1.3+info.x*.8+uCheer*2.2)+info.x*40.)*A+info.y; float cq=cos(q),sq=sin(q); transformed.xy=vec2(cq*transformed.x+sq*transformed.y,cq*transformed.y-sq*transformed.x); transformed.y+=1.05+.25*uCheer; vA=c1; vB=c2; vF=uv; vPole=pole;')
+      .replace('#include <begin_vertex>', 'vec3 transformed=position; transformed.z+=(1.-pole)*u*(.13*sin(w1)+.05*sin(w1*2.1+position.y*4.)); transformed.y-=(1.-pole)*u*u*.12; float A=.16+.62*uCheer, q=sin(uT*(1.3+info.x*.8)+uStir*2.2+info.x*40.)*A+info.y; float cq=cos(q),sq=sin(q); transformed.xy=vec2(cq*transformed.x+sq*transformed.y,cq*transformed.y-sq*transformed.x); transformed.y+=1.05+.25*uCheer; vA=c1; vB=c2; vF=uv; vPole=pole;')
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vA,vB; varying vec2 vF; varying float vPole;').replace('#include <color_fragment>', 'diffuseColor.rgb=vPole>.5?vec3(.6,.58,.54):mix(vA,vB,step(.5,vF.y));')
   }
   m.customProgramCacheKey = () => 'flags'

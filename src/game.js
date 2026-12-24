@@ -102,15 +102,15 @@ export class Game {
     if (this.hand === 'up' && (abs(b.y - h.y) < .06 + abs(b.vy) * dt || this.bn > 3 || b.vy < 0 && b.y > .25 && h.y - b.y < .5)) { this.hand = 'back'; this.from = { x: b.x, y: b.y, z: b.z }; this.bk = 0 }
     if (this.hand === 'back') { this.bk = min(1, this.bk + dt * 12); for (const c of 'xyz') b[c] = lerp(this.from[c], h[c], this.bk); if (this.bk >= 1) this.hand = 'held' }
   }
-  toss(wind = this.camera && this.server === 0 ? 0 : .66) {
+  toss(wind = this.camera && this.server === 0 ? .16 : .66) {
     if (this.phase !== 'await' || this.server === 0 && this.hand && this.hand !== 'held') return
     const a = this.A[this.server]; a.go(a.x, a.z)
     this.phase = 'toss'; this.tossT = -wind; this.show = true
     const T = .98, y0 = 1.75, yc = .46 + 2.3 * (a.size ?? 1) // contact on the way down, at full stretch for this player
     Object.assign(this.ball, makeBall(), { x: a.x - .12 * a.s * a.m, y: y0, z: a.z - .38 * a.s, vx: .14 * a.s * a.m / T, vz: -.04 * a.s / T, vy: (yc - y0 + .5 * 9.81 * T * T) / T })
-    this.held0 = false; if (!wind && a.tossHand) { Object.assign(this.ball, a.tossHand()); this.held0 = true }
+    this.served = false; this.held0 = false; if (!wind && a.tossHand) { Object.assign(this.ball, a.tossHand()); this.held0 = true }
     this.tossAt = T; this.sc = { x: this.ball.x + .14 * a.s * a.m, y: yc, z: this.ball.z - .04 * a.s }; if (this.held0) Object.assign(this.sc, { x: a.x + .02 * a.s * a.m, z: a.z - .42 * a.s })
-    if (this.server === 1 || !this.camera) a.swing('sv', T + wind, this.sc)
+    if (this.server === 0 && this.camera && a.loadServe) a.loadServe(T + wind, this.sc); else if (this.server === 1 || !this.camera) a.swing('sv', T + wind, this.sc)
     if (this.server === 1) this.hooks.prompt(this.second ? 'attack' : 'chip')
     if (this.server === 1) this.after(T + wind, () => this.phase === 'toss' && this.oppServe())
     else this.hooks.prompt('swing-serve')
@@ -157,17 +157,19 @@ export class Game {
     const cam = this.camera, lat = this.lat + (ev.ago || 0), slow = cam ? lat - LATENCY : 0 // slow: how much further behind this camera is than a quick one
     this.sound.whoosh(ev.power); this.hooks.swing(ev.power)
     if (this.phase === 'toss' && this.server === 0) {
+      if (this.served) return // the racquet is already on its way up
       const lead = cam ? .06 : 0 // the camera sees the arm go a moment before the racquet meets the ball
       this.hooks.timed?.((this.tossAt - this.tossT + lat - lead) * 1000)
       const e = (this.tossT - lat + lead - this.tossAt) / .3, q = max(0, 1 - e * e), b = this.ball
       if (b.y < 1.75 - clamp(slow, 0, .2) * 3 || abs(e) > 1.35) { this.hooks.call(this.tr('Mistimed', 'Raté'), 'soft'); return }
-      const c = { x: b.x, y: clamp(b.y, 2.05, 2.85), z: b.z }
-      if (cam) this.A[0].swing('sv', 0, c)
+      const a = this.A[0], up = cam && a.hitServe ? .05 : 0, c = { x: b.x + b.vx * up, y: clamp(b.y + b.vy * up, 2.05, 2.85), z: b.z + b.vz * up }; this.served = true
+      if (cam) a.hitServe ? a.hitServe(up, c) : a.swing('sv', 0, c) // out of the trophy pose and up to the ball
       const p = ev.power * (this.second ? .72 : 1), sp = lerp(27, 58, p) * (.82 + .18 * q), miss = (1 - q) * 1.9 + p * p * .55 * (1 - this.L.assist * .6)
       const ax = this.box * clamp(2.1 + (this.aim + this.lean * 1.6) * this.box * 1.5, .5, 3.6)
       // late contact drops into the net, early contact sails long
       const drift = e < 0 ? -1.5 * max(0, -e - .45) : 1.6 * max(0, e - .45)
-      this.strike(0, { x: ax + gauss() * miss * .8, z: -(5.2 - drift + gauss() * miss) }, sp, 120 + (1 - p) * 170, { from: c, margin: e > .85 ? null : .04, pow: p })
+      const go = () => { this.served = false; this.strike(0, { x: ax + gauss() * miss * .8, z: -(5.2 - drift + gauss() * miss) }, sp, 120 + (1 - p) * 170, { from: c, margin: e > .85 ? null : .04, pow: p }) }
+      if (up) this.after(up, () => { if (this.phase === 'toss' && this.served) go() }); else go()
       return
     }
     if (this.phase !== 'rally' || this.last !== 1 || this.pending) return
@@ -458,7 +460,7 @@ export class Game {
         this.held0 = false; const T = this.tossAt, c = this.sc; b.vx = (c.x - b.x) / T; b.vz = (c.z - b.z) / T; b.vy = (c.y - b.y + .5 * 9.81 * T * T) / T
       }
       b.vy -= 9.81 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt
-      if (this.server === 0 && b.y < 1.05 && b.vy < 0) { this.phase = 'await'; this.hand = 'up'; this.bn = 0; this.A[0].stroke = null; this.hooks.prompt('serve') } // let it drop and toss again
+      if (this.server === 0 && !this.served && b.y < 1.05 && b.vy < 0) { this.phase = 'await'; this.hand = 'up'; this.bn = 0; this.A[0].stroke = null; this.hooks.prompt('serve') } // let it drop and toss again
       return
     }
     if (this.phase === 'replay') {

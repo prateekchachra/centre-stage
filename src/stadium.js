@@ -269,8 +269,8 @@ function props(s, root, add, out) {
   const V = (x, y, z) => new THREE.Vector3(x, y, z)
   const sit = hh => p => { p.hipY = hh; p.pitch = .05; p.footR = V(.17, hh - .45, -.42); p.footL = V(-.17, hh - .45, -.42); p.handR = V(.16, hh + .14, -.34); p.handL = V(-.16, hh + .14, -.34); p.rac = V(-.7, .1, -.7).normalize(); p.leftAxis = V(.7, .1, -.7).normalize() }
   const suit = s.id === 'wim' ? { shirt: '#1d2a4d', shorts: '#e9e4d6' } : s.id === 'rg' ? { shirt: '#c9b48c', shorts: '#23303c' } : { shirt: '#20304a', shorts: '#20283a' }
-  out.umpire = mk({ ...suit, hair: 'short', hairColor: '#6b6660', skin: '#e0b18d', top: 'none' }, 7.75, 1.95, 0, PI / 2, sit(.12)); // sits on the platform
-  out.umpire.pose.footR.y = out.umpire.pose.footL.y = -.33; out.umpire.apply()
+  out.umpire = mk({ ...suit, suit: suit.shorts, hair: 'short', hairColor: '#3d332b', skin: '#e0b18d', top: 'none', cuff: false }, 7.75, 1.95, 0, PI / 2, sit(.12)); // sits on the platform
+  { const p = out.umpire.pose; p.handR.set(.17, .3, -.3); p.handL.set(-.17, .3, -.3) } out.umpire.pose.footR.y = out.umpire.pose.footL.y = -.33; out.umpire.apply()
   // ball kids: two kneeling at the net, four standing behind the baselines
   const kid = { shirt: s.kit, shorts: s.id === 'wim' ? '#25364f' : '#1b2b4a', build: .84 }, sk = ['#e6b68f', '#8f5b3b', '#d79f77', '#c08357', '#f0c9a8', '#6e432c'], hr = ['short', 'ponytail', 'curly', 'short', 'ponytail', 'short']
   const kneel = p => { p.hipY = .5; p.pitch = .3; p.footR = V(.14, 0, -.2); p.footL = V(-.14, .02, .42); p.handR = V(.2, .62, -.32); p.handL = V(-.12, .45, -.3); p.kneeL = V(-.15, 0, -.05); p.rac = V(-.6, .1, -.8).normalize(); p.leftAxis = V(.5, -.2, -.8).normalize() }

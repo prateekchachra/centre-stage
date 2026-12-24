@@ -11,6 +11,7 @@ import { surf, surfacesReady } from './surface.js'
 import { FRAMES } from './racquet.js'
 import { SLAMS, atSession } from './slams.js'
 import { buildStadium, crowdU } from './stadium.js'
+import { crowdStep } from './crowd.js'
 import { Actor } from './actor.js'
 import { DEFAULT_LOOK } from './human.js'
 import { loadPeople, loadWomen } from './people.js'
@@ -247,7 +248,7 @@ function timed(ms) {
 }
 const helpUi = () => document.querySelectorAll('[data-help]').forEach(c => { c.checked = store[c.dataset.help]; c.onchange = () => { store[c.dataset.help] = c.checked; if (!store.meter) $('#tm').classList.remove('on'); save(); helpUi() } }); helpUi()
 const box = new Commentary(), remark = e => { const t = store.box && box.point(e); if (!t) return 0; $('#com').textContent = `“${t}”`; $('#com').classList.add('on'); comT = 1.8 + t.length * .05; return sound.comment(t) }
-const endCeremony = () => { if (cer) { cer.stop(); cer = null; crowdU.waveOn.value = 0; body.classList.remove('cer') } }
+const endCeremony = () => { if (cer) { cer.stop(); sound.settle(2.5); cer = null; crowdU.waveOn.value = 0; body.classList.remove('cer') } }
 const results = () => { endCeremony(); if (rival) advance(); show('result'); body.classList.remove('cam') }
 const hooks = {
   point: e => { if (!duo() && store.winners && e.w === 0 && (e.why === 'winner' || e.why === 'ace')) hlNext = { in: .75, hit: game.hitT, serve: e.why === 'ace', kmh: e.kmh, shot: e.why === 'ace' ? 'Ace' : WON[e.shot] || 'Winner' }; return e.match ? 0 : remark({ ...e, title: (e.why === 'winner' || e.why === 'ace' ? [store.look, foe()][e.w] : {}).title || (store.tour === 'f' ? 'Ms' : '') }) },
@@ -264,8 +265,8 @@ const hooks = {
   replay: c => { hawk.visible = false; ball.scale.setScalar(1); $('#verdict').className = ''; if (c) { rep = c; hawk.position.set(c.x, .006, c.z) } else rep = null },
   verdict: c => { hawk.visible = true; hawk.scale.set(.032, 1, .055); const v = $('#verdict'); v.innerHTML = `${c.truth ? 'IN' : 'OUT'}<small>by ${Math.max(1, Math.round(Math.abs(c.m) * 1000))} mm, ${c.line}</small>`; v.className = 'on ' + (c.truth ? 'in' : 'out') },
   done: w => { const s = game.score; $('#resTitle').textContent = w === 0 ? `${store.look.name} wins` : `${foe().name} wins`; $('#resScore').textContent = s.mode === 'tiebreak' ? s.final.join(' to ') : s.games.join(' to '); const [a, b] = game.stats; $('#resStats').innerHTML = `<tr><td></td><th>${esc(store.look.name)}</th><th>${esc(foe().name)}</th></tr>` + [['Points won', 'pts'], ['Winners', 'win'], ['Aces', 'aces'], ['Double faults', 'df'], ['Fastest shot (km/h)', 'fast']].map(([l, k]) => `<tr><td>${l}</td><td>${a[k]}</td><td>${b[k]}</td></tr>`).join(''); tracker.stop(); $('#quit').textContent = 'Skip'; body.classList.add('cer'); if (rival) finishRound(w, s.mode === 'tiebreak' ? s.final.join('-') : s.games.join('-')); const last = !!rival && champion(store.run); ['call', 'verdict', 'prompt', 'banner'].forEach(i => $('#' + i).className = ''); const love = w === 0 ? store.support / 100 : 1 - store.support / 100
-    const ovation = k => { sound.point(w, k); cheerTo(k) }
-    cer = new Ceremony(me, opp, w, { shake: () => { remark({ match: true }); ovation(.75) }, applaud: () => { sound.point(0, .9); sound.point(1, .9); cheerTo(1); crowdU.waveOn.value = love > .3 ? 1 : 0 }, cut: () => { wipe(); past.forEach(p => p.y = -5) }, lift: () => { sound.point(0, 1); cheerTo(1); crowdU.waveOn.value = 1 } }, last ? prize() : null) },
+    const liked = (w === 0 ? store.support : 100 - store.support) / 100, warm = .55 + .45 * liked
+    cer = new Ceremony(me, opp, w, { joy: () => { sound.ovation(last ? 26 : 27, warm); cheerTo(.35 + .4 * liked) }, shake: () => remark({ match: true }), applaud: () => cheerTo(.45 + .4 * liked), cut: () => { wipe(); past.forEach(p => p.y = -5) }, lift: () => { sound.ovation(11, 1); cheerTo(1); crowdU.waveOn.value = 1 } }, last ? prize() : null, venue.umpire) },
 }
 const esc = s => s.replace(/[<>&"]/g, c => `&#${c.charCodeAt(0)};`)
 let rep = null
@@ -402,10 +403,12 @@ tracker.onSwing = ev => hl || game?.swing(ev)
 // ---- frame -----------------------------------------------------------------------------------
 let T = 0, last = performance.now(), fpsN = 0, fpsT = 0, warm = 0; const cp = new THREE.Vector3(0, 3, 18), cl = new THREE.Vector3(), wantP = new THREE.Vector3(), wantL = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q0 = new THREE.Quaternion(), S3 = new THREE.Vector3(), V3 = new THREE.Vector3(), idle = { x: 0, y: 1.4, z: 0 }
 const framing = new Framing()
+let iris = 1
 function cameraRig(dt) {
+  if (!cer) iris += (1 - iris) * (1 - Math.exp(-dt * 6)); if (slam) gl.toneMappingExposure = slam.exposure * iris
   let k = 1 - Math.exp(-dt * 5), fov = 46
   if (hl) { fov = hl.camera(wantP, wantL, cam.aspect < 1); k = hl.cut ? 1 : 1 - Math.exp(-dt * 9) }
-  else if (cer) { k = cer.camera(wantP, wantL, cam.aspect < 1) || 1 - Math.exp(-dt * 3); fov = cam.aspect < 1 ? 48 : 34 }
+  else if (cer) { k = cer.camera(wantP, wantL, cam.aspect < 1) || 1 - Math.exp(-dt * 3); fov = cam.aspect < 1 ? 48 : 34; const s = cer.subject, d = venue.sun?.[0].position; let up = 1; if (s && d) { const x = wantP.x - s.x, z = wantP.z - s.z, q = (x * d.x + z * d.z) / (Math.hypot(x, z) * Math.hypot(d.x, d.z) + 1e-6); up += 1.05 * THREE.MathUtils.smoothstep(-q, -.15, .8) } iris = k === 1 ? up : iris + (up - iris) * (1 - Math.exp(-dt * 2)) } // the iris opens for a face with the sun behind it
   else if (screen === 'player') { const o = cam.aspect > 1 ? .62 : 0; wantP.set(-o, 1.5, home() + 3.8); wantL.set(-o, 1.0, home()); fov = 36 }
   else if (screen === 'play' && rep && game.phase === 'replay') { const a = Math.min(1, game.rt / 3.2), s = Math.sign(rep.x) || 1; wantP.set(rep.x + s * (1.5 - a * .9), 1.5 - a * 1.0, rep.z + (rep.z > 0 ? -1 : 1) * -(1.7 - a * 1.15)); wantL.set(rep.x, .02, rep.z); fov = 36; k = game.rt < .1 ? 1 : 1 - Math.exp(-dt * 7) }
   else if (screen === 'play' && game.phase === 'await' && game.server === 0) { // step in behind the server's shoulder and follow the bouncing ball
@@ -447,7 +450,7 @@ export function frame(dt) {
     syncLag()
     if (useCam) { const l = tracker.live; if (l?.hop && l !== hopL) { hopL = l; game.hop() } tracker.reader.chip = game.returning && !game.second; tracker.reader.punch = !!game.plan?.[0]?.volley; tracker.reader.loft = game.atNet(1); game.step = l?.step || 0; game.lean = l ? THREE.MathUtils.clamp(l.lean, -.5, .5) * me.m : 0; if (l) game.side = l.pos; tracker.want = game.want(); tracker.reader.over = game.overhead; if (l?.under) game.under(); if (l?.air > .28) game.hopT = -9; if (l?.push && l !== pushL) { pushL = l; game.dribble(l.push) } if (l?.raised) game.raise(); hold = l?.bothUp ? hold + dt : 0; if (hold > .35) game.both() } else { game.aim = mouseX; game.step = keys.KeyF ? 1 : 0; game.side = ((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0)) * .7 }
     if (params.has('auto')) auto()
-    if (cer) { cer.step(dt); if (cer.done) results() } else game.update(dt)
+    if (cer) { cer.step(dt); if (cer.t > .2) { clap = Math.max(clap, .75); cheer = Math.max(cheer, .22) } if (cer.done) results() } else game.update(dt)
     bp = game.view
   }
   const tr = useCam && screen === 'play' ? tracker.track : null
@@ -457,7 +460,7 @@ export function frame(dt) {
     const on = game && screen === 'play' && game.show && !cer; ball.visible = !!on && !hawk.visible; blob.visible = !!on && !rep; trail.visible = !!on && game.phase !== "replay" && Math.hypot(bp.vx, bp.vz) > 5
     if (on) {
       ball.position.set(bp.x, Math.max(R, bp.y), bp.z); { const px = R * 2 / Math.max(.2, cam.position.distanceTo(ball.position)) / (2 * Math.tan(cam.fov * Math.PI / 360)), w = hl ? 0 : 1; ball.turn(bp.wx * w, bp.wy * w, bp.wz * w, dt * (game.scale ?? 1), px * innerHeight * dpr, rep || hl ? 1 : Math.min(2.7, Math.max(1, (.0135 + .006 * framing.high) / px))) }
-      const sd = venue.sun?.[1].userData.dir, by = Math.max(R, bp.y); if (sd) { blob.position.set(bp.x - sd.x / sd.y * by, .006, bp.z - sd.z / sd.y * by); blob.rotation.y = Math.atan2(sd.x, sd.z); blob.scale.set(.4 + by * .02, 1, (.4 + by * .02) / sd.y); blob.material.opacity = .55 / (1 + by * .25) } else { blob.position.set(bp.x, .005, bp.z); blob.material.opacity = .42 * Math.exp(-bp.y * .8); blob.scale.setScalar(1 + bp.y * .5) }
+      const sd = venue.sun?.[1].userData.dir, by = Math.max(R, bp.y); if (sd) { blob.position.set(bp.x - sd.x / sd.y * by, .006, bp.z - sd.z / sd.y * by); blob.rotation.y = Math.atan2(sd.x, sd.z); blob.scale.set(.4 + by * .02, 1, (.4 + by * .02) / sd.y); blob.material.opacity = .5 / (1 + by * 1.3) } else { blob.position.set(bp.x, .005, bp.z); blob.material.opacity = .42 * Math.exp(-bp.y * .8); blob.scale.setScalar(1 + bp.y * .5) }
       if (dt > 0) { past.pop(); past.unshift(ball.position.clone()) }
       trU.a.value.copy(past[0]); trU.b.value.copy(past[1]); trU.c.value.copy(past[2])
     }
@@ -465,8 +468,8 @@ export function frame(dt) {
     ring.visible = !!p && left < .95 && left > -.05 && (training || game.shared || store.ring)
     if (ring.visible) { ring.position.set(p.x, p.y, p.z); ring.quaternion.copy(cam.quaternion); ring.scale.setScalar(.13 + Math.max(0, left) * .85); ring.material.opacity = Math.min(1, (.95 - left) * 3); ring.material.color.set(left < .16 ? '#ffffff' : '#d8f24a') }
     pp.forEach((q, i) => { if (q.l > 0) { q.l -= dt * 1.7; q.v.y -= 2.4 * dt; q.v.multiplyScalar(1 - 2.5 * dt); q.v.x += wind.x * 1.1 * dt; q.v.z += wind.z * 1.1 * dt; q.p.addScaledVector(q.v, dt) } dust.setMatrixAt(i, M4.compose(q.p, Q0.identity(), S3.setScalar(q.l > 0 ? (.025 + (1 - q.l) * .13) * q.s : 0))) }); pp.forEach((q, i) => dustA.array[i * 2] = Math.max(0, q.l) ** 1.6 * .3); dustA.needsUpdate = dust.instanceMatrix.needsUpdate = true
-    cheer = Math.max(0, cheer - dt * .24); clap = Math.max(0, clap - dt * .2); crowdU.time.value = T; crowdU.cheer.value = cheer; crowdU.clap.value = game?.phase === 'replay' ? .9 : clap; crowdU.ball.value.set(on ? bp.x : 0, 1, on ? bp.z : Math.sin(T * .2) * 9)
-    venue.updNet(T); venue.sky.material.uniforms.t.value = T; venue.umpire.pose.look.set(-(on ? bp.z : 0), 0, -7).applyAxisAngle(V3.set(0, 1, 0), 0); venue.umpire.apply()
+    cheer = Math.max(0, cheer - dt * .24); clap = Math.max(0, clap - dt * .2); crowdU.time.value = T; crowdU.cheer.value = cheer; crowdU.clap.value = game?.phase === 'replay' ? .9 : clap; crowdStep(dt); crowdU.ball.value.set(on ? bp.x : 0, 1, on ? bp.z : Math.sin(T * .2) * 9)
+    venue.updNet(T); venue.sky.material.uniforms.t.value = T; { const g = cer?.visitor; if (g) venue.umpire.pose.look.copy(venue.umpire.root.worldToLocal(V3.set(g.x, 1.6, g.z))); else venue.umpire.pose.look.set(-(on ? bp.z : 0), 0, -7) } venue.umpire.apply()
     if ((tapT -= dt) < 0) $('#tm').classList.remove('on'); if ((umpT -= dt) < 0) $('#ump').classList.remove('on'); if ((comT -= dt) < 0) $('#com').classList.remove('on'); crowdU.wave.value = (T * 1.15) % (Math.PI * 2); if ((banT -= dt) < 0) $('#banner').classList.remove('on'); if ((spdT -= dt) < 0) $('#speed').classList.remove('on')
     cameraRig(dt); daylight(dt, !game || screen !== 'play' || cer || ['over', 'ready', 'await', 'query'].includes(game.phase)); grade.uniforms.t.value = T % 10; comp.render()
   }

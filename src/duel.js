@@ -36,9 +36,9 @@ export class Duel extends Game {
   toss(wind) { const was = this.phase; super.toss(this.server === 1 ? 0 : wind); if (this.server === 0 && this.phase === 'toss' && was !== 'toss') this.send({ k: 'toss', n: this.n }) }
   oppServe() {} oppHit() {}
   swing(ev) {
-    const had = this.pending, st = this.A[0].stroke; super.swing(ev)
+    const had = this.pending, st = this.A[0].stroke, up = this.served; super.swing(ev)
     if (this.pending && this.pending !== had) { const p = this.pending, b = this.plan[0] || this.ball; this.send({ k: 'swing', y: p.smash ? 'sv' : p.side, w: p.t - this.t, c: { x: -b.x, y: b.y, z: -b.z }, p: ev.power, s: p.volley ? 'volley' : ev.shot }) }
-    else if (this.server === 0 && this.camera && this.A[0].stroke !== st && this.A[0].stroke?.type === 'sv') this.send({ k: 'swing', y: 'sv', w: 0, c: null, p: ev.power, s: 'drive' })
+    else if (this.server === 0 && this.camera && (this.A[0].stroke !== st || this.served && !up) && this.A[0].stroke?.type === 'sv') this.send({ k: 'swing', y: 'sv', w: 0, c: null, p: ev.power, s: 'drive' })
   }
   struck(who, serve, pow) {
     if (who === 0) this.send({ k: 'hit', n: this.n, b: turn(this.ball), v: serve ? 1 : 0, p: pow, s: this.shot, l: this.line, g: this.plan0, r: this.rally + 1 })

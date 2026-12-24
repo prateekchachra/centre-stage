@@ -46,7 +46,7 @@ export class Practice extends Game {
   }
   planFor(i) { if (i === 0) super.planFor(0); else this.plan[1] = null } // the feeder never plays the ball back
   swing(ev) {
-    const p = this.plan[0], b = this.phase === 'rally' && this.last === 1 && !this.pending && p, toss = this.phase === 'toss' && this.server === 0
+    const p = this.plan[0], b = this.phase === 'rally' && this.last === 1 && !this.pending && p, toss = this.phase === 'toss' && this.server === 0 && !this.served
     if (toss) { const ms = round((this.tossAt - this.tossT + this.lat) * 1000); this.count.balls++; this.judge(ms, false); this.shotE = ms; return super.swing(ev) }
     if (!b) return super.swing(ev)
     const sm = ev.shot === 'smash' && this.high, seen = (sm || p).t - this.t - (sm && !sm.go ? 0 : this.early), off = seen + this.lat - .06, right = sm || ev.type === p.side && !ev.wrong // seconds before (+) or after (-) the perfect moment
