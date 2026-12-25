@@ -11,10 +11,10 @@ export function courtMaterial(s) {
   const m = new THREE.MeshStandardMaterial({ roughness: .8 })
   const feet = m.userData.feet = Array.from({ length: 6 }, () => new THREE.Vector4(0, 9, 0, 1))
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { cIn: { value: lin(s.inner) }, cOut: { value: lin(s.outer) }, cLine: { value: lin(s.line) }, uFeet: { value: feet }, tN: surf(['hard', 'clay', 'lawn'][s.kind] + '_n'), tC: surf(['hard', 'clay', 'lawn'][s.kind] + '_c') })
+    Object.assign(sh.uniforms, { cIn: { value: lin(s.inner) }, cOut: { value: lin(s.outer) }, cLine: { value: lin(s.line) }, uFeet: { value: feet }, uNight: { value: s.sky?.night ? 1 : 0 }, tN: surf(['hard', 'clay', 'lawn'][s.kind] + '_n'), tC: surf(['hard', 'clay', 'lawn'][s.kind] + '_c') })
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;')
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vW; uniform vec3 cIn,cOut,cLine; uniform vec4 uFeet[6];
+varying vec3 vW; uniform vec3 cIn,cOut,cLine; uniform vec4 uFeet[6]; uniform float uNight;
 ${NOISE}
 #define KIND ${s.kind}
 float bar(float d,float w,float px){ return 1.-smoothstep(w-px,w+px,abs(d)); }
@@ -39,7 +39,7 @@ float bx=exp(-pow(p.x/2.9,2.))*exp(-pow((abs(p.y)-12.35)/1.15,2.));
  inn=seg(p,vec2(0.),vec2(5.485,11.885),px);
  vec3 lc=lay(p,.3,1.25); vec3 t1=texture2D(tN,p/1.1).xyz; lc*=1.+(t1.z-.89)*.55; col=mix(cOut,cIn,inn); col*=(.955+.09*big+.03*(mid-.5))*mix(vec3(1.),lc,.95)*(.45+.61*gA);
  float sc=smoothstep(.56,.9,fbm(vec2(p.x*1.1,p.y*5.)+3.))*bx; col=mix(col,col*.8+.015,sc*.5);
- col=mix(col,cLine*.86*(.8+.22*gA),ln*(.96-.1*mid)); gS*=1.-.45*ln; rgh=.74+.12*big;
+ col=mix(col,cLine*.86*(.8+.22*gA),ln*(.96-.1*mid)); gS*=1.-.45*ln; rgh=clamp(.5+.2*big+.12*mid+.55*(1.-gA)+.22*sc+.1*ln,.42,.95); // smooth paint over sand: duller in the grit, on the lines and where shoes have rubbed it
 #elif KIND==1
  vec3 lc=lay(p,.6,1.); float play2=clamp(bx*1.25+.12*play,0.,1.);
  // rolled and watered: broad damp and dry areas, the faint arcs of the drag net, dry dust gathering where players work
@@ -61,6 +61,7 @@ float bx=exp(-pow(p.x/2.9,2.))*exp(-pow((abs(p.y)-12.35)/1.15,2.));
  col=mix(col,cLine*(.8+.12*blade),ln*(.93-.35*worn)); rgh=.93; gS*=1.-.72*worn; gH+=(drag-.5)*.007*worn*fine;
 #endif
  float netAO=exp(-abs(p.y)*7.)*(1.-smoothstep(6.2,6.6,abs(p.x))); col*=1.-.28*netAO;
+ col*=1.-uNight*.42*smoothstep(7.,24.,length(p*vec2(1.25,.8))); // the lamps are aimed at the middle
  diffuseColor.rgb=col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rgh;')
       .replace('#include <aomap_fragment>', `{ float o=mix(1.,gA,.8); for(int i=0;i<6;i++){ vec4 f=uFeet[i]; float d=dot(vW.xz-f.xz,vW.xz-f.xz); o*=f.w<1.5?1.-.7*exp(-d/(.011+.25*f.y))/(1.+30.*f.y*f.y):1.-.26*exp(-d/.32); } reflectedLight.indirectDiffuse*=o; reflectedLight.directDiffuse*=mix(1.,o,.3); } // light the shoes and body keep off the ground`)
@@ -68,7 +69,7 @@ float bx=exp(-pow(p.x/2.9,2.))*exp(-pow((abs(p.y)-12.35)/1.15,2.));
  vec2 dh=vec2(dFdx(gH)-dot(dFdx(vW.xz),gS),dFdy(gH)-dot(dFdy(vW.xz),gS)); vec3 gr=sign(dt)*(dh.x*r1+dh.y*r2); normal=normalize(abs(dt)*normal-gr); }`)
   }
   { const was = m.onBeforeCompile; m.onBeforeCompile = (sh, gl) => { was(sh, gl); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', () => skim(THREE.ShaderChunk.lights_physical_pars_fragment, ['.1', '.34', '.1'][s.kind], ['vec3(1.)', 'vec3(1.,.8,.66)', 'vec3(.8,1.,.5)'][s.kind])) } }
-  m.customProgramCacheKey = () => 'court13' + s.kind
+  m.customProgramCacheKey = () => 'court15' + s.kind
   return m
 }
 export function skyMaterial(k) {

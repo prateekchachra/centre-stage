@@ -1,5 +1,6 @@
 import { Kid } from './habits.js'
 import * as THREE from 'three'
+import { LAMPS } from './glow.js'
 import { playerSun } from './sun.js'
 import { surf } from './surface.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -99,7 +100,7 @@ export function buildStadium(s, renderer) {
   seed = 7
   const root = new THREE.Group(), out = { root, s, props: [] }
   const concrete = std('#ffffff', .9, { vertexColors: true, side: THREE.DoubleSide })
-  dressed(concrete, 'concrete', 1.6, 1); const tone = s.tone; concrete.color.set(tone).multiplyScalar(s.sky.night ? .4 : 1)
+  dressed(concrete, 'concrete', 1.6, 1); const tone = s.tone; concrete.color.set(tone).multiplyScalar(s.sky.night ? .24 : 1)
   const add = (g, m, o = {}) => { const k = new THREE.Mesh(g, m); k.castShadow = o.cast ?? false; k.receiveShadow = o.recv ?? true; root.add(k); return k }
   // court
   const fl = add(new THREE.PlaneGeometry(s.hx * 2 + 2, s.hz * 2 + 2).rotateX(-PI / 2), courtMaterial(s)); fl.name = 'court'; out.court = fl.material
@@ -126,7 +127,7 @@ export function buildStadium(s, renderer) {
       const y1 = y + t.gap
       const gt = textTex((c, w, h) => { c.fillStyle = '#10161d'; c.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { const v = s.sky.night ? 40 + rnd() * 120 : 26 + rnd() * 34; c.fillStyle = `rgb(${v * (s.sky.night ? 1.15 : .8)},${v},${v * (s.sky.night ? .74 : 1.15)})`; c.fillRect(i * 64 + 4, 10, 56, h - 14); c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(i * 64 + 4, 88, 56, h - 92); c.fillStyle = 'rgba(8,10,14,.6)'; c.fillRect(i * 64 + 31, 10, 2, h - 14) } }, 512, 128)
       gt.wrapS = THREE.RepeatWrapping; gt.repeat.set(1 / 11, 1 / max(.5, t.gap - .95))
-      add(sweep(s, [[d, y], [d, y1 - .95]]), new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: '#fff', emissiveIntensity: s.sky.night ? .7 : .25, roughness: .15, metalness: .3, side: THREE.DoubleSide }))
+      add(sweep(s, [[d, y], [d, y1 - .95]]), new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: '#fff', emissiveIntensity: s.sky.night ? .4 : .25, roughness: .15, metalness: .3, side: THREE.DoubleSide }))
       const over = max(0, d - 1.6), fh = s.motto ? 1.35 : 1
       const band = dressed(std(s.fascia, .7, { side: THREE.DoubleSide, emissive: s.fascia, emissiveIntensity: s.sky.night ? .08 : 0 }), 'concrete', 2.1, .6)
       add(sweep(s, [[over, y1 - .95], [over, y1 - .95 + fh]]), band)
@@ -214,7 +215,7 @@ export function buildStadium(s, renderer) {
   const lp = []; const rl = ring(inner, .3, n)
   for (let i = 0; i < rl.length; i++) { const [x0, z0] = rl[i], [x1, z1] = rl[(i + 1) % rl.length], l = hypot(x1 - x0, z1 - z0); for (let u = 1.2; u < l - .6; u += 1.5) lp.push([x0 + (x1 - x0) * u / l, z0 + (z1 - z0) * u / l]) }
   const lm = new THREE.InstancedMesh(new THREE.BoxGeometry(.85, .5, .22), new THREE.MeshBasicMaterial({ color: new THREE.Color('#f4f8ff').multiplyScalar(s.sky.night ? 9 : 1.3), fog: false }), lp.length), O = new THREE.Object3D()
-  lp.forEach(([x, z], i) => { O.position.set(x, top - .45, z); O.lookAt(0, 0, 0); O.updateMatrix(); lm.setMatrixAt(i, O.matrix) }); lm.frustumCulled = false; root.add(lm)
+  lp.forEach(([x, z], i) => { O.position.set(x, top - .45, z); O.lookAt(0, 0, 0); O.updateMatrix(); lm.setMatrixAt(i, O.matrix) }); lm.frustumCulled = false; root.add(lm); out.lamps = Array.from({ length: LAMPS }, (_, i) => { const [x, z] = lp[Math.floor((i + .5) * lp.length / LAMPS)]; return new THREE.Vector3(x, top - .5, z) })
   // big screens
   const screen = out.screen = textTex((c, w, h) => { c.fillStyle = '#071021'; c.fillRect(0, 0, w, h) }, 1024, 512)
   const sm = new THREE.MeshBasicMaterial({ map: screen, color: new THREE.Color(1, 1, 1).multiplyScalar(s.sky.night ? 1.5 : 1.05) }), sy = s.pavilion ? topBase + (y - topBase) * .62 : s.id === 'wim' ? s.wallH + 7.4 : min(top - 3.4, y + 1.5), sz = s.pavilion ? s.hz + pavD - .6 : s.id === 'wim' ? s.hz + 12.6 : max(inZ + 1, s.hz + d * .62), sw = s.pavilion ? 9 : s.id === 'wim' ? 5.6 : 11, sx = s.id === 'wim' ? -10.5 : 0
@@ -230,12 +231,12 @@ export function buildStadium(s, renderer) {
     const l = new THREE.DirectionalLight(s.sky.sun, s.key); l.position.copy(dir).multiplyScalar(110); l.castShadow = true
     l.shadow.mapSize.set(4096, 4096); Object.assign(l.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 10, far: 220 }); l.shadow.bias = -.0004; l.shadow.normalBias = .02; l.shadow.radius = 2.5
     lights.push(l, playerSun(dir, 2048), playerSun(dir, 1024)); out.sun = lights
-  } else for (const [x, z, p] of [[-26, -30, .55], [26, -30, .85], [-26, 30, 1.75], [26, 30, 1.15]]) {
+  } else for (const [x, z, p] of [[-26, -30, .55], [26, -30, .8], [-26, 30, 3.1], [26, 30, .3]] /* one bank does most of the work, so a player has a true shadow, and the far ones edge them with light */) {
     const l = new THREE.DirectionalLight('#eef4ff', s.key * p); l.position.set(x, 44, z); l.castShadow = true; l.shadow.mapSize.set(2048, 2048)
     Object.assign(l.shadow.camera, { left: -17, right: 17, top: 19, bottom: -19, near: 10, far: 90 }); l.shadow.bias = -.0006; l.shadow.normalBias = .02; l.shadow.radius = 3; lights.push(l)
   }
   lights.forEach(l => root.add(l, l.target))
-  root.add(new THREE.HemisphereLight(s.sky.night ? '#8fa6d8' : s.sky.top, new THREE.Color(s.outer).lerp(new THREE.Color('#8a8a86'), .55), s.sky.night ? .3 : s.fill ?? 1))
+  root.add(new THREE.HemisphereLight(s.sky.night ? '#8fa6d8' : s.sky.top, new THREE.Color(s.outer).lerp(new THREE.Color('#8a8a86'), .55), s.sky.night ? .24 : s.fill ?? 1))
   // image-based light from this venue's own sky, stands and court
   const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(90, 24, 16), sky.material))
   const g = new THREE.Mesh(new THREE.CircleGeometry(60, 24).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(s.inner).lerp(new THREE.Color('#8d8a84'), s.sky.night ? 0 : .35).multiplyScalar(s.sky.night ? .55 : 1.25) })); g.position.y = -2

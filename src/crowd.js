@@ -136,7 +136,7 @@ export function crowdMaterial(gl, night) {
   if (!lifeT) { lifeT = new THREE.DataTexture(life, KINDS, 1, THREE.RGBAFormat, THREE.FloatType); lifeT.magFilter = lifeT.minFilter = THREE.NearestFilter; lifeT.needsUpdate = true; crowdU.life.value = lifeT }
   const [mask, norm] = crowdAtlas(gl), m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaToCoverage: true })
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uT: crowdU.time, uCheer: crowdU.cheer, uBall: crowdU.ball, uClap: crowdU.clap, uWave: crowdU.wave, uWaveOn: crowdU.waveOn, uLife: crowdU.life, tM: { value: mask }, tN: { value: norm }, uDim: { value: night ? .5 : 1 } })
+    Object.assign(sh.uniforms, { uT: crowdU.time, uCheer: crowdU.cheer, uBall: crowdU.ball, uClap: crowdU.clap, uWave: crowdU.wave, uWaveOn: crowdU.waveOn, uLife: crowdU.life, tM: { value: mask }, tN: { value: norm }, uDim: { value: night ? .3 : 1 } })
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 attribute vec3 cShirt,cSkin,cPants,cHair,cAlt; attribute vec4 info; uniform float uT,uCheer,uClap,uWave,uWaveOn; uniform sampler2D uLife; uniform vec3 uBall; varying float vFl;
 varying vec2 vQ; varying vec4 vCell; varying float vMix,vPat,vH,vYaw; varying vec4 vBoth,vSat; varying vec3 vRt,vFw; varying vec3 cS,cK,cP,cH,cA;`)
@@ -174,7 +174,7 @@ vec3 transformed=rt*(at9.x+sway)+vec3(0.,at9.y+(both?0.:bob),0.)+toC*(stand<.5?s
 vRt=rt*flip; vFw=toC; vH=at9.y-(both?bob*sat.w:0.); vPat=fract(sd*17.3); cS=cShirt;cK=cSkin;cP=cPants;cH=cHair;cA=cAlt;`)
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', () => THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `{ float rawNL = dot( geometryNormal, directLight.direction ); vec3 soft9 = clamp( ( vec3( rawNL ) + vec3( .22, .08, .03 ) ) / vec3( 1.22, 1.08, 1.03 ), 0., 1. ); irradiance = mix( irradiance, soft9 * soft9 * ( 1.25 - .25 * soft9 ) * directLight.color, gSkin ); } // skin lets light creep round the edge of its shade, red the furthest
  reflectedLight.directDiffuse += irradiance * .86 * mix( .55, 1., gRound ) * BRDF_Lambert( material.diffuseColor );
- { float into = saturate( dot( - geometryViewDir, directLight.direction ) ); float edge9 = pow( 1. - gRound, 1.5 ), up9 = .45 + .55 * saturate( geometryNormal.y * 1.4 + .2 ); into *= into; reflectedLight.directDiffuse += directLight.color * into * edge9 * ( .5 + .9 * into * up9 ) * mix( mix( material.diffuseColor, vec3( 1., .93, .8 ), .4 ), vec3( 1., .55, .3 ), gSkin * .8 ); } // hair and shoulders edged with light when the sun is behind them`))
+ { float into = saturate( dot( - geometryViewDir, directLight.direction ) ); float edge9 = pow( 1. - gRound, 1.5 ), up9 = .45 + .55 * saturate( geometryNormal.y * 1.4 + .2 ); into *= into; reflectedLight.directDiffuse += directLight.color * uDim * into * edge9 * ( .5 + .9 * into * up9 ) * mix( mix( material.diffuseColor, vec3( 1., .93, .8 ), .4 ), vec3( 1., .55, .3 ), gSkin * .8 ); } // hair and shoulders edged with light when the sun is behind them`))
       .replace('#include <common>', `#include <common>
 varying vec2 vQ; varying vec4 vCell; varying float vMix,vPat,vH,vYaw; varying vec4 vBoth,vSat; varying vec3 vRt,vFw; varying vec3 cS,cK,cP,cH,cA; uniform sampler2D tM,tN; uniform float uDim; vec4 nT; float gRound=1.,gSkin=0.; varying float vFl;
 vec2 vQ9; vec4 cell(sampler2D t,vec2 c,vec2 dx,vec2 dy){ vec2 q=clamp(vQ9,.012,.988); return textureGrad(t,(c+q)/vec2(${COLS}.,${ROWS}.),dx,dy); }
@@ -190,7 +190,7 @@ else look9(vCell,vMix,vQ,dx,dy,mk,nT);
 float al=mk.a; if(al<.12) discard; mk/=al; nT/=al; 
 float pat=nT.a;
 vec3 sh=mix(cS,cA,pat); float ot=max(0.,1.-mk.r-mk.g-mk.b);
-gSkin=clamp(mk.g*1.2-.1,0.,1.); vec3 col=(sh*mk.r+cK*mk.g+cP*mk.b+cH*ot)*nT.b*1.62; { vec2 r=nT.xy*2.-1.; gRound=smoothstep(.12,.8,sqrt(max(0.,1.-dot(r,r)))); } float lap=smoothstep(.3,1.05,vH); col*=mix(vec3(.3,.27,.27),vec3(1.),lap)*mix(.62,1.,gRound); col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.18); diffuseColor=vec4(col*uDim,clamp((al-.12)/.7,0.,1.)); if(vFl>.5) totalEmissiveRadiance+=vec3(1.,1.02,1.1)*mix(16.,5.,uDim)*smoothstep(.07,.0,length((vQ-vec2(.5,.835))*vec2(1.,1.63)));`)
+gSkin=clamp(mk.g*1.2-.1,0.,1.); vec3 col=(sh*mk.r+cK*mk.g+cP*mk.b+cH*ot)*nT.b*1.62; { vec2 r=nT.xy*2.-1.; gRound=smoothstep(.12,.8,sqrt(max(0.,1.-dot(r,r)))); } float lap=smoothstep(.3,1.05,vH); col*=mix(vec3(.3,.27,.27),vec3(1.),lap)*mix(.62,1.,gRound); col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.18); diffuseColor=vec4(col*uDim,clamp((al-.12)/.7,0.,1.)); if(vFl>.5) totalEmissiveRadiance+=vec3(1.,1.02,1.1)*mix(21.,5.,uDim)*smoothstep(.07,.0,length((vQ-vec2(.5,.835))*vec2(1.,1.63)));`)
       .replace('#include <normal_fragment_begin>', `vec2 nq=nT.xy*2.-1.; vec3 wn=normalize(vRt*nq.x+vec3(0.,nq.y,0.)+vFw*sqrt(max(.03,1.-dot(nq,nq)))); vec3 normal=normalize((viewMatrix*vec4(wn,0.)).xyz); vec3 nonPerturbedNormal=normal;`)
       .replace('#include <aomap_fragment>', `{ vec3 id=reflectedLight.indirectDiffuse; id=mix(id,dot(id,vec3(.2126,.7152,.0722))*vec3(1.38,.93,.68),.35*gSkin); // skin in the shade stays warm
 #if NUM_DIR_LIGHTS > 0
@@ -198,7 +198,7 @@ gSkin=clamp(mk.g*1.2-.1,0.,1.); vec3 col=(sh*mk.r+cK*mk.g+cP*mk.b+cH*ot)*nT.b*1.
 #endif
  reflectedLight.indirectDiffuse=id; }`)
   }
-  m.customProgramCacheKey = () => 'crowd8' + night
+  m.customProgramCacheKey = () => 'crowd9' + night
   return m
 }
 

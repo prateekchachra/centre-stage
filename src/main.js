@@ -63,7 +63,7 @@ void main(){ vec2 c=v-.5; float r=dot(c,c), edge; vec3 k=soft(v,edge); k.r+=(tex
 })
 comp.renderTarget1.samples = 0 // only the scene needs smooth edges, not the finishing passes
 { const f = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => f(w / 2, h / 2) } // glow is soft anyway
-comp.renderTarget2.depthTexture = new THREE.DepthTexture(4, 4, THREE.FloatType); const glow = new Glow(); { const r = comp.render.bind(comp); comp.render = d => { comp.readBuffer = comp.renderTarget2; comp.writeBuffer = comp.renderTarget1; if (glow.enabled = !!venue?.sun) glow.aim(cam, venue.sun[0], venue.sky.material.uniforms.sun.value, T, 1 - venue.sky.material.uniforms.veil.value * .85); r(d) } } // the scene, with its depth, always lands in the second buffer
+comp.renderTarget2.depthTexture = new THREE.DepthTexture(4, 4, THREE.FloatType); const glow = new Glow(); { const r = comp.render.bind(comp); comp.render = d => { comp.readBuffer = comp.renderTarget2; comp.writeBuffer = comp.renderTarget1; if (glow.enabled = !!venue) venue.sun ? glow.aim(cam, venue.sun[0], venue.sky.material.uniforms.sun.value, T, 1 - venue.sky.material.uniforms.veil.value * .85) : glow.aim(cam); r(d) } } // the scene, with its depth, always lands in the second buffer
 comp.addPass(new RenderPass(scene, cam)); comp.addPass(glow); comp.addPass(bloom); comp.addPass(new OutputPass()); comp.addPass(grade)
 let dpr = Math.min(devicePixelRatio, 2), tuned = false
 const size = () => { const w = innerWidth, h = innerHeight; dpr = Math.max(.75, Math.min(dpr, Math.sqrt(3.4e6 / (w * h)))); // never more pixels than a good laptop can draw sixty times a second
@@ -126,8 +126,8 @@ async function loadSlam(id, session = store.session) {
   if (venue) { scene.remove(venue.root); free(venue.root); venue.env.dispose() }
   slam = atSession(SLAMS.find(s => s.id === id), session); store.session = session; if (sound.ctx) sound.court(slam.kind); else sound.kind = slam.kind; venue = buildStadium(slam, gl); scene.add(venue.root); await surfacesReady(); for (const n of ['hard', 'clay', 'grass'].slice(slam.kind, slam.kind + 1).flatMap(k => [k + '_n', k + '_c']).concat('knit_n', 'weave_n', 'terry_n', 'skin_n', 'concrete_n', 'concrete_c', 'felt_n')) gl.initTexture(surf(n).value)
   scene.environment = venue.env; scene.environmentIntensity = slam.env; scene.fog = new THREE.FogExp2(slam.sky.horizon, slam.haze); gl.toneMappingExposure = slam.exposure
-  bloom.strength = slam.sky.night ? .3 : .2; bloom.threshold = slam.sky.night ? 1.4 : 3.4; // only a true glint glows, never a sunlit shirt
-  grade.uniforms.tint.value.set(...slam.grade); grade.uniforms.split.value = slam.split || 0; glow.u.air.value = slam.air || 0; glow.u.glare.value = slam.glare || 0
+  bloom.strength = slam.sky.night ? .3 : .2; bloom.threshold = slam.sky.night ? 2.4 : 3.4; // only a true glint glows, never a sunlit shirt
+  grade.uniforms.tint.value.set(...slam.grade); grade.uniforms.split.value = slam.split || 0; glow.u.air.value = slam.air || 0; glow.u.glare.value = slam.glare || 0; venue.lamps.forEach((l, i) => glow.u.lamps.value[i].copy(l))
   document.documentElement.style.setProperty('--a', slam.accent)
   me.slides = opp.slides = slam.kind === 1; me.setLook(soil(store.look))
   opp.setLook({ ...soil(opp.h.look), ...kit() })
