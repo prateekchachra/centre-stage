@@ -1,4 +1,4 @@
-"""Packs ambientCG Grass005 (2K JPG, CC0) for the Wimbledon court: lawn_n = slope in RG, sky light in B; lawn_c = colour around mid grey.
+"""Packs ambientCG Grass005 (2K JPG, CC0) for the grass court: lawn_n = slope in RG, sky light in B; lawn_c = colour around mid grey.
 Usage: blender -b -P lawn.py -- <folder with the JPGs> <out folder>"""
 import numpy as np, subprocess, sys
 D,O=sys.argv[-2:]; N=2048

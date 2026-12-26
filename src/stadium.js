@@ -106,7 +106,7 @@ export function buildStadium(s, renderer) {
   const fl = add(new THREE.PlaneGeometry(s.hx * 2 + 2, s.hz * 2 + 2).rotateX(-PI / 2), courtMaterial(s)); fl.name = 'court'; out.court = fl.material
   // courtside wall and boards
   add(sweep(s, [[0, 0, .75], [0, s.wallH, 1], [.18, s.wallH, 1]]), dressed(std(s.wall, .55, { side: THREE.DoubleSide, vertexColors: true }), 'concrete', 2.3, .5))
-  const bt = i => new THREE.MeshStandardMaterial({ map: textTex((c, w, h) => { c.fillStyle = s.wall; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.globalAlpha = .94; c.font = F(i ? 78 : 104, 800); c.textAlign = 'center'; c.textBaseline = 'middle'; c.letterSpacing = i ? '8px' : '14px'; c.fillText(s.board[i], w / 2, h / 2 + 5) }, 1024, 128), roughness: .5 })
+  const bt = i => new THREE.MeshStandardMaterial({ map: textTex((c, w, h) => { c.fillStyle = s.wall; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.globalAlpha = .94; c.font = F(i ? 78 : 104, 800); c.textAlign = 'center'; c.textBaseline = 'middle'; c.letterSpacing = i ? '8px' : '14px'; for (let px = i ? 78 : 104; c.measureText(s.board[i]).width > w * .95; px--) c.font = F(px, 800); c.fillText(s.board[i], w / 2, h / 2 + 5) }, 1024, 128), roughness: .5 })
   const boards = s.board[0] ? [bt(0), bt(1)] : null
   const bp = (m, x, z, ry, w = 6.8) => { const b = add(new THREE.PlaneGeometry(w, w / 8), m); b.position.set(x, s.wallH * .56, z); b.rotation.y = ry }
   if (boards) for (const e of [-1, 1]) { bp(boards[1], 0, e * (s.hz - .03), e < 0 ? 0 : PI); for (const z of [-9, 9]) bp(boards[0], e * (s.hx - .03), z, e < 0 ? PI / 2 : -PI / 2, 5.4) }
@@ -136,8 +136,8 @@ export function buildStadium(s, renderer) {
         const st = c => { c.fillStyle = '#9c3f22'; c.font = '600 60px "Copperplate","Optima","Cinzel",Georgia,serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.letterSpacing = '7px' }
         sign(s.motto.west, -(s.hx + over - .03), 0, PI / 2, 27, 1.05, st); sign(s.motto.east, s.hx + over - .03, 0, -PI / 2, 27, 1.05, st)
       } else if (s.id !== 'wim') {
-        const st = c => { c.fillStyle = '#fff'; c.font = F(60, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.letterSpacing = '6px' }, nm = s.id === 'uso' ? 'US OPEN' : 'AUSTRALIAN OPEN'
-        for (const e of [-1, 1]) { sign(nm, 0, e * (s.hz + over - .03), e < 0 ? 0 : PI, 7, .8, st); for (const z of [-9, 9]) sign(nm, e * (s.hx + over - .03), z, e < 0 ? PI / 2 : -PI / 2, 7, .8, st) }
+        const st = c => { c.fillStyle = '#fff'; c.font = F(60, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.letterSpacing = '6px' }, nm = s.name.toUpperCase()
+        for (const e of [-1, 1]) { sign(nm, 0, e * (s.hz + over - .03), e < 0 ? 0 : PI, 7, .8, st); for (const z of [-9, 9]) sign(s.city.toUpperCase(), e * (s.hx + over - .03), z, e < 0 ? PI / 2 : -PI / 2, 7, .8, st) }
       }
       add(sweep(s, [[d + .5, y1 - .95, .35], [over, y1 - .95, .5]]), concrete)
       d = over; y = y1; if (ti === 1) { topBase = y1; pavD = over }

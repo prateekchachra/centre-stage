@@ -35,8 +35,8 @@ import { Recorder, Highlight } from './highlight.js'
 const $ = s => document.querySelector(s), body = document.body
 const params = new URLSearchParams(location.search)
 // ---- saved choices ---------------------------------------------------------------------------
-const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#f1efe9', shorts: '#27354a' }, opp: { name: 'Nadal', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, winners: true, ring: true, meter: true, umpire: 'm', tour: 'm', kept: {}, duo: 'match', talk: true, drill: 'rally', rallied: false, realUmp: false, pace: 'auto', bias: 0 }
-try { const s = JSON.parse(localStorage.getItem('centre-stage')); if (s) Object.assign(store, s, { look: { ...store.look, ...s.look } }) } catch {}
+const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#f1efe9', shorts: '#27354a' }, opp: { name: 'Lindqvist', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, winners: true, ring: true, meter: true, umpire: 'm', tour: 'm', kept: {}, duo: 'match', talk: true, drill: 'rally', rallied: false, realUmp: false, pace: 'auto', bias: 0 }
+try { const s = JSON.parse(localStorage.getItem('centre-stage')); if (s) Object.assign(store, s, { look: { ...store.look, ...s.look } }); if (s && !s.renamed) for (const o of [store.opp, store.kept?.m?.them, store.kept?.f?.them]) if (o) o.name = { Nadal: 'Lindqvist', Swiatek: 'Moreau' }[o.name] || o.name; store.renamed = true } catch {} // once: the first opponents had other names
 if (!store.realUmp) { store.realUmp = true; store.umpire = 'm' } // the recorded umpire is a man: heard first, the choice stays yours
 if (!store.rallied) { store.rallied = true; store.drill = 'rally' } // Training opens on the rally the first time it is there
 const save = () => { try { localStorage.setItem('centre-stage', JSON.stringify(store, (k, v) => k === 'mesh' ? undefined : v)) } catch {} }
@@ -160,7 +160,7 @@ document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (!$('
 const DIRT = [['#3a4450', .12], ['#b2562f', 1], ['#5d7038', .45]], soil = o => slam ? { ...o, dirt: DIRT[slam.kind][0], dirtK: DIRT[slam.kind][1] } : o
 const relook = () => { me.setLook(soil(store.look)); save(); board() }
 for (const k of ['name', 'title', 'person', 'eyes', 'shoes', 'hair', 'top', 'skin', 'hairColor', 'shirt', 'shorts', 'topColor', 'racquet']) { const e = $('#p-' + k); e.value = store.look[k]; e.addEventListener('input', () => { store.look[k] = e.value; relook() }) }
-const FACES = { m: [0, 1, 2, 3, 4], f: [5, 6, 7, 8] }, FRESH = { m: { me: { person: 0, hair: 'short', title: '' }, them: { name: 'Nadal', title: 'Mr', lefty: true } }, f: { me: { person: 5, hair: 'ponytail', title: '' }, them: { name: 'Swiatek', title: 'Ms', lefty: false } } }
+const FACES = { m: [0, 1, 2, 3, 4], f: [5, 6, 7, 8] }, FRESH = { m: { me: { person: 0, hair: 'short', title: '' }, them: { name: 'Lindqvist', title: 'Mr', lefty: true } }, f: { me: { person: 5, hair: 'ponytail', title: '' }, them: { name: 'Moreau', title: 'Ms', lefty: false } } }
 const tourUi = () => { const f = store.tour === 'f'; $('#p-person').innerHTML = FACES[store.tour].map((n, i) => `<option value="${n}">${['One', 'Two', 'Three', 'Four', 'Five'][i]}</option>`).join(''); for (const k of ['person', 'hair', 'title', 'skin', 'hairColor']) $('#p-' + k).value = store.look[k]; for (const k of ['name', 'title']) $('#o-' + k).value = store.opp[k]; $('#legsNote').textContent = f ? 'Skirt' : 'Shorts' }
 /** Men's or women's tour, for both players. Each keeps its own choices, so going back finds yours as you left them. */
 async function setTour(t) {
@@ -421,7 +421,7 @@ $('#dr-back').onclick = () => { goHome(); show('menu') }; $('#dr-player').onclic
 $('#dr-quit').onclick = () => $('#quitDlg').showModal(); $('#quitNo').onclick = () => $('#quitDlg').close(); $('#quitYes').onclick = () => { $('#quitDlg').close(); goHome(); store.run = null; save(); drawUi() }
 seg('#dr-level', () => store.level, v => store.level = v); seg('#dr-mode', () => store.mode, v => store.mode = v)
 $('#toFriend').onclick = () => { goHome(); sound.init(); if (!link) lobby('new'); show('friend') }
-$('#f-make').onclick = () => { deal.host = true; named(); deal.kind = store.duo; deal.mode = store.mode; $('#f-make').disabled = true; connect(async l => { const code = await l.host(); if (!code) return; $('#f-link').value = `${location.origin}${location.pathname}?join=${code}`; lobby('wait') }).finally(() => $('#f-make').disabled = false) }
+$('#f-make').onclick = () => { deal.host = true; named(); deal.kind = store.duo; deal.mode = store.mode; $('#f-make').disabled = true; connect(async l => { const code = await l.host(); if (!code) return; $('#f-link').value = `${window.top === window ? location.origin + location.pathname : 'https://centercourt.darzini.com/'}?join=${code}`; lobby('wait') }).finally(() => $('#f-make').disabled = false) }
 $('#f-join').onclick = () => { deal.host = false; const code = params.get('join'); named(); lobby('joining'); connect(l => l.join(code)) }
 $('#f-copy').onclick = async () => { const b = $('#f-copy'); try { await navigator.clipboard.writeText($('#f-link').value) } catch { $('#f-link').select(); document.execCommand('copy') } b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy link', 1600) }
 $('#f-share').hidden = !navigator.share; $('#f-share').onclick = () => navigator.share({ title: 'Centre Stage', text: 'Play tennis with me', url: $('#f-link').value }).catch(() => {})

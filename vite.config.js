@@ -6,4 +6,4 @@ const inlineCss = {
     return html
   } },
 }
-export default { plugins: [inlineCss] }
+export default { base: './', plugins: [inlineCss] }

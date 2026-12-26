@@ -1,6 +1,6 @@
 # Centre Stage
 
-Webcam tennis at the four Grand Slams. Stand up, step back until the camera sees you, and play: your body is the controller.
+Webcam tennis at four grand slam championships of our own invention, in Melbourne, Paris, London and New York. Stand up, step back until the camera sees you, and play: your body is the controller.
 
 - **Swing**: forehands, backhands, slices, topspin, lobs (only over a player at the net), drop shots and smashes come from the path and pace of your hand. The wrong side misses. Early flies out, late finds the net.
 - **Prepare**: turn your shoulders and use your free hand. Skip it and you get a soft, plain ball.

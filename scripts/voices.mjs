@@ -8,7 +8,7 @@ if (!key) { console.error('No ELEVENLABS_API_KEY in .env.local'); process.exit(1
 const api = (path, o = {}) => fetch('https://api.elevenlabs.io/v1/' + path, { ...o, headers: { 'xi-api-key': key, 'content-type': 'application/json' } })
 const r = await api('voices'); if (!r.ok) { console.error('ElevenLabs said', r.status); process.exit(1) }
 const { voices } = await r.json(), score = (v, g) => { const l = v.labels || {}; return (l.gender === g ? 9 : 0) + (/british|english/i.test(l.accent || '') ? 3 : 0) + (/middle/i.test(l.age || '') ? 2 : 0) + (/news|narrat|inform|announc/i.test(`${l.use_case} ${l.description} ${v.name}`) ? 1 : 0) }
-const best = g => voices.filter(v => v.category !== 'cloned').sort((a, b) => score(b, g) - score(a, g))[0], dir = 'public/sound/ump', file = `${dir}/index.json`, index = JSON.parse(readFileSync(file, 'utf8')), names = ['Player', 'Nadal', ...process.argv.slice(2)]
+const best = g => voices.filter(v => v.category !== 'cloned').sort((a, b) => score(b, g) - score(a, g))[0], dir = 'public/sound/ump', file = `${dir}/index.json`, index = JSON.parse(readFileSync(file, 'utf8')), names = ['Player', 'Lindqvist', ...process.argv.slice(2)]
 let n = 0; const jobs = []
 for (const [who, g] of [['f', 'female'], ['m', 'male']]) for (const lang of ['en', 'fr']) { const v = best(g), k = `${lang}-${who}`; index[k] ??= {}; mkdirSync(`${dir}/${k}`, { recursive: true }); for (const text of [...PHRASES[lang], ...names]) { const id = slug(text); if (!existsSync(`${dir}/${k}/${id}.mp3`)) jobs.push({ v, k, id, text, lang }); index[k][id] = 1 } }
 // the commentator: livelier, and never the umpire's voice

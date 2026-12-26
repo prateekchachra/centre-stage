@@ -1,8 +1,8 @@
-// Dimensions are metres and approximate the real venues; colours and lettering follow photographs of them.
+// Four invented championships, each in a real city on its usual surface. Dimensions are metres.
 // when: UTC instants of a real session day, used to work out where the sun actually is.
 export const SLAMS = [
   {
-    id: 'ao', name: 'Australian Open', arena: 'Rod Laver Arena', low: 22, city: 'Melbourne', lang: 'en', surface: 'Hard court', board: ['MELBOURNE', 'AUSTRALIAN OPEN'], ground: 'MELBOURNE',
+    id: 'ao', name: 'Southern Slam', arena: 'River Arena', low: 22, city: 'Melbourne', lang: 'en', surface: 'Hard court', board: ['MELBOURNE', 'SOUTHERN SLAM'], ground: 'MELBOURNE',
     lat: -37.8216, lon: 144.9785, when: { morning: '2026-01-25T00:30Z', evening: '2026-01-25T06:45Z' },
     surf: { e: .75, mu: .58 }, kind: 0, inner: '#2673a8', outer: '#2f9ad2', line: '#ffffff', accent: '#1f9be0',
     wall: '#2b3035', tone: '#6d7378', seat: '#1f4f8c', fascia: '#24292e', hx: 11.5, hz: 20.5, r: 7.5, wallH: 1.35,
@@ -10,8 +10,8 @@ export const SLAMS = [
     roof: { kind: 'slide', color: '#d9dee2', under: '#59636b', open: [17, 25], h: 5 }, kit: '#7fd0f0',
   },
   {
-    id: 'rg', name: 'Roland Garros', arena: 'Court Philippe-Chatrier', city: 'Paris', lang: 'fr', surface: 'Clay', board: ['PARIS', 'ROLAND-GARROS'],
-    motto: { west: '« VICTORY BELONGS TO THE MOST TENACIOUS »', east: '« LA VICTOIRE APPARTIENT AU PLUS OPINIÂTRE »' },
+    id: 'rg', name: 'Seine Clay Championships', arena: 'Court des Roses', city: 'Paris', lang: 'fr', surface: 'Clay', board: ['PARIS', 'SEINE CLAY CHAMPIONSHIPS'],
+    motto: { west: '« PATIENCE WINS THE LONGEST POINT »', east: '« LA PATIENCE GAGNE LE PLUS LONG POINT »' },
     lat: 48.8472, lon: 2.2492, when: { morning: '2026-06-04T09:00Z', evening: '2026-06-04T16:15Z' },
     surf: { e: .82, mu: .78 }, kind: 1, inner: '#a9532f', outer: '#a9532f', line: '#f6eee4', accent: '#d9622f',
     wall: '#17382b', tone: '#aaa79f', seat: '#b99a6b', fascia: '#cfc9bf', hx: 12.5, hz: 21, r: 2.2, wallH: 1.2,
@@ -19,7 +19,7 @@ export const SLAMS = [
     roof: { kind: 'wings', color: '#e6dfd3', under: '#bfb3a4', open: [31, 42], h: 2.4 }, kit: '#ece4d4', boxes: '#8f8d87', flowers: true, pavilion: true,
   },
   {
-    id: 'wim', name: 'Wimbledon', arena: 'Centre Court', az: -150, low: 34, city: 'London', lang: 'en', surface: 'Grass', board: ['', ''],
+    id: 'wim', name: 'London Grass Championships', arena: 'The Main Court', az: -150, low: 34, city: 'London', lang: 'en', surface: 'Grass', board: ['', ''],
     lat: 51.4338, lon: -.2140, when: { morning: '2026-07-08T11:30Z', evening: '2026-07-08T16:00Z' },
     surf: { e: .69, mu: .43 }, kind: 2, inner: '#465f2a', outer: '#415927', line: '#fbfbf4', accent: '#3f7d46',
     wall: '#12271c', tone: '#4a5750', seat: '#174b33', fascia: '#1a2a22', hx: 11, hz: 19.5, r: 4, wallH: 1.2,
@@ -27,7 +27,7 @@ export const SLAMS = [
     roof: { kind: 'fold', color: '#eef0ee', under: '#101a15', rim: '#77827b', open: [19, 28], h: 3 }, kit: '#1f2f55', white: true, royal: true,
   },
   {
-    id: 'uso', name: 'US Open', arena: 'Arthur Ashe Stadium', az: -150, low: 35, city: 'New York', lang: 'en', surface: 'Hard court', board: ['NEW YORK', 'US OPEN'], ground: 'US OPEN',
+    id: 'uso', name: 'New York Hardcourt Open', arena: 'Liberty Stadium', az: -150, low: 35, city: 'New York', lang: 'en', surface: 'Hard court', board: ['NEW YORK', 'NEW YORK HARDCOURT OPEN'], ground: 'NEW YORK',
     lat: 40.7499, lon: -73.8470, when: { morning: '2026-09-03T15:30Z', evening: '2026-09-03T21:00Z' },
     surf: { e: .76, mu: .6 }, kind: 0, inner: '#2d4f94', outer: '#4b7a4a', line: '#ffffff', accent: '#3c78e0',
     wall: '#1a3d7a', tone: '#b3a78f', seat: '#1f3158', seatTop: '#2a62c8', fascia: '#9c5640', hx: 12.5, hz: 20.5, r: 9, chamfer: true, wallH: 1.3,

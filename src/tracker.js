@@ -8,11 +8,12 @@ const POSE = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/po
 const LITE = POSE.replaceAll('_full', '_lite') // for computers that cannot keep up with the full one
 const FACE = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
+const WASM = new URL('wasm', document.baseURI).href // beside the page, wherever that is hosted
 let files
-const fileset = () => files ??= FilesetResolver.forVisionTasks('/wasm')
+const fileset = () => files ??= FilesetResolver.forVisionTasks(WASM)
 const worker = (model = POSE, on = 'CPU') => new Promise((ok, no) => {
   const w = new Worker(new URL('./pose-worker.js', import.meta.url), { type: 'module' }), fail = e => { w.terminate(); no(e) }
-  w.onerror = fail; w.onmessage = ({ data: d }) => d.ready ? ok(w) : fail(d.error); w.postMessage({ model, on, wasm: new URL('/wasm', location.href).href })
+  w.onerror = fail; w.onmessage = ({ data: d }) => d.ready ? ok(w) : fail(d.error); w.postMessage({ model, on, wasm: WASM })
 })
 const LINKS = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]]
 
