@@ -3,6 +3,7 @@
 import * as THREE from 'three'
 import { Human } from './human.js'
 import { people } from './people.js'
+import { picture } from './fetch.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 const CW = 156, CH = 256, YAWS = 7, POSES = 10, VARS = 12, WIDE = 4, COLS = YAWS * WIDE, ROWS = POSES * 3, W = COLS * CW, H = ROWS * CH
 // world size of the picture and height of its lower edge above the floor, per pose
@@ -85,16 +86,36 @@ void main(){ float pt=part, d=1., alt=0.; vec3 n=normalize(vN), q=vP+seedv.xyx; 
  if(pass==0){ vec3 w=pt==0.?vec3(1,0,0):pt==1.?vec3(0,1,0):pt==2.?vec3(0,0,1):vec3(0); gl_FragColor=vec4(w,1.); }
  else { d*=.52+.48*smoothstep(-.75,.45,n.y); gl_FragColor=vec4(n.xy*.5+.5,clamp(d*.62,0.,1.),clamp(alt,0.,1.)); } }`
 let atlas = null
-export function crowdAtlas(gl) {
-  if (atlas) return atlas
-  const opt = { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 }
-  const out = [0, 1].map(() => new THREE.WebGLRenderTarget(W, H, opt)), tile = new THREE.WebGLRenderTarget(YAWS * CW, POSES * CH, { samples: 4 })
+// Every visitor used to take these 1,680 photographs again, which a weak graphics card needs minutes for. They are the same each time, so they were taken once (blender/crowd.py) and are only stuck into the album here.
+// One picture per person, eight grey panels: four of what is skin, cloth or hair and where, four of which way it faces, its shade and its pattern.
+let prints = null
+export const orderPrints = () => prints ??= Array.from({ length: VARS }, (_, v) => picture(`crowd/${v}.webp`).then(img => img, () => null))
+/** Fills the album one person at a time, so the page stays awake and a slow card is never handed one huge job. A picture that does not arrive is taken here instead, the old way. */
+export async function seatCrowd(gl, progress, small = false) {
+  if (atlas) return; orderPrints(); const pics = []; for (const p of prints) { pics.push(await p); progress?.(pics.length / VARS * .7) }
+  const breathe = () => new Promise(r => setTimeout(r)); if (pics.some(p => !p)) { const shoot = photographs(gl); for (let v = 1; ; v++) { const { done, value } = shoot.next(); if (done) { atlas = value; return } progress?.(.7 + .3 * v / VARS); await breathe() } }
+  const out = album(small ? .5 : 1), t = new THREE.Texture(), mat = new THREE.ShaderMaterial({ uniforms: { t: { value: t }, row: { value: 0 } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; uniform float row; float g(float c){ return texture2D(t,vec2((v.x+c)*.25,(v.y+row)*.5)).r; } void main(){ gl_FragColor=vec4(g(0.),g(1.),g(2.),g(3.)); }' }), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), scene = new THREE.Scene(), cam = new THREE.Camera(); quad.frustumCulled = false; scene.add(quad)
+  t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = small ? THREE.LinearFilter : THREE.NearestFilter; t.colorSpace = THREE.NoColorSpace
+  for (let v = 0; v < VARS; v++) {
+    const keep = gl.getRenderTarget(), ac = gl.autoClear; gl.autoClear = false; t.image = pics[v]; t.needsUpdate = true
+    for (let p = 0; p < 2; p++) { mat.uniforms.row.value = p; place(out[p], v, small ? .5 : 1); gl.setRenderTarget(out[p]); gl.render(scene, cam) }
+    gl.autoClear = ac; gl.setRenderTarget(keep); progress?.(.7 + .3 * (v + 1) / VARS); await breathe()
+  }
+  t.dispose(); mat.dispose(); quad.geometry.dispose(); prints = null; atlas = out.map(o => o.texture)
+}
+const album = (k = 1) => [0, 1].map(() => new THREE.WebGLRenderTarget(W * k, H * k, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 }))
+const place = (t, v, k = 1) => { t.viewport.set((v % WIDE) * YAWS * CW * k, Math.floor(v / WIDE) * POSES * CH * k, YAWS * CW * k, POSES * CH * k); if (v === VARS - 1) t.texture.generateMipmaps = true }
+export function crowdAtlas(gl) { if (!atlas) { const shoot = photographs(gl); let r; while (!(r = shoot.next()).done); atlas = r.value } return atlas }
+/** The same pictures, one spectator at a time, as blender/crowd.py wants them. */
+export const crowdNegatives = (gl, keep) => { for (const _ of photographs(gl, keep)); }
+function* photographs(gl, keepsake) {
+  const out = album(), tile = new THREE.WebGLRenderTarget(YAWS * CW, POSES * CH, { samples: 4 })
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 20), keep = { ac: gl.autoClear, rt: gl.getRenderTarget(), c: gl.getClearColor(new THREE.Color()), a: gl.getClearAlpha(), sh: gl.shadowMap.enabled }
-  gl.shadowMap.enabled = false; gl.autoClear = false; gl.setClearColor(0, 0)
+  const spent = [], begin = () => { gl.shadowMap.enabled = false; gl.autoClear = false; gl.setClearColor(0, 0) }, end = () => { gl.autoClear = keep.ac; gl.shadowMap.enabled = keep.sh; gl.setClearColor(keep.c, keep.a); gl.setRenderTarget(keep.rt) }
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: tile.texture } }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main(){ gl_FragColor=texture2D(t,v); }' })), qs = new THREE.Scene(), qc = new THREE.Camera(); qs.add(quad); quad.frustumCulled = false
   const lens = x => new THREE.SphereGeometry(1, 14, 8).scale(.0235, .0185, .009).translate(x, 0, 0), bar = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), shade = mergeGeometries([lens(-.031), lens(.031), bar(.022, .004, .005, 0, .006, -.002), bar(.004, .006, .1, -.069, .006, .05), bar(.004, .006, .1, .069, .006, .05), bar(.018, .005, .006, -.06, .006, .002), bar(.018, .005, .006, .06, .006, .002)])
   for (let v = 0; v < VARS; v++) {
-    const o = VARIANTS[v], h = new Human({ hair: o.hair, top: o.top, build: o.b || 1, person: o.person, cuff: false }); h.racquet.visible = false; const bx = o.w * (o.person === 3 ? .8 : .84), bz = o.w * .9; h.root.scale.x *= bx; h.root.scale.z *= bz; h.head.scale.set(.97 / bx, 1, .97 / bz) // ordinary builds, not athletes: narrower everywhere but the head
+    begin(); const o = VARIANTS[v], h = new Human({ hair: o.hair, top: o.top, build: o.b || 1, person: o.person, cuff: false }); h.racquet.visible = false; const bx = o.w * (o.person === 3 ? .8 : .84), bz = o.w * .9; h.root.scale.x *= bx; h.root.scale.z *= bz; h.head.scale.set(.97 / bx, 1, .97 / bz) // ordinary builds, not athletes: narrower everywhere but the head
     scene.add(h.group)
     if (o.shades) { const e = people.eyeAt(o.person), nk = h.skel.boneInverses[11].elements; const g = new THREE.Mesh(shade, new THREE.MeshBasicMaterial()); g.position.set(0, e.y + nk[13], e.z + nk[14] - .014); g.userData.part = 8; h.head.add(g) }
     const phone = new THREE.Mesh(new THREE.BoxGeometry(.15, .078, .01), new THREE.MeshBasicMaterial()), cup = new THREE.Mesh(new THREE.CylinderGeometry(.036, .029, .12, 12), new THREE.MeshBasicMaterial()); phone.userData.part = 8; phone.position.set(0, 1.25, -.4); cup.userData.part = 5; cup.position.set(.035, 1.2, -.27); h.group.add(phone, cup)
@@ -109,14 +130,14 @@ export function crowdAtlas(gl) {
         pose(h, k, v); h.apply(); phone.visible = k === 6; cup.visible = k === 7; const [w, hh, y0] = seated(k) ? SIT : STAND; cam.left = -w / 2; cam.right = w / 2; cam.bottom = y0; cam.top = y0 + hh; cam.updateProjectionMatrix()
         for (let i = 0; i < YAWS; i++) { const a = (i - 3) * Math.PI / 6; cam.position.set(-Math.sin(a) * 6, .5, -Math.cos(a) * 6); cam.lookAt(0, .5, 0); cam.position.y = 0; tile.viewport.set(i * CW, k * CH, CW, CH); gl.setRenderTarget(tile); gl.render(scene, cam) }
       }
-      const t = out[pass]; t.viewport.set((v % WIDE) * YAWS * CW, Math.floor(v / WIDE) * POSES * CH, YAWS * CW, POSES * CH)
-      if (v === VARS - 1) t.texture.generateMipmaps = true
+      if (keepsake) { const px = new Uint8Array(tile.width * tile.height * 4); gl.setRenderTarget(null); gl.readRenderTargetPixels(tile, 0, 0, tile.width, tile.height, px); keepsake(v, pass, px, tile.width, tile.height) }
+      const t = out[pass]; place(t, v)
       gl.setRenderTarget(t); gl.render(qs, qc)
     }
-    scene.remove(h.group); mats.forEach(m => m.dispose())
+    scene.remove(h.group); spent.push(...mats); end(); yield // the materials are kept to the end: throwing them away after each person made the graphics card build the same programs twelve times over
   }
-  tile.dispose(); gl.autoClear = keep.ac; gl.shadowMap.enabled = keep.sh; gl.setClearColor(keep.c, keep.a); gl.setRenderTarget(keep.rt)
-  return atlas = out.map(t => t.texture)
+  spent.forEach(m => m.dispose()); tile.dispose()
+  return out.map(t => t.texture)
 }
 // How far each kind of spectator has got: up on their feet, arms in the air, clapping. They react in their own time and take as long as a body takes, whatever the noise does.
 const KINDS = 256, life = new Float32Array(KINDS * 4), wait = new Float32Array(KINDS * 3), fr = x => x - Math.floor(x)

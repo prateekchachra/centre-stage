@@ -12,7 +12,7 @@
 
 <div id="intro"><p class="t">Centre Stage</p><p>Stand up. Your body is the controller.</p>
 <svg viewBox="0 0 800 420" aria-hidden="true"><g><path pathLength="1" d="M40 400 290 60H510L760 400Z"/><path pathLength="1" d="M130 400 317.5 60M670 400 482.5 60"/><path pathLength="1" d="M222.9 231.7H577.1M301.700 88.7H498.3M400 231.7V88.7"/><path pathLength="1" class="net" d="M203 140V112H597V140"/></g><circle r="9"/></svg></div>
-<div id="load"><div class="drop" aria-hidden="true"><i></i><div class="up"><div class="sq"><div class="reel"><img src="/people/ball.webp" alt=""></div></div></div></div><b>Opening the gates</b><span id="loadmsg">Seating the crowd…</span><span id="slow" hidden>Still loading. The first visit is the slowest.</span><p class="again"><button class="go" id="stuckAgain">Try again</button><button class="quiet" id="stuckReset" hidden>Reset and try again</button></p></div>
+<div id="load"><div class="drop" aria-hidden="true"><i></i><div class="up"><div class="sq"><div class="reel"><img src="/people/ball.webp" alt=""></div></div></div></div><b>Opening the gates</b><span id="loadmsg">Seating the crowd…</span><span id="slow" hidden>Still loading. The first visit is the slowest. If nothing moves for a minute, reload the page and it opens in a lighter version.</span><p class="again"><button class="go" id="stuckAgain">Try again</button><button class="quiet" id="stuckReset" hidden>Reset and try again</button></p></div>
 
 <div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="four" aria-hidden="true"><svg><use href="#e-ao"/></svg><svg><use href="#e-rg"/></svg><svg><use href="#e-wim"/></svg><svg><use href="#e-uso"/></svg></div><span>Loading</span><div class="track"><div class="run"></div></div></div>
 
@@ -162,6 +162,7 @@
   var words = {
     gl: ['No 3D graphics', 'This browser could not start 3D graphics. Turn on graphics acceleration in its settings, restart it, or try Chrome.'],
     net: ['The gates are stuck', 'Part of the game did not download. Check your connection and try again.'],
+    card: ['The graphics card stopped', 'It ran out of memory or time. Close other heavy tabs and try again: the game will open in a lighter version.'],
     other: ['The gates are stuck', 'Something went wrong while starting. If trying again does not help, reset your saved choices. That also clears any Grand Slam run.']
   }
   // The loading bar: 0 to 1, never backwards. `ease` is how long it takes to get there; the browser keeps it gliding even while the stadium is being built.

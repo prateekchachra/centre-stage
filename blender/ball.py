@@ -5,7 +5,7 @@ OUT = sys.argv[-1]; N = 24
 for o in list(bpy.data.objects): bpy.data.objects.remove(o)
 s = bpy.context.scene
 bpy.ops.mesh.primitive_uv_sphere_add(segments=192, ring_count=128, radius=1); ball = bpy.context.object; bpy.ops.object.shade_smooth()
-a, b = .44, .56 # the seam: one closed curve that divides the ball into two identical halves
+a = .75 # the seam: one closed curve that divides the ball into two identical halves. Below about .7 it would cross itself, which no real ball's does
 seam = [Vector((a * math.cos(t) + (1 - a) * math.cos(3 * t), a * math.sin(t) - (1 - a) * math.sin(3 * t), 2 * math.sqrt(a * (1 - a)) * math.sin(2 * t))).normalized() for t in [i / 900 * math.tau for i in range(900)]]
 from mathutils.kdtree import KDTree
 kd = KDTree(len(seam)); [kd.insert(p, i) for i, p in enumerate(seam)]; kd.balance()

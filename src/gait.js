@@ -67,30 +67,30 @@ export class Gait {
         const first = this.first === n && moving && (!o.sw || o.sw.k > .4), wait = this.first && !first; if (first) this.first = null
         if (late || first) this.c = (duty - ph + 1.001) % 1
         f.on = (f.on || 0) + dt; if (!wait && (first || late && f.on > .05 || !(shuf && !leads && !o.sw && lag > -.02) && !held && (free || far > .6 && wk < .5) && f.on > .09 && ((due && (moving || err > .12)) || moving && far > mix(mix(leads && lag > .1 ? .1 : .5, .66, rn), .56, wk)))) { f.plan = null; this.lift(f, late || first ? mix(.16, .21, rn) : max(mix(.15, .23, rn), (due ? 1 - u : 1 - duty) * T * (s.walk && (this.n = (this.n || 0) + 1) < 3 ? .72 : 1)), () => {
-          const r = f.sw.dur * (1 - f.sw.k), h = r + (f.sw.ahead ??= this.go ? this.duty * this.T * mix(mix(.5, .34, rn), .42, wk) : 0), q = this.spot(f), k = min(1, (s.left + .06) / max(.01, this.sp * h)); const bx = s.x + s.vx * r * k, X = bx + clamp(q[0] + s.vx * h * k - bx, -.68, .68), side = (1 - ss(.2, .8, rn)) * (1 - ss(.2, .6, wk)), gap = .24 - f.m * (X - o.x); const brace = f.sw.brace ??= wk < .5 && !s.calm && f.m * s.vx > 0 ? .17 * ss(1, .35, s.left) * ss(1.2, 2.8, this.sp) : 0 // the last step lands wide and stops you
+          const r = f.sw.dur * (1 - f.sw.k), h = r + (f.sw.ahead ??= this.go ? this.duty * this.T * mix(mix(.5, .34, rn), .34, wk) : 0), q = this.spot(f), k = min(1, (s.left + .06) / max(.01, this.sp * h)); const bx = s.x + s.vx * r * k, X = bx + clamp(q[0] + s.vx * h * k - bx, -.68, .68), side = (1 - ss(.2, .8, rn)) * (1 - ss(.2, .6, wk)), gap = .24 - f.m * (X - o.x); const brace = f.sw.brace ??= wk < .5 && !s.calm && f.m * s.vx > 0 ? .17 * ss(1, .35, s.left) * ss(1.2, 2.8, this.sp) : 0 // the last step lands wide and stops you
           return [X + f.m * brace + (gap > 0 && !(s.stance && !moving) ? f.m * gap * side : 0), q[1] + s.vz * h * k, q[2]] // side steps push off a wide base: the shoes never meet
-        }, null, mix(mix(.045 + .012 * min(4, sp), .36, rn), .05, wk)) }
+        }, null, mix(mix(.045 + .012 * min(4, sp), .36, rn), .085, wk)); f.sw.easy = wk > .5 }
       }
       const amp = mix(mix(.35, 1, rn), .95, wk) * (moving ? 1 : .3)
       if (f.sw) {
         const w = f.sw; w.k = min(1, w.k + dt / w.dur * (1 + wk * 2.2 * ss(.5, .7, hypot(o.x - s.x, o.z - s.z)))); // hurry when the other leg is running out of reach
          const k = w.k, e = k * k * k * (k * (k * 6 - 15) + 10), q0 = w.to(f), q = w.ahead === undefined ? q0 : w.q = w.q ? q0.map((v, i) => w.q[i] + (v - w.q[i]) * (1 - exp(-dt * 24))) : q0; let dy = q[2] - w.yaw; dy -= Math.round(dy / (2 * PI)) * 2 * PI
-        f.x = mix(w.x, q[0], e); f.z = mix(w.z, q[1], e); if (w.arc) { const a = sin(PI * k) ** 2; f.x += w.arc[0] * a; f.z += w.arc[1] * a } if (w.v) { const q = (k - 6 * k ** 3 + 8 * k ** 4 - 3 * k ** 5) * w.dur; f.x += w.v[0] * q; f.z += w.v[1] * q } /* a foot already in the air changes its mind without stopping dead */ f.yaw = w.yaw + dy * e; f.y = max(0, w.v ? w.v[2] * (k - 6 * k ** 3 + 8 * k ** 4 - 3 * k ** 5) * w.dur : 0) + w.y * (1 - e) + w.h * sin(PI * k * (1 + (w.h > .1 ? .3 + .4 * rn : 0) * (1 - k))) ** 2;
+        f.x = mix(w.x, q[0], e); f.z = mix(w.z, q[1], e); if (w.arc) { const a = sin(PI * k) ** 2; f.x += w.arc[0] * a; f.z += w.arc[1] * a } if (w.v) { const q = (k - 6 * k ** 3 + 8 * k ** 4 - 3 * k ** 5) * w.dur; f.x += w.v[0] * q; f.z += w.v[1] * q } /* a foot already in the air changes its mind without stopping dead */ f.yaw = w.yaw + dy * e; f.y = max(0, w.v ? w.v[2] * (k - 6 * k ** 3 + 8 * k ** 4 - 3 * k ** 5) * w.dur : 0) + w.y * (1 - e) + w.h * sin(PI * k * (1 + (w.easy ? .55 : w.h > .1 ? .3 + .4 * rn : 0) * (1 - k))) ** 2;
         if (w.ahead !== undefined && sp > .6 && wk < .5) { // the foot travels with the body and only reaches as far ahead as it will land: the knee leads, the shin follows
           const vx = s.vx / sp, vz = s.vz / sp, p0 = this.spot(f), D = (p0[0] - s.x) * vx + (p0[1] - s.z) * vz + duty * T * mix(.5, .34, rn) * sp - .05, over = (f.x - s.x) * vx + (f.z - s.z) * vz - D; if (over > 0) { const q = (over - .2 * (1 - exp(-over / .2))) * ss(.6, 1.8, sp); f.x -= vx * q; f.z -= vz * q }
         } f.toe = mix(w.toe, mix(.16, .3, wk) * amp, ss(mix(.15, .05, wk), mix(.85, .8, wk), k)) - (w.h > .1 ? (.5 + .6 * rn) * sin(PI * min(1, k * 1.6)) ** 2 : 0)
         if (k >= 1) { f.y = 0; f.sw = null; f.on = 0; if (s.walk && this.n < 3) this.c = (duty + (n === 'R' ? .5 : 0)) % 1 } // the first steps follow each other promptly
       } else {
-        const push = moving && !held ? -amp * ss(duty * mix(.55, .5, wk), duty, u) * (u < duty + .05 ? 1 : 0) : 0; f.toe += (push - f.toe) * (1 - exp(-dt * mix(30, 20, wk)))
+        const push = moving && !held ? -amp * ss(duty * mix(.55, .3, wk), duty, u) * (u < duty + .05 ? 1 : 0) : 0; f.toe += (push - f.toe) * (1 - exp(-dt * mix(30, 20, wk)))
         if (f.plan?.[6] && s.plan) { const [, t1, x, z, , , sl] = f.plan, q = 1 - ss(t1, t1 + .36, s.plan.t); [f.x, f.z] = near(x - sl[0] * q, z - sl[1] * q); if (q <= 0) f.plan = null } // gliding into the ball on clay
       }
       if (dt > 0) { f.vx = (f.x - x0) / dt; f.vy = (f.y - y0) / dt; f.vz = (f.z - z0) / dt }
     }
     // how far the right foot leads the left, along the way we face: drives hips, shoulders and arms
     this.g = clamp(((F.R.x - F.L.x) * sin(turn) - (F.R.z - F.L.z) * cos(turn)) / .85, -1, 1) * max(rn, wk) * ss(.2, 1, sp)
-    const beat = cos(4 * PI * (this.c - duty / 2)), act = ss(.2, 1, sp); let hip = mix(mix(.855, .885, rn), .981, wk) - (s.low || 0) + act * (rn * -.032 * beat + wk * .016 * beat + (1 - rn) * (1 - wk) * -.012 * beat)
+    const beat = cos(4 * PI * (this.c - duty / 2)), act = ss(.2, 1, sp); let hip = mix(mix(.855, .885, rn), .968, wk) - (s.low || 0) + act * (rn * -.032 * beat + wk * .012 * beat + (1 - rn) * (1 - wk) * -.012 * beat)
     // the hips can only be as high as both planted legs allow
-    for (const n of 'RL') if (!F[n].sw) { const f = F[n], m = f.m, [hx, hz] = out(m * .09, 0, turn), [fw, up] = roll(f.toe), d = hypot(f.x + sin(f.yaw) * fw - s.x - hx - (s.hx || 0), f.z - cos(f.yaw) * fw - s.z - hz - (s.hz || 0)); hip = min(hip, sqrt(max(.18, mix(.672, .815, max(wk, .75 * (s.tall || 0))) - d * d)) + mix(.06, .073, max(wk, s.tall || 0)) + .019 * wk + up) }
+    for (const n of 'RL') if (!F[n].sw) { const f = F[n], m = f.m, [hx, hz] = out(m * .09, 0, turn), [fw, up] = roll(f.toe), d = hypot(f.x + sin(f.yaw) * fw - s.x - hx - (s.hx || 0), f.z - cos(f.yaw) * fw - s.z - hz - (s.hz || 0)); hip = min(hip, sqrt(max(.18, mix(.672, .815, max(wk, .75 * (s.tall || 0))) - d * d)) + mix(.06, .073, max(wk, s.tall || 0)) - .003 * wk + up) }
     this.hipY = spring(this.hip, hip, mix(15, 24, wk), dt)
     const sup = (F.R.sw ? 0 : 1) - (F.L.sw ? 0 : 1); this.side = spring(this.sway, sup * mix(.02, .028, wk) * act, 12, dt)
     return this

@@ -245,8 +245,8 @@ export function buildStadium(s, renderer) {
   const pm = new THREE.PMREMGenerator(renderer); out.env = pm.fromScene(es, .02).texture; pm.dispose()
   /** What glossy things mirror: this court as it really stands, stands, crowd, sky and lines, seen from a racquet's height. The sun itself is left out, or things in the shade would catch it too. */
   out.mirror = scene => {
-    const pm = new THREE.PMREMGenerator(renderer), u = sky.material.uniforms.disc, fog = scene.fog; u.value = 0; scene.fog = null
-    const e = pm.fromScene(scene, 0, .3, 900, { size: 256, position: new THREE.Vector3(0, 1.5, 0) }).texture; u.value = 1; scene.fog = fog; pm.dispose(); out.env.dispose(); return out.env = e
+    const pm = new THREE.PMREMGenerator(renderer), u = sky.material.uniforms.disc, thick = scene.fog.density; u.value = 0; scene.fog.density = 0 // clear air, not no fog: without fog every material would need a second program
+    const e = pm.fromScene(scene, 0, .3, 900, { size: 256, position: new THREE.Vector3(0, 1.5, 0) }).texture; u.value = 1; scene.fog.density = thick; pm.dispose(); out.env.dispose(); return out.env = e
   }
   out.topY = top
   return out

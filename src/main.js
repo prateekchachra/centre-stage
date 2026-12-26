@@ -11,7 +11,7 @@ import { surf, surfacesReady } from './surface.js'
 import { FRAMES } from './racquet.js'
 import { SLAMS, atSession } from './slams.js'
 import { buildStadium, crowdU } from './stadium.js'
-import { crowdStep } from './crowd.js'
+import { crowdStep, seatCrowd, orderPrints } from './crowd.js'
 import { Actor } from './actor.js'
 import { DEFAULT_LOOK } from './human.js'
 import { loadPeople, loadWomen } from './people.js'
@@ -47,6 +47,12 @@ const save = () => { try { localStorage.setItem('centre-stage', JSON.stringify(s
 
 // ---- renderer --------------------------------------------------------------------------------
 let gl; try { gl = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance' }) } catch (e) { window.stuck('gl'); throw e }
+gl.debug.checkShaderErrors = import.meta.env?.DEV ?? false // asking after every program makes the browser build them one by one
+// Light: for a computer without a strong graphics card. Chosen by timing the first pictures, or because the last visit never got as far as the menu
+const note = k => { try { return localStorage.getItem(k) } catch {} }, jot = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k) } catch {} }
+let light = params.has('light') || !!note('cs-light') || !!note('cs-opening') || gl.capabilities.maxTextureSize < 8192, slow = false
+if (!params.has('auto')) jot('cs-opening', '1')
+$('#gl').addEventListener('webglcontextlost', () => { dbg.freeze = true; jot('cs-opening', '1'); body.dataset.screen = 'load'; window.stuck('card') }) // the card ran out of memory or time: the next try starts light
 gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.toneMapping = THREE.AgXToneMapping
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(48, 1, .1, 900)
 const comp = new EffectComposer(gl, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }))
@@ -65,6 +71,7 @@ void main(){ vec2 c=v-.5; float r=dot(c,c), edge; vec3 k=soft(v,edge); k.r+=(tex
  k*=tint; k=mix(k,k*k*(3.-2.*k),punch); float g=dot(k,vec3(.2126,.7152,.0722)); k=max(mix(vec3(g),k,1.+.3*(1.-smoothstep(.15,.6,max(k.r,max(k.g,k.b))-min(k.r,min(k.g,k.b))))),0.); float lum=dot(k,vec3(.2126,.7152,.0722)); k=mix(k,vec3(lum),split*.22*(1.-smoothstep(.02,.35,lum))); k*=mix(vec3(1.),mix(vec3(.88,.97,1.13),vec3(1.04,1.,.95),smoothstep(.03,.5,lum)),split); k*=1.-r*(.2+.35*split); // cool shade, warm light; film contrast, and a little more life in quiet colours than in loud ones
  float n=fract(sin(dot(gl_FragCoord.xy+t,vec2(12.9898,78.233)))*43758.5453); k+=(n-.5)*.014; gl_FragColor=vec4(k,1.); }`,
 })
+const plain = () => { light = true; const t = comp.renderTarget2; if (t.samples) { t.samples = 0; t.dispose() } }; if (light) plain() // the last pass still smooths edges
 comp.renderTarget1.samples = 0 // only the scene needs smooth edges, not the finishing passes
 { const f = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => f(w / 2, h / 2) } // glow is soft anyway
 comp.renderTarget2.depthTexture = new THREE.DepthTexture(4, 4, THREE.FloatType); const glow = new Glow(); { const r = comp.render.bind(comp); comp.render = d => { comp.readBuffer = comp.renderTarget2; comp.writeBuffer = comp.renderTarget1; if (glow.enabled = !!venue) venue.sun ? glow.aim(pass.camera, venue.sun[0], venue.sky.material.uniforms.sun.value, T, 1 - venue.sky.material.uniforms.veil.value * .85) : glow.aim(pass.camera); r(d) } } // the scene, with its depth, always lands in the second buffer
@@ -75,10 +82,20 @@ const size = () => { const w = innerWidth, h = innerHeight, one = split ? w / 2 
   gl.setPixelRatio(dpr); gl.setSize(w, h, false); comp.setPixelRatio(dpr); comp.setSize(one, h); for (const c of split ? halves.map(o => o.cam) : [cam]) { c.aspect = one / h; c.updateProjectionMatrix() } }
 let area = innerWidth * innerHeight; addEventListener('resize', () => { const a = innerWidth * innerHeight; dpr = Math.min(devicePixelRatio, 2, dpr * Math.sqrt(area / a)); area = a; size() }) // another window size, the same amount of work
 /** Behind the loading screen: time a few pictures at two sizes and keep the sharpest one this machine can draw sixty times a second. */
+/** Hand every program to the graphics card at once and wait without freezing. Windows translates each into its own language first, which can take seconds apiece, so they are built side by side and the bar counts them. */
+async function first() { // the first picture, and how long the next one takes
+  const g = gl.getContext(), px = new Uint8Array(4), draw = () => { const a = performance.now(); comp.render(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); return performance.now() - a }, air = () => new Promise(r => setTimeout(r, 20))
+  if (tuned) return comp.render(); const was = dpr; dpr = Math.min(dpr, 1); size(); draw(); await air(); let ms = draw(); for (let i = 0; i < 3 && ms > 70 && ms < 400; i++) { await air(); ms = Math.min(ms, draw()) } if (ms > 70) { slow = true; plain(); await air() } dpr = was; if (!slow) size()
+}
+async function prepare(progress) {
+  const was = gl.getRenderTarget(); gl.setRenderTarget(comp.renderTarget2); gl.compile(scene, cam); gl.setRenderTarget(was); gl.getContext().flush()
+  for (let least = 0; ;) { const all = gl.info.programs, done = all.filter(p => p.isReady()).length; least = Math.max(least, done / all.length); progress(least); if (done === all.length) return; await new Promise(r => setTimeout(r, 40)) }
+}
 function tune() {
-  if (tuned) return; tuned = true; const g = gl.getContext(), px = new Uint8Array(4), top = dpr, done = () => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px)
+  if (tuned) return; tuned = true; if (light) { if (slow) { dpr = Math.max(.6, Math.min(dpr, 1) * .8); size() } else { dpr = Math.min(dpr, 1.25); size() } return } const g = gl.getContext(), px = new Uint8Array(4), top = dpr, done = () => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px)
   const time = d => { dpr = d; size(); comp.render(); comp.render(); done(); let best = 1e9; for (let r = 0; r < 3; r++) { const a = performance.now(); for (let i = 0; i < 4; i++) comp.render(); done(); best = Math.min(best, (performance.now() - a) / 4) } return best }
-  const low = Math.max(1, top * .6); if (top <= 1.05) return; const a = time(low), b = time(top), k = (b - a) / (top * top - low * low), want = 11.5
+  const low = Math.max(1, top * .6); { dpr = low; size(); comp.render(); done(); const a = performance.now(); comp.render(); done(); if (performance.now() - a > 45) return } // a slow card: stay small, and do not make it prove it
+  dpr = top; size(); if (top <= 1.05) return; const a = time(low), b = time(top), k = (b - a) / (top * top - low * low), want = 11.5
   dpr = b <= want || k <= 0 ? top : Math.min(top, Math.max(1, Math.sqrt(Math.max(1, low * low + (want - a) / k)))); size()
 }
 
@@ -127,21 +144,22 @@ const hawk = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2
 
 function free(o) { o.traverse(k => { if (k.userData.part !== undefined) return k.material.dispose(); if (k.geometry && !k.isSkinnedMesh && k.name !== 'keep') k.geometry.dispose?.(); if (k.material) { k.material.map?.dispose(); k.material.dispose?.() } k.shadow?.map?.dispose() }) }
 const kit = () => slam.white ? { shirt: '#f7f7f4', shorts: '#f3f3ef' } : { shirt: { ao: '#f0463a', rg: '#1fa39a', uso: '#e9ff4d' }[slam.id], shorts: '#1c2530' }
+const T0 = performance.now()
 async function loadSlam(id, session = store.session) {
   if (slam?.id === id && slam.session === session) return
   body.classList.add('busy'); $('#loadmsg').textContent = `Walking into ${SLAMS.find(s => s.id === id).arena}…`
   await new Promise(r => setTimeout(r, 60))
   if (venue) { scene.remove(venue.root); free(venue.root); venue.env.dispose() }
-  slam = atSession(SLAMS.find(s => s.id === id), session); store.session = session; if (sound.ctx) sound.court(slam.kind); else sound.kind = slam.kind; venue = buildStadium(slam, gl); scene.add(venue.root); await surfacesReady(); for (const n of ['hard', 'clay', 'grass'].slice(slam.kind, slam.kind + 1).flatMap(k => [k + '_n', k + '_c']).concat('knit_n', 'weave_n', 'terry_n', 'skin_n', 'concrete_n', 'concrete_c', 'felt_n')) gl.initTexture(surf(n).value)
+  slam = atSession(SLAMS.find(s => s.id === id), session); store.session = session; if (sound.ctx) sound.court(slam.kind); else sound.kind = slam.kind; await seatCrowd(gl, p => { if (screen === 'load') window.loaded(.76 + .08 * p) }, light); venue = buildStadium(slam, gl); scene.add(venue.root); await surfacesReady(); for (const n of ['hard', 'clay', 'grass'].slice(slam.kind, slam.kind + 1).flatMap(k => [k + '_n', k + '_c']).concat('knit_n', 'weave_n', 'terry_n', 'skin_n', 'concrete_n', 'concrete_c', 'felt_n')) gl.initTexture(surf(n).value)
   scene.environment = venue.env; scene.environmentIntensity = slam.env; scene.fog = new THREE.FogExp2(slam.sky.horizon, slam.haze); gl.toneMappingExposure = slam.exposure
   bloom.strength = slam.sky.night ? .3 : .2; bloom.threshold = slam.sky.night ? 2.4 : 3.4; // only a true glint glows, never a sunlit shirt
   grade.uniforms.tint.value.set(...slam.grade); grade.uniforms.split.value = slam.split || 0; glow.u.air.value = slam.air || 0; glow.u.glare.value = slam.glare || 0; venue.lamps.forEach((l, i) => glow.u.lamps.value[i].copy(l))
   document.documentElement.style.setProperty('--a', slam.accent)
   me.slides = opp.slides = slam.kind === 1; me.setLook(soil(store.look))
   opp.setLook({ ...soil(opp.h.look), ...kit() })
-  ball.court(slam.kind); ball.castShadow = !venue.sun; if (venue.sun) { // the stadium's shadow never changes: draw it once, then leave the shadow maps to the players
-    const dyn = [me.group, opp.group, ball], was = dyn.map(o => o.visible), L = venue.sun[0].shadow; dyn.forEach(o => o.visible = false); L.autoUpdate = false; L.needsUpdate = true; gl.shadowMap.needsUpdate = true; suns(); comp.render(); scene.environment = venue.mirror(scene); dyn.forEach((o, i) => o.visible = was[i]); casters = []; day = drawn = 0; venue.root.traverse(o => { if (o.isMesh && o.castShadow) { casters.push(o); o.castShadow = false } })
-  }
+  ball.court(slam.kind); ball.castShadow = !venue.sun; suns(); await prepare(p => { if (screen !== 'load') return; window.loaded(.85 + .13 * p); if (performance.now() - T0 > 9000) $('#loadmsg').textContent = `Lighting the court, ${Math.round(p * 100)}%. The first visit is the slowest.` }); if (screen === 'load') $('#loadmsg').textContent = 'Nearly there…'; if (venue.sun) { // the stadium's shadow never changes: draw it once, then leave the shadow maps to the players
+    const dyn = [me.group, opp.group, ball], was = dyn.map(o => o.visible), L = venue.sun[0].shadow; dyn.forEach(o => o.visible = false); L.autoUpdate = false; L.needsUpdate = true; gl.shadowMap.needsUpdate = true; if (light && L.mapSize.x > 2048) L.mapSize.set(2048, 2048); suns(); await first(); if (!slow) scene.environment = venue.mirror(scene); dyn.forEach((o, i) => o.visible = was[i]); casters = []; day = drawn = 0; venue.root.traverse(o => { if (o.isMesh && o.castShadow) { casters.push(o); o.castShadow = false } })
+  } else await first()
   wind.base = { ao: 2.6, rg: 2.2, wim: 1.7, uso: 3.1 }[id]; wind.dir = { ao: .5, rg: 2.4, wim: 4.1, uso: 5.3 }[id]
   if (['menu', 'player', 'match', 'train', 'friend', 'draw'].includes(screen)) { const f = me.showT; show(screen); me.showT = f; snap = true }
   cam.position.set(0, 2.4, 17); cam.lookAt(0, .4, -3); cam.updateMatrixWorld(); suns(); tune()
@@ -608,7 +626,7 @@ function loop(now) {
   if (useCam && (tracker.on || room) && now - last < 12.5) return requestAnimationFrame(loop) // on a fast screen, sixty pictures a second is plenty: the rest of the machine is busy reading your body
   const dt = Math.min(.05, (now - last) / 1000); last = now
   // hold close to 60 fps by trading resolution. Resizing wipes the canvas, so it has to come before the frame is drawn, never after
-  if (venue && !dbg.freeze && document.visibilityState === 'visible' && !body.classList.contains('busy')) { fpsN++; fpsT += dt; if (fpsT > 1.5) { const f = fpsN / fpsT; dbg.fps = Math.round(f); fpsN = fpsT = 0; const least = Math.min(useCam ? .9 : 1, Math.sqrt((split ? 1.7e6 : 1.8e6) / (innerWidth * innerHeight))); if (f < (useCam ? 42 : 56) && f > (useCam ? 6 : 14) && dpr > least && warm > 200) { dpr = Math.max(least, dpr * .88); size() } } }
+  if (venue && !dbg.freeze && document.visibilityState === 'visible' && !body.classList.contains('busy')) { fpsN++; fpsT += dt; if (fpsT > 1.5) { const f = fpsN / fpsT; dbg.fps = Math.round(f); fpsN = fpsT = 0; const least = slow ? .5 : Math.min(useCam ? .9 : 1, Math.sqrt((split ? 1.7e6 : 1.8e6) / (innerWidth * innerHeight))); if (f < (useCam ? 42 : 56) && f > (slow ? 0 : useCam ? 6 : 14) && dpr > least && warm > 200) { dpr = Math.max(least, dpr * .88); size() } } }
   requestAnimationFrame(loop) // asked for first, so that one bad picture can never stop the match
   if (!dbg.freeze) try { frame(dt) } catch (e) { if (oops !== (oops = e.message)) console.error(e) }
 }
@@ -617,5 +635,5 @@ export const dbg = window.centreStage = { habits, get venue() { return venue }, 
   // the opening screen hands over once the tracker has a ball and a number to show, and the court has finished drawing
   const rest = ms => new Promise(r => setTimeout(r, ms)), ball = Promise.race([$('#load img').decode().catch(() => {}), rest(4000)]), drawn = rest(params.has('auto') ? 0 : Math.max(0, 1700 - performance.now()))
   const lifted = Promise.all([ball, drawn]).then(() => $('#intro').classList.add('gone'))
-  size(); await loadPeople(p => { $('#loadmsg').textContent = 'Getting the players ready…'; window.loaded(.12 + .63 * p) }, [store.look, store.opp].map(l => 'hair_' + (l.hair || 'short')).concat('hair_short')); if (params.has('wta')) store.tour = 'f'; if (store.tour === 'f') try { await loadWomen(); if (params.has('wta') && store.look.person < 5) { store.tour = 'm'; await setTour('f') } } catch { store.tour = 'm'; Object.assign(store.look, (store.kept.m || FRESH.m).me); Object.assign(store.opp, (store.kept.m || FRESH.m).them) } tourUi(); them(); document.querySelectorAll('#p-tour button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === store.tour)); if (store.look.face) try { await wearFace(store.look.face) } catch { store.look.face = null } relook(); faceUi(); window.loaded(.95, 3); await loadSlam(SLAMS.some(s => s.id === params.get('slam')) ? params.get('slam') : store.slam); window.loaded(1, .25); await Promise.all([lifted, rest(260)]); if (params.has('join')) { lobby('invite'); show('friend') } else show('menu'); requestAnimationFrame(loop); if (params.has('auto')) { sound.voice = false; begin(false) }
+  size(); orderPrints(); await loadPeople(p => { $('#loadmsg').textContent = 'Getting the players ready…'; window.loaded(.12 + .63 * p) }, [store.look, store.opp].map(l => 'hair_' + (l.hair || 'short')).concat('hair_short')); if (params.has('wta')) store.tour = 'f'; if (store.tour === 'f') try { await loadWomen(); if (params.has('wta') && store.look.person < 5) { store.tour = 'm'; await setTour('f') } } catch { store.tour = 'm'; Object.assign(store.look, (store.kept.m || FRESH.m).me); Object.assign(store.opp, (store.kept.m || FRESH.m).them) } tourUi(); them(); document.querySelectorAll('#p-tour button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === store.tour)); if (store.look.face) try { await wearFace(store.look.face) } catch { store.look.face = null } relook(); faceUi(); window.loaded(.76); await loadSlam(SLAMS.some(s => s.id === params.get('slam')) ? params.get('slam') : store.slam); window.loaded(1, .25); await Promise.all([lifted, rest(260)]); jot('cs-opening'); jot('cs-light', slow && '1'); if (params.has('join')) { lobby('invite'); show('friend') } else show('menu'); requestAnimationFrame(loop); if (params.has('auto')) { sound.voice = false; begin(false) }
 } catch (e) { console.error(e); if (body.dataset.screen === 'load') window.stuck(e?.net ? 'net' : 'other') } })()

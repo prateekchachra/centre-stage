@@ -71,6 +71,15 @@ function trimmed(g) {
   for (let t = 0; t < ix.length; t += 3) for (let q = 0; q < 3; q++) { const a = ix[t + q], b = ix[t + (q + 1) % 3]; if (k(a) !== k(b)) rim[k(a) ? b : a] = 1; if (k(a) === k(b)) { nb[a].add(b); nb[b].add(a) } }
   const mine = i => k(i) ? 1 : rim[i] ? 2 : 0; for (let r = 0; r < 24; r++) { const f = r % 2 ? -.53 : .5, s = p.slice(); for (let i = 0; i < n; i++) { const m = mine(i); if (!m) continue; let c = 0, v = [0, 0, 0]; for (const j of nb[i]) if (mine(j) === m) { c++; for (let a = 0; a < 3; a++) v[a] += s[j * 3 + a] } if (c > 1) for (let a = 0; a < 3; a++) p[i * 3 + a] += (v[a] / c - s[i * 3 + a]) * f } }
 }
+/** An athlete's arms: fuller from the shoulder down, fullest at the biceps and just below the elbow, and back to their own size at the wrist, where the hand and its band begin. */
+function strong(g, k) {
+  const p = g.attributes.position.array, { sh, el, wr } = RIG, S = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }, on = (q, a, b) => { const d = b.map((v, i) => v - a[i]), t = d.reduce((s, v, i) => s + v * (q[i] - a[i]), 0) / d.reduce((s, v) => s + v * v, 0), c = Math.min(1, Math.max(0, t)); return { t, c: a.map((v, i) => v + d[i] * c) } }
+  for (let i = 0; i < p.length; i += 3) {
+    const m = Math.sign(p[i]) || 1, q = [p[i] * m, p[i + 1], p[i + 2]]; if (q[0] < .23 || q[1] < 1.05) continue
+    const u = on(q, sh, el), f = on(q, el, wr), dist = c => Math.hypot(...c.map((v, j) => q[j] - v)), up = dist(u.c) <= dist(f.c), c = up ? u.c : f.c, a = up ? .75 * S(.1, .6, u.t) + .25 * S(.35, .6, u.t) * S(.95, .65, u.t) : f.t > 1 ? 0 : (.75 + .25 * S(0, .2, f.t) * S(.55, .25, f.t)) * S(1, .55, f.t)
+    for (let j = 0; j < 3; j++) p[i + j] += (q[j] - c[j]) * k * a * (j ? 1 : m)
+  }
+}
 const HERS = { body: 'bodyF', shirt: 'shirtF', shorts: 'skirt', briefs: 'briefs' }
 function unpack(buf, women) {
   const n = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = 4 + n
@@ -87,6 +96,7 @@ function unpack(buf, women) {
       for (let i = 0; i < I.count; i++) { const [f, s] = p[i * 3] > 0 ? R : L; let k = Math.min(1, Math.max(0, (p[i * 3 + 1] - m.lo[1] - .095) / .07)); k = k * k * (3 - 2 * k); ji.set([f, s, 0, 0], i * 4); jw.set([1 - k, k, 0, 0], i * 4) }
       g.setAttribute('skinIndex', new THREE.BufferAttribute(ji, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(jw, 4))
     }
+    if (name === 'body') strong(g, .2); if (name === 'bodyF') strong(g, .08)
     if (name === 'shirt' || name === 'shirtF' || name === 'shorts') trimmed(g)
     if (name === 'shirt') hemmed(g); if (name === 'shorts') { const N = g.attributes.normal; for (let i = 0; i < m.n; i++) { let k = Math.min(1, Math.max(0, (p[i * 3 + 1] - .85) / .05)); k = k * k * (3 - 2 * k) * .013; for (let a = 0; a < 3; a++) p[i * 3 + a] -= k * N.getComponent(i, a) } } // the waistband sits under the shirt
     people.geo[name] = g

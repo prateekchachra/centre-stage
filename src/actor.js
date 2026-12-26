@@ -236,8 +236,8 @@ export class Actor extends Mover {
       A.w += ((busy ? 0 : max(wk, this.rest ? 1 : 0)) - A.w) * (1 - exp(-dt * (busy ? 14 : 7)))
       const H = p.hang ??= { uaR: V(0, -1, 0), faR: V(0, -1, 0), uaL: V(0, -1, 0), faL: V(0, -1, 0) }; H.w = A.w; H.R = H.L = 1 // R, L: what a gesture leaves of it, arm by arm
       for (const [n, m, q, amp, bend, more, out] of [['R', 1, -g * wk, .2, .34, .1, .15], ['L', -1, g * wk, .34, .24, .2, .13]]) {
-        const late = spring(A[n], q, 9, dt), th = .03 + amp * q + breathe * .008, fold = max(.1, bend + more * late + (q > 0 ? .06 * q : 0)), o = out + .02 * breathe
-        H['ua' + n].set(m * Math.sin(o), -Math.cos(o) * Math.cos(th), -Math.cos(o) * Math.sin(th)); const f = th + fold, i = o - .16 - .1 * max(0, late) // the forearm hangs a touch inward of the elbow
+        const late = spring(A[n], q, 9, dt), th = .03 - .11 * wk + amp * q + breathe * .008, fold = max(.1, bend + more * late + (q > 0 ? .06 * q : 0)), o = out + .02 * breathe
+        H['ua' + n].set(m * Math.sin(o), -Math.cos(o) * Math.cos(th), -Math.cos(o) * Math.sin(th)); const f = th + fold, i = o - .16 + .09 * wk - .1 * max(0, late) * (1 - wk) // the forearm hangs a touch inward of the elbow
         H['fa' + n].set(m * Math.sin(i), -Math.cos(i) * Math.cos(f), -Math.cos(i) * Math.sin(f))
       }
     }
@@ -245,7 +245,7 @@ export class Actor extends Mover {
     if (st && !st.began) { st.began = true; st.t0 = raw; if (this.tw > .3 && this.seen) { const q = this.seen, set = (o, x, v) => ['x', 'y', 'z'].forEach((c, i) => { o.o[i].x = x[c]; o.o[i].v = v[c] }); set(O.hand, q.R, this.hv); set(O.left, q.L, this.lv); O.rac.x.copy(q.rac); O.yaw.x = q.yaw; O.pel.x = q.pel } } // a stroke picks your arms up where they are, at the speed they are moving
     const hot = st ? ss(-.34, -.1, raw) * ss(.42, .16, raw) : 0; O.w += ((sv ? st.yours ? 11 + 15 * ss(0, .35, raw - (st.t0 ?? raw)) : 26 : 17) + hot * (st?.rush ? 60 : 95) - O.w) * (1 - exp(-dt * 22))
     O.hand.to(p.handR, O.w, dt); O.rac.to(p.rac, O.w, dt).normalize(); O.left.to(p.handL, max(16, O.w * .7), dt); p.yaw = spring(O.yaw, yaw, 13 + hot * 60, dt); p.pelvisYaw = spring(O.pel, pel, 13 + hot * 50, dt) + hips
-    p.pitch = spring(O.pit, pitch, 11 + hot * 16, dt) + wo.lean * (.4 + .6 * loose); p.roll = spring(O.rol, roll, 10 + hot * 16, dt) + wo.tilt * (.4 + .6 * loose); p.face.set(st ? .25 : .7, .1, -.8).normalize(); p.kneeR = p.kneeL = null; p.hipY = G.hipY + .055 * this.hw * ss(.6, .1, sp); p.hipX = spring(O.hx, p.hipX, 12, dt) + G.side; p.hipZ = spring(O.hz, p.hipZ, 12, dt)
+    p.pitch = spring(O.pit, pitch, 11 + hot * 16, dt) + wo.lean * (.4 + .6 * loose); p.roll = spring(O.rol, roll, 10 + hot * 16, dt) + wo.tilt * (.4 + .6 * loose); p.stride = wk; p.face.set(st ? .25 : .7, .1, -.8).normalize(); p.kneeR = p.kneeL = null; p.hipY = G.hipY + .055 * this.hw * ss(.6, .1, sp); p.hipX = spring(O.hx, p.hipX, 12, dt) + G.side; p.hipZ = spring(O.hz, p.hipZ, 12, dt)
     for (const n of ['R', 'L']) { const q = G.f[n], v = turned(V(q.x - X0, 0, q.z - Z0), face).divideScalar(h.size); p['foot' + n].set(v.x, q.y / h.size, v.z); p['toe' + n] = q.toe; p['fy' + n] = q.yaw - face }
     if (p.leftOn) this.onAt = (this.onAt || p.leftOn) + (p.leftOn - (this.onAt || p.leftOn)) * (O.on.x < .05 ? 1 : 1 - exp(-dt * 12)); p.leftW = spring(O.on, p.leftOn ? 1 : 0, 15, dt); p.leftOn = this.onAt || .13; h.dt = dt
     // what the muscles do not hold: gone by the time racquet meets ball, back as soon as it has left

@@ -411,7 +411,7 @@ export class Human {
     o.push = s; if (o.turn && o.turn.v * s < 0) o.turn.v *= .5; this.dt ? slide(s * min(g / this.dt, 24)) : p.applyAxisAngle(d, s * g)
   }
   limb(a, b, from, to, l1, l2, pole, out) {
-    const d = V().subVectors(to, from), L0 = l1 + l2 - .002, raw = d.length(), so = a[0] === 'u' ? .03 - .025 * (this.pose.hang?.w || 0) : .05, len = max(.06, raw > L0 - so ? L0 - so * Math.exp(-(raw - L0 + so) / so) : raw); d.normalize() // joints ease into full stretch instead of snapping straight
+    const d = V().subVectors(to, from), L0 = l1 + l2 - .002, raw = d.length(), so = a[0] === 'u' ? .03 - .025 * (this.pose.hang?.w || 0) : .05 - .037 * (this.pose.stride || 0), len = max(.06, raw > L0 - so ? L0 - so * Math.exp(-(raw - L0 + so) / so) : raw); d.normalize() // joints ease into full stretch instead of snapping straight
     const x = (l1 * l1 - l2 * l2 + len * len) / (2 * len), h = Math.sqrt(max(0, l1 * l1 - x * x))
     const p = this.steer(a, d, pole, a[0] === 'u' ? 13 : 22); if (a[0] === 'u' && this.trunk) this.outside(a, p, from, d, x, h, len)
     const mid = V().copy(from).addScaledVector(d, x).addScaledVector(p, h), end = V().copy(from).addScaledVector(d, len)
