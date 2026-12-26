@@ -96,7 +96,7 @@ function unpack(buf, women) {
       for (let i = 0; i < I.count; i++) { const [f, s] = p[i * 3] > 0 ? R : L; let k = Math.min(1, Math.max(0, (p[i * 3 + 1] - m.lo[1] - .095) / .07)); k = k * k * (3 - 2 * k); ji.set([f, s, 0, 0], i * 4); jw.set([1 - k, k, 0, 0], i * 4) }
       g.setAttribute('skinIndex', new THREE.BufferAttribute(ji, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(jw, 4))
     }
-    if (name === 'body') strong(g, .2); if (name === 'bodyF') strong(g, .08)
+    if (name === 'body' || name === 'shirt') strong(g, .2); if (name === 'bodyF') strong(g, .08) // the sleeve grows with the arm inside it, or the skin comes through
     if (name === 'shirt' || name === 'shirtF' || name === 'shorts') trimmed(g)
     if (name === 'shirt') hemmed(g); if (name === 'shorts') { const N = g.attributes.normal; for (let i = 0; i < m.n; i++) { let k = Math.min(1, Math.max(0, (p[i * 3 + 1] - .85) / .05)); k = k * k * (3 - 2 * k) * .013; for (let a = 0; a < 3; a++) p[i * 3 + a] -= k * N.getComponent(i, a) } } // the waistband sits under the shirt
     people.geo[name] = g

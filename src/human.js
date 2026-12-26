@@ -211,7 +211,8 @@ function detail(m, kind, extra = {}, hers = false) {
   m.near = u.uCap; m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u); if (extra.uNet) carried(sh, {}, kind); else if (extra.uRing) flowing(sh, hers && kind === 'shirt' ? 'tank' : kind, extra)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float sky; varying float vSky; varying vec3 vR,vN0,vW9; varying vec2 vU;').replace('#include <project_vertex>', '#include <project_vertex>\nvW9=(modelMatrix*vec4(transformed,1.)).xyz;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=position; vN0=normal; vU=uv; vSky=sky;')
-    if (hers && (kind === 'skin' || kind === 'briefs')) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + behind(kind === 'skin' ? '.05*smoothstep(.68,.74,position.y)*smoothstep(1.0,.96,position.y)*step(abs(position.x),.24)' : '.045'))
+    if (hers && (kind === 'skin' || kind === 'briefs')) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + behind(kind === 'skin' ? '.08*smoothstep(.68,.74,position.y)*smoothstep(1.0,.96,position.y)*step(abs(position.x),.24)' : '.045'))
+    if (!hers && (kind === 'skin' || kind === 'shorts')) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + behind(kind === 'skin' ? '.17*smoothstep(.7,.77,position.y)*smoothstep(1.0,.96,position.y)*step(abs(position.x),.24)' : '.12*smoothstep(.71,.78,position.y)')) // shirt over shorts over skin, also when a deep crouch folds them into each other
     if (kind === 'face') sh.vertexShader = sh.vertexShader.replace('varying vec2 vU;', 'varying vec2 vU; attribute vec3 fuv; varying vec3 vF;').replace('vU=uv;', 'vU=uv; vF=fuv;')
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n#define DRAWN(x) x\n#define DRAWK ${extra.uNet ? '.5' : '1.'}\n#define BODYSUN ${kind === 'skin' || kind === 'face' ? '.84' : '.9'}\n#define BODYSKY .6 // a body in the sun has a bright side and a dark side\n${hidden()}#define HERS ${+hers}\n${kind === 'face' ? 'varying vec3 vF; uniform sampler2D uFace;' : ''}varying vec3 vR,vN0; varying vec2 vU; float gB=0.,gR=.6,gW=1.; uniform sampler2D uMark; uniform vec3 uTrim,uInk,uCol,uSuit; uniform float uHat,uHatS,uDirtK,uWeave; uniform vec3 uDirt;\n${NEAR}#define LIMBK ${hers ? '.3' : '.42'}
 ${N3} ${kind === 'skin' || kind === 'face' ? HAIRLINE : ''} ${FABRIC} ${kind === 'skin' || kind === 'face' ? LIMB() : ''} ${kind === 'shirt' || kind === 'shorts' || kind === 'skirt' ? FOLDS : ''} ${LOGO}`)
@@ -233,7 +234,7 @@ ${N3} ${kind === 'skin' || kind === 'face' ? HAIRLINE : ''} ${FABRIC} ${kind ===
 #endif
  } // folds, armpits and hems keep light out, tinted by the cloth itself`)
   }
-  m.customProgramCacheKey = () => 'p24-' + kind + !!extra.uRing + !!extra.uNet + hers
+  m.customProgramCacheKey = () => 'p26-' + kind + !!extra.uRing + !!extra.uNet + hers
   return m
 }
 const C = c => new THREE.Color(c), val = v => ({ value: v })
