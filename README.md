@@ -8,7 +8,8 @@ Webcam tennis at four grand slam championships of our own invention, in Melbourn
 - **Serve**: push the free hand down to bounce the ball, raise it to toss, then swing from overhead. First-serve returns are best blocked with a short chip.
 - **Net**: a short ball, or walking closer to the camera, takes you in. Leaning in does not. Punch volleys before the bounce and smash the high ones.
 - **Grand Slam**: a full 128-player draw, seven rounds, tougher opponents each time, saved after every round (`src/draw.js`).
-- **Two players**: send a link to play a match or practise together, and talk while you play. The browsers connect directly after [PeerJS](https://peerjs.com) introduces them; only body movement and voice cross over, never the camera's picture.
+- **Two players, same room**: stand side by side in front of one webcam and share one screen, each on your own half and from your own end of the court. Made for a television.
+- **Two players, online**: send a link to play a match or practise together, and talk while you play. The browsers connect directly after [PeerJS](https://peerjs.com) introduces them; only body movement and voice cross over, never the camera's picture.
 - **Training**: one shot at a time, with your timing in milliseconds.
 - **Your face**: optional. It is built in the page and kept only in your browser.
 

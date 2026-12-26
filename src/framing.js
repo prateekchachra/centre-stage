@@ -4,7 +4,8 @@ export class Framing {
   constructor() { this.up = 0; this.high = 0; this.side = 0 }
   /** Where to stand, where to look and how wide. ball: as drawn now. next: where it will be in a moment. */
   aim(dt, { me, ball, next, live, aspect, back }) {
-    const tall = aspect < 1, nar = tall ? 1.5 : 0, base = tall ? 62 : 47, hs = this.high
+    const tall = aspect < 1, slim = tall ? clamp((1.1 - aspect) / .5, 0, 1) : 0, nar = 1.5 * slim, base = 47 + 15 * slim, // half of a shared screen is only a little slim, a phone held upright very much so
+      hs = this.high
     const P = { x: me.x * .78, y: 2.45 + nar * .5 - .75 * hs, z: min(me.z + 4.6 + nar + 1.7 * hs, back) }, L = { x: me.x * .34 + ball.x * .06, y: .38, z: -3.2 }
     const flat = hypot(L.x - P.x, L.z - P.z), pitch = atan2(L.y - P.y, flat) / D, yaw = atan2(L.x - P.x, P.z - L.z) / D
     const rise = p => atan2(p.y - P.y, max(.6, hypot(p.x - P.x, p.z - P.z))) / D, turn = p => atan2(p.x - P.x, max(.6, P.z - p.z)) / D

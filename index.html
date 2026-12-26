@@ -78,23 +78,27 @@
 <section id="friend" class="screen panel" data-step="new" aria-label="Two players">
   <h2 id="f-title">Two players</h2>
   <p id="f-note" role="status"></p>
+  <fieldset class="s-new"><legend>Where</legend><div class="seg" id="f-place"><button data-v="room">Same room</button><button data-v="online">Online</button></div></fieldset>
   <fieldset class="s-new"><legend>What to play</legend><div class="seg" id="f-kind"><button data-v="match">Match</button><button data-v="rally">Practice together</button></div></fieldset>
   <p class="s-new f-rally">No score. Keep the ball going between you, and see how early or late you each swing.</p>
   <fieldset class="s-new f-match"><legend>Length</legend><div class="seg" id="f-mode"><button data-v="tiebreak">Tie-break</button><button data-v="short">First to 3</button><button data-v="full">Full set</button></div></fieldset>
-  <label class="s-new s-invite">Your name<input id="f-name" maxlength="16" autocomplete="off"></label>
-  <fieldset class="s-new s-invite"><legend>Your level</legend><div class="seg" id="f-level"><button data-v="easy">Club</button><button data-v="normal">Tour</button><button data-v="hard">Champion</button></div></fieldset>
-  <p class="s-new s-invite fine">Each of you picks your own level. Club forgives the most, so a child and a parent can have an even game.</p>
-  <label class="check s-new s-invite"><input type="checkbox" id="f-talk"> Talk to each other while you play</label>
+  <div class="s-new f-room f-pair"><div><label>Left player<input id="f-one" maxlength="16" autocomplete="off" placeholder="Player"></label><div class="seg" id="f-hand1" role="group" aria-label="Left player's hand"><button data-v="0">Right hand</button><button data-v="1">Left hand</button></div><div class="seg tallseg" id="f-level1" role="group" aria-label="Left player's level"><button data-v="easy">Club</button><button data-v="normal">Tour</button><button data-v="hard">Champion</button></div></div><div><label>Right player<input id="f-two" maxlength="16" autocomplete="off" placeholder="Player two"></label><div class="seg" id="f-hand2" role="group" aria-label="Right player's hand"><button data-v="0">Right hand</button><button data-v="1">Left hand</button></div><div class="seg tallseg" id="f-level2" role="group" aria-label="Right player's level"><button data-v="easy">Club</button><button data-v="normal">Tour</button><button data-v="hard">Champion</button></div></div></div>
+  <p class="s-new f-room fine">Set each player’s racquet hand and level. Club forgives the most, so a child and a parent can have an even game. A television works best, with room for both of you to swing.</p>
+  <label class="s-new s-invite f-online">Your name<input id="f-name" maxlength="16" autocomplete="off"></label>
+  <fieldset class="s-new s-invite f-online"><legend>Your level</legend><div class="seg" id="f-level"><button data-v="easy">Club</button><button data-v="normal">Tour</button><button data-v="hard">Champion</button></div></fieldset>
+  <p class="s-new s-invite f-online fine">Each of you picks your own level. Club forgives the most, so a child and a parent can have an even game.</p>
+  <label class="check s-new s-invite f-online"><input type="checkbox" id="f-talk"> Talk to each other while you play</label>
   <label class="s-wait">Invite link<input id="f-link" readonly></label>
   <div class="s-wait f-row"><button class="go" id="f-copy">Copy link</button><button class="quiet" id="f-share">Share</button></div>
-  <p class="s-new s-invite fine">Your camera’s picture is never sent, only how your body moves. PeerJS, a free public service, introduces your two browsers and sees both internet addresses.</p>
-  <footer><button class="quiet" id="f-back">Back</button><button class="go s-new" id="f-make">Create invite link</button><button class="go s-invite" id="f-join">Join</button><button class="go s-met" id="f-cam">Play with my camera</button></footer>
+  <p class="s-new s-invite f-online fine">Your camera’s picture is never sent, only how your body moves. PeerJS, a free public service, introduces your two browsers and sees both internet addresses.</p>
+  <footer><button class="quiet" id="f-back">Back</button><button class="go s-new f-room" id="f-room">Set up the camera</button><button class="go s-new f-online" id="f-make">Create invite link</button><button class="go s-invite" id="f-join">Join</button><button class="go s-met" id="f-cam">Play with my camera</button></footer>
   <button class="link s-met" id="f-mouse">Play with mouse and keyboard instead</button>
 </section>
 
 <section id="setup" class="screen" aria-label="Camera check">
   <div class="mirror"><canvas id="cam" width="640" height="480"></canvas><span class="spin" aria-hidden="true"></span></div>
   <div class="check-text"><h2 id="setupTitle">Starting your camera</h2><p id="setupText">Allow camera access when your browser asks. Video is read on this computer and is never uploaded.</p>
+  <ul id="sides"><li><b></b><span></span></li><li><b></b><span></span></li></ul>
   <button class="quiet" id="setupBack">Back</button></div>
   <ul id="moves" hidden><li><b>Return</b> Forehand or backhand, whichever side the ball comes to. Take the racquet back early, then swing through as the ring closes.</li><li><b>Feet</b> Split step as they hit, then step toward the ball. Flat feet leave you late. Jump and sway whenever you like: your player does too.</li><li><b>First serve</b> Chip it back with a short block. Full swings are for second serves.</li><li><b>Serve</b> Lift your free arm to toss, reach up, and swing down through the ball.</li><li><b>Spin</b> Swing level through the ball to hit it flat and fast. Start low and brush up for topspin. From by your knee to over your head, fast: heavy topspin that loops high, dips and kicks. Carve down for a slice, and for a drop shot chop down softly and stop short.</li><li><b>Net</b> A short ball takes you in, or walk closer to the camera to follow your shot (leaning in does nothing). Up there, punch the ball with a short volley, or reach up and smash a high one. Step back to retreat.</li><li><b>Lob</b> Scoop up from low to high, gently, when they come to the net.</li><li><b>Power</b> Swing hard with clean timing for a winner. Mistime it and it goes out or into the net.</li><li><b>Aim</b> The ball goes left, center or right with your arm. Pull across your body for cross court, finish out in front for the middle, or push through to your hitting side for down the line. Serves and smashes too: swing up and across, straight, or out to your racquet side.</li><li><b>Challenge</b> Raise both hands after a close call.</li></ul>
 </section>
@@ -118,6 +122,7 @@
 
 <section id="hud" class="screen" aria-label="Match">
   <div id="bug"><div class="r"><i></i><span class="n"></span><b class="g"></b><b class="p"></b></div><div class="r"><i></i><span class="n"></span><b class="g"></b><b class="p"></b></div></div>
+  <div id="run"><b></b><span></span></div><div id="halves"><section class="half" aria-label="Left player"></section><section class="half" aria-label="Right player"></section></div>
   <div id="speed"><b></b><span>km/h</span><em></em></div>
   <div id="call" role="status"></div><div id="banner"></div>
   <div id="prompt"></div>

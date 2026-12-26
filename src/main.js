@@ -23,6 +23,10 @@ import { makeBall } from './ball.js'
 import { Habits } from './habits.js'
 import { grade as gradeOf, Practice } from './practice.js'
 import { Duel, Rally } from './duel.js'
+import { Room, round } from './room.js'
+import { distant } from './coarse.js'
+import { Half, SHOTS } from './halves.js'
+import { Pair } from './pair.js'
 import { Link, pack, unpack, guest, mine } from './link.js'
 import { Tracker, captureFace, faceMesh } from './tracker.js'
 import { Sound } from './audio.js'
@@ -35,8 +39,8 @@ import { Recorder, Highlight } from './highlight.js'
 const $ = s => document.querySelector(s), body = document.body
 const params = new URLSearchParams(location.search)
 // ---- saved choices ---------------------------------------------------------------------------
-const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#f1efe9', shorts: '#27354a' }, opp: { name: 'Lindqvist', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, winners: true, ring: true, meter: true, umpire: 'm', tour: 'm', kept: {}, duo: 'match', talk: true, drill: 'rally', rallied: false, realUmp: false, pace: 'auto', bias: 0 }
-try { const s = JSON.parse(localStorage.getItem('centre-stage')); if (s) Object.assign(store, s, { look: { ...store.look, ...s.look } }); if (s && !s.renamed) for (const o of [store.opp, store.kept?.m?.them, store.kept?.f?.them]) if (o) o.name = { Nadal: 'Lindqvist', Swiatek: 'Moreau' }[o.name] || o.name; store.renamed = true } catch {} // once: the first opponents had other names
+const store = { slam: 'rg', session: 'evening', look: { ...DEFAULT_LOOK, person: 0, backhand: 'two', name: 'Player', title: '', shirt: '#f1efe9', shorts: '#27354a' }, opp: { name: 'Lindqvist', title: 'Mr' }, level: 'easy', mode: 'short', support: 80, voice: true, box: true, winners: true, ring: true, meter: true, umpire: 'm', tour: 'm', kept: {}, duo: 'match', talk: true, drill: 'rally', rallied: false, realUmp: false, pace: 'auto', bias: 0, place: 'room', mate: { name: '', lefty: false, level: 'easy' } }
+try { const s = JSON.parse(localStorage.getItem('centre-stage')); if (s) Object.assign(store, s, { look: { ...store.look, ...s.look }, mate: { ...store.mate, ...s.mate } }); if (s && !s.renamed) for (const o of [store.opp, store.kept?.m?.them, store.kept?.f?.them]) if (o) o.name = { Nadal: 'Lindqvist', Swiatek: 'Moreau' }[o.name] || o.name; store.renamed = true } catch {} // once: the first opponents had other names
 if (!store.realUmp) { store.realUmp = true; store.umpire = 'm' } // the recorded umpire is a man: heard first, the choice stays yours
 if (!store.rallied) { store.rallied = true; store.drill = 'rally' } // Training opens on the rally the first time it is there
 const save = () => { try { localStorage.setItem('centre-stage', JSON.stringify(store, (k, v) => k === 'mesh' ? undefined : v)) } catch {} }
@@ -63,12 +67,13 @@ void main(){ vec2 c=v-.5; float r=dot(c,c), edge; vec3 k=soft(v,edge); k.r+=(tex
 })
 comp.renderTarget1.samples = 0 // only the scene needs smooth edges, not the finishing passes
 { const f = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => f(w / 2, h / 2) } // glow is soft anyway
-comp.renderTarget2.depthTexture = new THREE.DepthTexture(4, 4, THREE.FloatType); const glow = new Glow(); { const r = comp.render.bind(comp); comp.render = d => { comp.readBuffer = comp.renderTarget2; comp.writeBuffer = comp.renderTarget1; if (glow.enabled = !!venue) venue.sun ? glow.aim(cam, venue.sun[0], venue.sky.material.uniforms.sun.value, T, 1 - venue.sky.material.uniforms.veil.value * .85) : glow.aim(cam); r(d) } } // the scene, with its depth, always lands in the second buffer
-comp.addPass(new RenderPass(scene, cam)); comp.addPass(glow); comp.addPass(bloom); comp.addPass(new OutputPass()); comp.addPass(grade)
+comp.renderTarget2.depthTexture = new THREE.DepthTexture(4, 4, THREE.FloatType); const glow = new Glow(); { const r = comp.render.bind(comp); comp.render = d => { comp.readBuffer = comp.renderTarget2; comp.writeBuffer = comp.renderTarget1; if (glow.enabled = !!venue) venue.sun ? glow.aim(pass.camera, venue.sun[0], venue.sky.material.uniforms.sun.value, T, 1 - venue.sky.material.uniforms.veil.value * .85) : glow.aim(pass.camera); r(d) } } // the scene, with its depth, always lands in the second buffer
+const pass = new RenderPass(scene, cam); comp.addPass(pass); comp.addPass(glow); comp.addPass(bloom); comp.addPass(new OutputPass()); comp.addPass(grade)
 let dpr = Math.min(devicePixelRatio, 2), tuned = false
-const size = () => { const w = innerWidth, h = innerHeight; dpr = Math.max(.75, Math.min(dpr, Math.sqrt(3.4e6 / (w * h)))); // never more pixels than a good laptop can draw sixty times a second
-  gl.setPixelRatio(dpr); gl.setSize(w, h, false); comp.setPixelRatio(dpr); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix() }
-addEventListener('resize', size)
+let split = false, lone = 0 // two people on one screen: two pictures, side by side
+const size = () => { const w = innerWidth, h = innerHeight, one = split ? w / 2 : w; dpr = Math.min(dpr, Math.sqrt(3.4e6 / (w * h))) // never more pixels than a good laptop can draw sixty times a second, however large the television. The words on top stay as sharp as the screen
+  gl.setPixelRatio(dpr); gl.setSize(w, h, false); comp.setPixelRatio(dpr); comp.setSize(one, h); for (const c of split ? halves.map(o => o.cam) : [cam]) { c.aspect = one / h; c.updateProjectionMatrix() } }
+let area = innerWidth * innerHeight; addEventListener('resize', () => { const a = innerWidth * innerHeight; dpr = Math.min(devicePixelRatio, 2, dpr * Math.sqrt(area / a)); area = a; size() }) // another window size, the same amount of work
 /** Behind the loading screen: time a few pictures at two sizes and keep the sharpest one this machine can draw sixty times a second. */
 function tune() {
   if (tuned) return; tuned = true; const g = gl.getContext(), px = new Uint8Array(4), top = dpr, done = () => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px)
@@ -94,26 +99,29 @@ const trU = { a: { value: new THREE.Vector3() }, b: { value: new THREE.Vector3()
   vertexShader: `uniform vec3 a,b,c; varying vec2 v; void main(){ v=uv; float t=uv.x; vec3 p=t<.5?mix(a,b,t*2.):mix(b,c,t*2.-1.), d=normalize((t<.5?a-b:b-c)+vec3(1e-5)), s=normalize(cross(d,cameraPosition-p)); p+=s*(uv.y-.5)*${(R * 1.9).toFixed(4)}*(1.-.55*t); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
   fragmentShader: 'varying vec2 v; void main(){ float e=1.-pow(abs(v.y*2.-1.),2.); gl_FragColor=vec4(.82,.9,.38,e*pow(1.-v.x,1.6)*.34); }' })); trail.frustumCulled = false; scene.add(trail)
 const habits = new Habits([me, opp], () => spare, { bounce: (at, v) => slam && sound.bounce(slam.kind, at.z < 0, at.x / 7, v), catch: at => sound.cloth?.(.5) })
-const past = Array.from({ length: 3 }, () => new THREE.Vector3(0, -5, 0))
+const nowhere = () => Array.from({ length: 3 }, () => new THREE.Vector3(0, -5, 0)), past = nowhere()
+// one screen for two: what belongs to each half
+let room = null, pair = null, couch = false
+const halves = [0, 1].map(i => ({ i, cam: new THREE.PerspectiveCamera(58, 1, .1, 900), P: new THREE.Vector3(), L: new THREE.Vector3(), framing: new Framing(), past: nowhere(), way: undefined }))
 // what the match leaves on the ground
 const marks = new Marks(scene), lastSq = [0, 0]
 ;[me, opp].forEach((a, i) => a.onFoot = (kind, e) => {
-  if (!slam || screen === 'player') return; const k = slam.kind, pan = Math.max(-1, Math.min(1, e.x / 7)), g = Math.min(1, .3 + e.speed * .12 + e.fall * .12)
-  if (kind === 'land') { marks.print(e.x, e.z, e.yaw, e.right, g); if (screen === 'play') { sound.step(k, g, pan, i); if (!i && g > .62) sound.cloth(g) } if (k === 1 && g > .6) puff(e.x, e.z, 4, .5) }
+  if (!slam || screen === 'player') return; const k = slam.kind, pan = room ? i ? .45 : -.45 : Math.max(-1, Math.min(1, e.x / 7)), far = room ? 0 : i, g = Math.min(1, .3 + e.speed * .12 + e.fall * .12)
+  if (kind === 'land') { marks.print(e.x, e.z, e.yaw, e.right, g); if (screen === 'play') { sound.step(k, g, pan, far); if (!far && g > .62) sound.cloth(g) } if (k === 1 && g > .6) puff(e.x, e.z, 4, .5) }
   else { marks.slide(e.ax, e.az, e.x, e.z, e.v); if (k === 1) puff(e.x, e.z, 3, .8, a.vx, a.vz) }
   const sq = kind === 'land' ? e.turn > 19 && e.speed > 2.2 : e.long // rubber cries out on a hard stop or a sharp turn, and a shoe is heard sliding only when it really slides
-  if (sq && T - lastSq[i] > (kind === 'land' ? 1.6 : .7) && screen === 'play') { lastSq[i] = T; k === 0 ? (kind === 'slide' && sound.skid(Math.min(1, .35 + e.v * .16), pan, i), sound.squeak(Math.min(1, .4 + e.turn * .025), pan, i)) : kind === 'slide' && sound.slide(k, Math.min(1, .35 + e.v * .16), pan, i, .25 + Math.min(.35, e.v * .07)) }
+  if (sq && T - lastSq[i] > (kind === 'land' ? 1.6 : .7) && screen === 'play') { lastSq[i] = T; k === 0 ? (kind === 'slide' && sound.skid(Math.min(1, .35 + e.v * .16), pan, far), sound.squeak(Math.min(1, .4 + e.turn * .025), pan, far)) : kind === 'slide' && sound.slide(k, Math.min(1, .35 + e.v * .16), pan, far, .25 + Math.min(.35, e.v * .07)) }
 })
 const ring = new THREE.Mesh(new THREE.RingGeometry(.91, 1, 64), new THREE.MeshBasicMaterial({ color: '#d8f24a', transparent: true, depthTest: false, side: THREE.DoubleSide })); ring.renderOrder = 9; ring.visible = false; scene.add(ring)
 // the three places a serve can go: wide, at the body, down the T. The one your arm picked stays lit for a moment.
-const spots = [-1, 0, 1].map(d => { const m = new THREE.Mesh(new THREE.RingGeometry(.26, .46, 48), new THREE.MeshBasicMaterial({ color: '#d8f24a', transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.visible = false; m.userData.d = d; scene.add(m); return m }); let spotT = 0
+const spots = [-1, 0, 1].map(d => { const m = new THREE.Mesh(new THREE.RingGeometry(.26, .46, 48), new THREE.MeshBasicMaterial({ color: '#d8f24a', transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.visible = false; m.userData.d = d; scene.add(m); return m }), spotS = {}
 function showWay() { // left, center or right: lit once the arm has shown it
   const g = game; if (!g || g.last !== 0) { if (document.body.dataset.way && g?.phase === 'await') delete document.body.dataset.way } else if (!g.turning && g.went !== undefined) document.body.dataset.way = g.went
 }
-function showSpots(dt) {
-  const g = game, wait = g && !g.dead && useCam && store.ring && screen === 'play' && g.server === 0 && !cer && !hl, before = wait && ['await', 'toss'].includes(g.phase), sent = wait && g.phase === 'rally' && g.last === 0 && g.serveLive
-  spotT = before || sent ? 1 : Math.max(0, spotT - dt * 1.4)
-  for (const m of spots) { const on = sent || !before && spotT > 0 ? g?.went === m.userData.d : before; m.visible = spotT > 0 && !!g && screen === 'play' && on; if (!m.visible) continue; m.position.set(g.box * (2.1 + m.userData.d * g.box * 1.45), .012, -5.2); m.material.opacity = (before ? .7 : 1) * spotT }
+function showSpots(dt, g = game, h = null) {
+  const wait = g && !g.dead && useCam && store.ring && screen === 'play' && g.server === 0 && !cer && !hl, before = wait && ['await', 'toss'].includes(g.phase), sent = wait && g.phase === 'rally' && g.last === 0 && g.serveLive
+  let spotT = (h || spotS).spot = before || sent ? 1 : Math.max(0, ((h || spotS).spot || 0) - dt * 1.4); const s = h?.i ? -1 : 1
+  for (const m of spots) { const on = sent || !before && spotT > 0 ? g?.went === m.userData.d : before; m.visible = spotT > 0 && !!g && screen === 'play' && on; if (!m.visible) continue; m.position.set(s * g.box * (2.1 + m.userData.d * g.box * 1.45), .012, -5.2 * s); m.material.opacity = (before ? .7 : 1) * spotT }
 }
 const hawk = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1b1f10', transparent: true, opacity: .9, polygonOffset: true, polygonOffsetFactor: -4 })); hawk.visible = false; scene.add(hawk)
 
@@ -224,7 +232,7 @@ $('#faceSnap').onclick = async () => {
 let training = params.has('train')
 $('#useCam').onclick = () => { training = false; goHome(); if (link) leave(false); sound.init(); startCam() }
 $('#useMouse').onclick = () => { training = false; goHome(); if (link) leave(false); sound.init(); begin(false) }
-$('#setupBack').onclick = () => { tracker.stop(); show(duo() ? 'friend' : training ? 'train' : rival ? 'draw' : 'match') }
+$('#setupBack').onclick = () => { offAir(); body.classList.remove('two'); show(duo() || couch ? 'friend' : training ? 'train' : rival ? 'draw' : 'match') }
 $('#trainCam').onclick = () => { training = true; goHome(); sound.init(); startCam() }; $('#trainMouse').onclick = () => { training = true; goHome(); sound.init(); begin(false) }
 // free practice: which ball, how fast, and what the camera has learned about you
 const learnedUi = () => { const ms = Math.round(store.bias * 1000); $('#t-learned').hidden = Math.abs(ms) < 5; $('#t-ms').textContent = `The game has learned that you swing about ${Math.abs(ms)} ms ${ms > 0 ? 'early' : 'late'} on camera, and allows for it in matches too.` }
@@ -248,7 +256,9 @@ function meter(e) {
 /** Keep the match's idea of the camera's delay honest: what is measured, and the screen's own. */
 const syncLag = () => { if (game && useCam && tracker.lag) game.lag = tracker.lag + .045 }
 let hold = 0
+const offAir = () => { tracker.stop(); pair?.stop() }
 async function startCam(stream) {
+  if (couch) return startRoom(stream)
   show('setup'); hold = 0; tracker.canvas = $('#cam'); tracker.configure({ lefty: store.look.lefty, home: null, scale: 0 }); $('#moves').hidden = true
   const say = (a, b, wait) => { $('#setupTitle').textContent = a; $('#setupText').textContent = b; $('#setup').classList.toggle('wait', !!wait) }; $('#cam').getContext('2d').clearRect(0, 0, 640, 480); $('#setup').scrollTop = 0
   say('Starting your camera', 'Allow camera access when your browser asks. Video is read on this computer and is never uploaded.', true)
@@ -258,6 +268,7 @@ async function startCam(stream) {
   $('#moves').hidden = false
 }
 function setupTick(dt) {
+  if (couch) return roomTick(dt)
   if (!tracker.on || screen !== 'setup') return
   if (tracker.seen) $('#setup').classList.remove('wait'); else return // still waiting for the first picture
   const l = tracker.live
@@ -291,20 +302,20 @@ const endCeremony = () => { if (cer) { cer.stop(); sound.settle(2.5); cer = null
 const results = () => { endCeremony(); if (rival) advance(); show('result'); body.classList.remove('cam') }
 const hooks = {
   habit: (w, size, server) => habits.point(w, size, server),
-  point: e => { if (!duo() && store.winners && e.w === 0 && (e.why === 'winner' || e.why === 'ace')) hlNext = { in: .75, hit: game.hitT, serve: e.why === 'ace', kmh: e.kmh, shot: e.why === 'ace' ? 'Ace' : WON[e.shot] || 'Winner' }; return e.match ? 0 : remark({ ...e, title: (e.why === 'winner' || e.why === 'ace' ? [store.look, foe()][e.w] : {}).title || (store.tour === 'f' ? 'Ms' : '') }) },
+  point: e => { if (!duo() && !room && store.winners && e.w === 0 && (e.why === 'winner' || e.why === 'ace')) hlNext = { in: .75, hit: game.hitT, serve: e.why === 'ace', kmh: e.kmh, shot: e.why === 'ace' ? 'Ace' : WON[e.shot] || 'Winner' }; return e.match ? 0 : remark({ ...e, title: (e.why === 'winner' || e.why === 'ace' ? [store.look, foe()][e.w] : {}).title || (store.tour === 'f' ? 'Ms' : '') }) },
   umpire: t => { $('#ump p').textContent = t; $('#ump').classList.add('on'); umpT = 1.6 + t.length * .06 },
   score: () => { const s = game.score; board(); document.querySelectorAll('#bug .r').forEach((r, i) => { r.classList.toggle('sv', s.server === i && s.winner === null); r.querySelector('.n').textContent = [store.look.name, foe().name][i]; r.querySelector('.g').textContent = s.games[i]; r.querySelector('.p').textContent = s.winner === null ? s.label(i) : '' }); if (game.cheer) { cheerTo(game.cheer); game.cheer = 0 } },
   prompt: k => { const e = $('#prompt'); e.classList.toggle('on', !!k); if (k) e.innerHTML = PROMPT[k]() },
   call: (t, c) => { $('#call').textContent = t; flash($('#call'), c) },
   banner: t => { $('#banner').textContent = t; $('#banner').classList.add('on'); banT = 4 },
-  speed: (w, v, serve, shot, line) => { if (serve || w === 0) { $('#speed b').textContent = v; $('#speed em').textContent = shot ? { drop: 'Drop shot', slice: 'Slice', topspin: 'Topspin', heavy: 'Heavy topspin', chip: 'Chip', smash: 'Smash', lob: 'Lob', volley: 'Volley', drive: 'Flat', basic: 'No preparation' }[shot] + (shot === 'basic' || shot === 'smash' || !line ? '' : { mid: ', center', line: ', down the line', cross: ', cross court' }[line]) : serve && w === 0 ? { wide: 'Out wide', body: 'At the body', tee: 'Down the T' }[line] || '' : ''; $('#speed').classList.add('on'); spdT = 2.4 } },
+  speed: (w, v, serve, shot, line) => { if (serve || w === 0) { $('#speed b').textContent = v; $('#speed em').textContent = shot ? SHOTS[shot] + (shot === 'basic' || shot === 'smash' || !line ? '' : { mid: ', center', line: ', down the line', cross: ', cross court' }[line]) : serve && w === 0 ? { wide: 'Out wide', body: 'At the body', tee: 'Down the T' }[line] || '' : ''; $('#speed').classList.add('on'); spdT = 2.4 } },
   mark: (x, z) => { const b = game.ball, v = Math.hypot(b.vx, b.vz); marks.ball(x, z, Math.atan2(b.vx, b.vz) + Math.PI, 1, .75 + v * .02); puff(x, z, slam.kind === 1 ? 22 : 6, 1, b.vx * .12, b.vz * .12) },
   drill: e => meter(e), learned: b => { store.bias = Math.round(b * 1000) / 1000; save() },
   net: x => venue.netHit(x, T), swing: p => { const i = $('#power i'); i.style.transition = 'none'; i.style.width = p * 100 + '%'; setTimeout(() => { i.style.transition = ''; i.style.width = 0 }, 420) },
   incoming: () => {}, split: () => { $('#speed em').textContent = 'Split step'; $('#speed b').textContent = ''; $('#speed').classList.add('on'); spdT = .8 }, timed, timing: e => { if (!training && !game?.shared && Math.abs(e) > .62) { $('#call').textContent = e > 0 ? 'Early' : 'Late'; flash($('#call'), 'soft') } },
   replay: c => { hawk.visible = false; ball.scale.setScalar(1); $('#verdict').className = ''; if (c) { rep = c; hawk.position.set(c.x, .006, c.z) } else rep = null },
   verdict: c => { hawk.visible = true; hawk.scale.set(.032, 1, .055); const v = $('#verdict'); v.innerHTML = `${c.truth ? 'IN' : 'OUT'}<small>by ${Math.max(1, Math.round(Math.abs(c.m) * 1000))} mm, ${c.line}</small>`; v.className = 'on ' + (c.truth ? 'in' : 'out') },
-  done: w => { const s = game.score; $('#resTitle').textContent = w === 0 ? `${store.look.name} wins` : `${foe().name} wins`; $('#resScore').textContent = s.mode === 'tiebreak' ? s.final.join(' to ') : s.games.join(' to '); const [a, b] = game.stats; $('#resStats').innerHTML = `<tr><td></td><th>${esc(store.look.name)}</th><th>${esc(foe().name)}</th></tr>` + [['Points won', 'pts'], ['Winners', 'win'], ['Aces', 'aces'], ['Double faults', 'df'], ['Fastest shot (km/h)', 'fast']].map(([l, k]) => `<tr><td>${l}</td><td>${a[k]}</td><td>${b[k]}</td></tr>`).join(''); tracker.stop(); $('#quit').textContent = 'Skip'; body.classList.add('cer'); if (rival) finishRound(w, s.mode === 'tiebreak' ? s.final.join('-') : s.games.join('-')); const last = !!rival && champion(store.run); ['call', 'verdict', 'prompt', 'banner'].forEach(i => $('#' + i).className = ''); const love = w === 0 ? store.support / 100 : 1 - store.support / 100
+  done: w => { const s = game.score; $('#resTitle').textContent = w === 0 ? `${store.look.name} wins` : `${foe().name} wins`; $('#resScore').textContent = s.mode === 'tiebreak' ? s.final.join(' to ') : s.games.join(' to '); const [a, b] = game.stats; $('#resStats').innerHTML = `<tr><td></td><th>${esc(store.look.name)}</th><th>${esc(foe().name)}</th></tr>` + [['Points won', 'pts'], ['Winners', 'win'], ['Aces', 'aces'], ['Double faults', 'df'], ['Fastest shot (km/h)', 'fast']].map(([l, k]) => `<tr><td>${l}</td><td>${a[k]}</td><td>${b[k]}</td></tr>`).join(''); offAir(); $('#quit').textContent = 'Skip'; body.classList.add('cer'); if (rival) finishRound(w, s.mode === 'tiebreak' ? s.final.join('-') : s.games.join('-')); const last = !!rival && champion(store.run); ['call', 'verdict', 'prompt', 'banner'].forEach(i => $('#' + i).className = ''); const love = w === 0 ? store.support / 100 : 1 - store.support / 100
     const liked = (w === 0 ? store.support : 100 - store.support) / 100, warm = .55 + .45 * liked
     cer = new Ceremony(me, opp, w, { joy: () => { sound.ovation(last ? 26 : 27, warm); cheerTo(.35 + .4 * liked) }, shake: () => remark({ match: true }), applaud: () => cheerTo(.45 + .4 * liked), cut: () => { wipe(); past.forEach(p => p.y = -5) }, lift: () => { sound.ovation(11, 1); cheerTo(1); crowdU.waveOn.value = 1 } }, last ? prize() : null, venue.umpire) },
 }
@@ -330,6 +341,7 @@ void main(){ float d=length(v); vec2 q=v*2.4+vA.y*40.; float k=n(q)*.6+n(q*2.3)*
 }), PN); dust.frustumCulled = false; scene.add(dust); let pi = 0
 const puff = (x, z, n = 8, s = 1, vx = 0, vz = 0) => { if (slam.kind === 0) return; for (let i = 0; i < n; i++) { const q = pp[pi++ % PN]; q.l = 1; q.s = s * (.5 + Math.random()); dustA.array[(pi - 1) % PN * 2 + 1] = Math.random(); q.p.set(x + (Math.random() - .5) * .05, .012, z + (Math.random() - .5) * .05); q.v.set((Math.random() - .5) * .9 * s + vx * .3, Math.random() * .75 * s, (Math.random() - .5) * .9 * s + vz * .3) } dust.material.uniforms.color.value.set(slam.kind === 1 ? '#cf8259' : '#a3a06c'); dust.material.uniforms.lit.value = slam.sky.night ? .75 : 1.05 }
 function begin(c) {
+  if (couch) return beginRoom()
   endHighlight(); film = new Recorder([me, opp]); endCeremony(); tones(); useCam = c; body.classList.toggle('cam', c); game?.end(); taps.length = 0; tapT = 0; marks.reset(slam.kind); past.forEach(p => p.y = -5)
   tracker.canvas = mini; tracker.want = null
   const nm = o => ({ say: o.name.trim() || 'Player', call: `${o.title ? (slam.lang === 'fr' ? { Mr: 'Monsieur', Ms: 'Madame' }[o.title] : o.title) + ' ' : ''}${o.name.trim() || 'Player'}` })
@@ -337,8 +349,8 @@ function begin(c) {
   const panel = training || duo() && deal.kind === 'rally'; body.classList.toggle('drill', panel); body.classList.toggle('duo', duo()); body.classList.toggle('shared', panel && duo()); talkUi(); $('#quit').textContent = panel ? 'Finish practice' : 'Leave match'; $('#d-dots').replaceChildren(); for (const [k, v] of [['word', c ? 'Swing as the ring closes' : 'Click as the ring closes'], ['ms', ''], ['tip', ''], ['timed', '0'], ['in', '0'], ['run', '0'], ['best', '0'], ['pace', '']]) $('#d-' + k).textContent = v; $('#drill').dataset.good = false
   show('play'); game = new (duo() ? (deal.kind === 'rally' ? Rally : Duel) : training ? Practice : Game)({ first: duo() ? deal.first : undefined, send: m => link?.send(m), slam, me, opp, names: [nm(store.look), nm(foe())], level: rival ? store.run.level : store.level, form: rival && !training && !duo() ? form(store.run) : undefined, mode: duo() ? deal.mode : rival ? store.run.mode : store.mode, sound, hooks, camera: c, drill: store.drill, pace: store.pace }); game.bias = c ? store.bias : 0; syncLag(); if (panel) { hooks.score(); return } hooks.score(); if (rival) hooks.banner(ROUNDS[store.run.round]); cheerTo(.5); if (sound.ctx) sound.play(sound.S.clap?.[1] || sound.dense, .6, { dur: 5 })
 }
-$('#quit').onclick = () => { endHighlight(); if (cer) return results(); game?.end(); game = null; tracker.stop(); body.classList.remove('cam'); sound.hush(false); hooks.replay(null); if (duo() || friend) return leave(); board(); body.classList.remove('drill'); learnedUi(); if (rival) drawUi(); show(training ? 'train' : rival ? 'draw' : 'menu') }
-$('#again').onclick = () => { if (duo()) { link.send({ k: 'again' }); game = null; board(); lobby('met'); return show('friend') } if (rival) { game = null; board(); return openDraw() } useCam ? startCam() : begin(false) }; $('#resMenu').onclick = () => { game = null; if (duo() || friend) return leave(); goHome(); board(); show('menu') }
+$('#quit').onclick = () => { endHighlight(); if (cer) return results(); (room || game)?.end(); game = room = null; offAir(); body.classList.remove('cam'); sound.hush(false); hooks.replay(null); if (duo() || friend) return leave(); board(); body.classList.remove('drill'); learnedUi(); if (rival) drawUi(); show(training ? 'train' : rival ? 'draw' : 'menu') }
+$('#again').onclick = () => { if (couch) { game = room = null; board(); return startRoom() } if (duo()) { link.send({ k: 'again' }); game = null; board(); lobby('met'); return show('friend') } if (rival) { game = null; board(); return openDraw() } useCam ? startCam() : begin(false) }; $('#resMenu').onclick = () => { game = room = null; if (duo() || friend) return leave(); goHome(); board(); show('menu') }
 // ---- a game for two --------------------------------------------------------------------------
 // deal: what you are playing. here: who is ready to walk on, you and them.
 const deal = { kind: 'match', mode: 'short', first: 0, host: false }; let here = [false, false], step = 'new', walk = null, walkT = 0, sentT = 0, sentPose = null, before = null
@@ -353,8 +365,8 @@ const about = () => `${deal.kind === 'rally' ? 'Practice together' : { tiebreak:
 function lobby(s, note) {
   step = s; $('#friend').dataset.step = s; const n = friend?.name || 'your friend', t = (id, v) => $(id).textContent = v
   t('#f-title', { new: 'Two players', wait: 'Send this link', invite: 'You are invited', joining: 'Joining', met: `${n} is here`, here: 'Nearly there', lost: 'Not connected' }[s])
-  t('#f-note', note ?? { new: 'You each play from your own computer, and see each other move. You will get a link to send.', wait: 'Waiting for your friend to open it. Keep this page open.', invite: 'Say who you are, then join.', joining: 'Finding your friend…', met: `${about()}. How do you want to play?`, here: here[0] ? `Waiting for ${n} to be ready.` : '', lost: '' }[s])
-  $('#f-name').value = store.look.name === 'Player' ? '' : store.look.name; talkUi()
+  t('#f-note', note ?? { new: store.place === 'room' ? 'Side by side in front of one camera, on one screen. Each of you gets half of it, from your own end of the court.' : 'You each play from your own computer, and see each other move. You will get a link to send.', wait: 'Waiting for your friend to open it. Keep this page open.', invite: 'Say who you are, then join.', joining: 'Finding your friend…', met: `${about()}. How do you want to play?`, here: here[0] ? `Waiting for ${n} to be ready.` : '', lost: '' }[s])
+  $('#f-name').value = $('#f-one').value = store.look.name === 'Player' ? '' : store.look.name; $('#f-two').value = store.mate.name; talkUi()
 }
 const talkUi = () => { const on = !!link?.talking; $('#mic').textContent = on ? 'Mute my mic' : 'Turn on my mic'; $('#mic').setAttribute('aria-pressed', on) }
 async function talk(on) { try { await link?.talk(on) } catch (e) { $('#f-note').textContent = 'Your microphone is blocked, so your friend cannot hear you. You can still play. Allow it from the icon by the address bar to talk.' } talkUi() }
@@ -382,11 +394,60 @@ const signals = {
 /** You are ready to walk on court. */
 function arrive(c) { useCam = c; here[0] = true; link.send({ k: 'here' }); lobby('here'); show('friend'); together() }
 function together() { if (!deal.host || !here[0] || !here[1]) return; deal.first = Math.random() < .5 ? 0 : 1; link.send({ k: 'start', first: deal.first }); here = [false, false]; begin(useCam) }
-function parted() { link = null; friend = null; walk = null; here = [false, false]; body.classList.remove('duo', 'shared', 'drill', 'cam'); $('#again').hidden = false; if (before) { opp.setLook(before); before = null } tones(); board() }
+function parted() { couch = false; room = null; opp.h.fine = false; sound.support = store.support / 100; mini.height = 240; body.classList.remove('two'); link = null; friend = null; walk = null; here = [false, false]; body.classList.remove('duo', 'shared', 'drill', 'cam'); $('#again').hidden = false; if (before) { opp.setLook(before); before = null } tones(); board() }
 /** Walk away: hang up, and put the usual opponent back. */
 function leave(go = true) { link?.close(); parted(); if (go) show('menu') }
 const named = () => { const v = $('#f-name').value.trim(); if (v) { store.look.name = $('#p-name').value = v; relook() } store.talk = $('#f-talk').checked; save() }
 async function connect(work) { sound.init(); training = false; link?.close(); const l = link = new Link(signals); try { await work(l) } catch (e) { if (link === l) { l.close(false); parted(); lobby('lost', e.message) } } }
+// ---- two people, one camera, one screen ------------------------------------------------------
+const cards = [...document.querySelectorAll('.half')].map(e => new Half(e)), ready = [false, false], up = [0, 0]
+const mateName = () => store.mate.name.trim() || 'Player two'
+async function startRoom(stream) {
+  show('setup'); body.classList.add('two'); $('#moves').hidden = true; ready.fill(false); up.fill(0); const cv = $('#cam'); cv.width = 1280; cv.height = 720
+  const say = (a, b, wait) => { $('#setupTitle').textContent = a; $('#setupText').textContent = b; $('#setup').classList.toggle('wait', !!wait) }; $('#setup').scrollTop = 0
+  document.querySelectorAll('#sides li').forEach((e, i) => { e.className = ''; e.querySelector('b').textContent = i ? mateName() : store.look.name; e.querySelector('span').textContent = 'Not in view yet' })
+  say('Starting your camera', 'Allow camera access when your browser asks. Video is read on this computer and is never uploaded.', true)
+  pair ??= new Pair(cv); pair.canvas = cv; const [l, r] = pair.p; l.configure({ lefty: store.look.lefty, home: null, scale: 0 }); r.configure({ lefty: store.mate.lefty, home: null, scale: 0 }); l.want = r.want = null
+  try { await l.camera(stream) } catch (e) { return say('No camera yet', camError(e)) }
+  say('Learning to see you both', 'Loading body tracking. The first time takes a few seconds.', true)
+  try { await pair.start(stream) } catch (e) { return say('Tracking could not load', `Check your internet connection, then go back and try again. (${e.message})`) }
+}
+function roomTick(dt) {
+  if (!pair?.p.every(t => t.on) || screen !== 'setup') return
+  pair.draw(); if (!pair.p.some(t => t.seen)) return; $('#setup').classList.remove('wait')
+  $('#setupTitle').textContent = ready[0] && ready[1] ? 'Here we go' : 'Stand side by side'; $('#setupText').textContent = 'About three metres back, a big step apart, so your racquet arms never meet. Whoever stands on the left plays on the left half. Raise both hands when you are ready.'
+  document.querySelectorAll('#sides li').forEach((e, i) => { const l = pair.p[i].live; up[i] = l?.bothUp ? up[i] + dt : 0; if (up[i] > .7) ready[i] = true; e.className = ready[i] ? 'set' : l ? 'seen' : ''; e.querySelector('span').textContent = ready[i] ? 'Ready' : l ? l.bothUp ? 'Hold it there' : 'Raise both hands' : 'Step into view' })
+  hold = ready[0] && ready[1] && pair.ready ? hold + dt : 0; if (hold > .8) beginRoom()
+}
+/** What the hooks of each half do. The left one also drives everything there is only one of: umpire, crowd, marks, score. */
+const halfHooks = i => { const c = cards[i], own = {
+  prompt: k => c.ask(k), call: (t, k) => c.call(t, k), timed: ms => { if (store.meter) c.timed(ms) }, timing: () => {}, swing: () => {}, split: () => {}, incoming: () => {}, learned: () => {},
+  speed: (w, v, serve, shot, line) => { if (w === 0) c.shot(v, shot ? SHOTS[shot] : serve ? { wide: 'Out wide', body: 'At the body', tee: 'Down the T' }[line] : '') },
+  drill: e => { if (e.kind === 'swing' && store.meter) c.timed(e.ms); if (!i) tally() },
+}; return i ? new Proxy(own, { get: (o, k) => o[k] ?? (() => 0) }) : { ...hooks, ...own, score: () => { hooks.score(); tally() } } }
+const tally = () => { const c = room?.g[0].count; if (c) { $('#run b').textContent = c.streak; $('#run span').textContent = `in a row. Best ${c.best}` } }
+function beginRoom(cams = true) {
+  endHighlight(); endCeremony(); film = null; (room || game)?.end(); room = game = null; useCam = cams; hold = 0; marks.reset(slam.kind); halves.forEach(h => { h.past.forEach(p => p.y = -5); h.fresh = true; h.framing = new Framing(); h.spot = 0 }); cards.forEach(c => c.clear())
+  for (const c of ['duo', 'shared', 'drill', 'cam']) body.classList.remove(c); body.classList.add('two'); body.classList.toggle('counting', deal.kind === 'rally'); ['call', 'verdict', 'prompt', 'banner'].forEach(i => $('#' + i).className = ''); $('#tm').classList.remove('on')
+  tones(); opp.h.fine = true; sound.support = .5; sound.voices = [1, .95]; $('#quit').textContent = deal.kind === 'rally' ? 'Finish practice' : 'Leave match'; if (pair) { pair.canvas = mini; mini.height = 180 }
+  const nm = n => ({ say: n, call: n }), H = [halfHooks(0), halfHooks(1)]; show('play')
+  room = new Room({ kind: deal.kind, slam, me, opp, names: [nm(store.look.name.trim() || 'Player'), nm(mateName())], levels: [store.level, store.mate.level], mode: deal.mode, sound, hooks: H, camera: cams }); game = room.g[0]
+  if (pair) pair.p.forEach((t, i) => t.onSwing = ev => room?.g[i].swing(ev)); hooks.score(); tally(); cheerTo(.5); if (sound.ctx) sound.play(sound.S.clap?.[1] || sound.dense, .6, { dur: 5 })
+}
+/** One player's body, as the camera sees it, moves one player on court. */
+function obey(g, t, h, a) {
+  if (!t) return; const l = t.live, R = t.reader; if (t.lag) g.lag = t.lag + .045
+  if (l?.hop && l !== h.hop) { h.hop = l; g.hop() } R.chip = g.returning && !g.second; R.punch = !!g.plan?.[0]?.volley; R.loft = g.atNet(1); g.step = l?.step || 0; g.lean = l ? THREE.MathUtils.clamp(l.lean, -.5, .5) * a.m : 0; if (l) g.side = l.pos
+  t.want = g.want(); R.over = g.overhead; if (l?.under) g.under(); if (l?.air > .28) g.hopT = -9; if (l?.push && l !== h.push) { h.push = l; g.dribble(l.push) } if (l?.raised) g.raise()
+}
+function showRoom(dt) { cards.forEach(c => c.step(dt)); if (pair?.p[0].on) pair.draw() }
+const placeUi = () => $('#friend').dataset.place = store.place
+seg('#f-place', () => store.place, v => { store.place = v; placeUi(); lobby('new') }); placeUi()
+seg('#f-hand1', () => +store.look.lefty, v => { store.look.lefty = v === '1'; relook() }); seg('#f-hand2', () => +store.mate.lefty, v => store.mate.lefty = v === '1'); seg('#f-level1', () => store.level, v => store.level = v); seg('#f-level2', () => store.mate.level, v => store.mate.level = v)
+$('#f-room').onclick = () => {
+  const n = $('#f-one').value.trim(), m = $('#f-two').value.trim(); if (n) { store.look.name = $('#p-name').value = n; relook() } store.mate.name = m; save(); sound.init(); training = false; couch = true; deal.kind = store.duo; deal.mode = store.mode
+  before ??= { ...opp.h.look }; friend = { name: mateName(), title: '', look: { lefty: store.mate.lefty, backhand: 'two' } }; dress(friend.look); board(); startRoom()
+}
 // ---- a whole Grand Slam ----------------------------------------------------------------------
 store.run = mend(store.run); store.cups = Array.isArray(store.cups) ? store.cups.filter(c => SLAMS.some(s => s.id === c?.slam)).slice(-99) : []
 /** Puts this round's opponent across the net, or the usual one back. */
@@ -430,7 +491,7 @@ $('#f-join').onclick = () => { deal.host = false; const code = params.get('join'
 $('#f-copy').onclick = async () => { const b = $('#f-copy'); try { await navigator.clipboard.writeText($('#f-link').value) } catch { $('#f-link').select(); document.execCommand('copy') } b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy link', 1600) }
 $('#f-share').hidden = !navigator.share; $('#f-share').onclick = () => navigator.share({ title: 'Centre Stage', text: 'Play tennis with me', url: $('#f-link').value }).catch(() => {})
 $('#f-cam').onclick = () => { sound.init(); startCam() }; $('#f-mouse').onclick = () => { sound.init(); arrive(false) }
-$('#f-back').onclick = () => { tracker.stop(); if (location.search.includes('join=')) history.replaceState(null, '', location.pathname); leave() }
+$('#f-back').onclick = () => { offAir(); if (location.search.includes('join=')) history.replaceState(null, '', location.pathname); leave() }
 $('#f-talk').checked = store.talk; $('#f-talk').onchange = () => { store.talk = $('#f-talk').checked; save() }
 seg('#f-kind', () => store.duo, v => { store.duo = v; $('#friend').dataset.kind = v }); $('#friend').dataset.kind = store.duo; seg('#f-mode', () => store.mode, v => store.mode = v); seg('#f-level', () => store.level, v => store.level = v)
 addEventListener('pagehide', () => link?.send({ k: 'bye' }))
@@ -444,6 +505,12 @@ tracker.onSwing = ev => hl || game?.swing(ev)
 let T = 0, last = performance.now(), fpsN = 0, fpsT = 0, warm = 0; const cp = new THREE.Vector3(0, 3, 18), cl = new THREE.Vector3(), wantP = new THREE.Vector3(), wantL = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q0 = new THREE.Quaternion(), S3 = new THREE.Vector3(), V3 = new THREE.Vector3(), idle = { x: 0, y: 1.4, z: 0 }
 const framing = new Framing()
 let iris = 1
+/** The camera behind a player in play, into wantP and wantL. */
+function behind(dt, g, a, fr, aspect) {
+  if (g.phase === 'await' && g.server === 0) { // step in behind the server's shoulder and follow the bouncing ball
+    const m = a.m, y = g.ball.y; wantP.set(a.x - 1.25 * m, 1.72, a.z + 2.5); wantL.set(a.x - .05 * m, .72 + y * .3, a.z - 2.2); return { fov: aspect < 1 ? 58 : 45, k: 1 - Math.exp(-dt * 3.2) } }
+  const f = fr.aim(dt, { me: a, ball: g.view, next: g.soon(.22), live: g.show && ['rally', 'toss'].includes(g.phase), aspect, back: slam.hz - .4 }); wantP.copy(f.P); wantL.copy(f.L); return { fov: f.fov, k: 1 - Math.exp(-dt * (5 + 7 * f.quick)), quick: f.quick }
+}
 function cameraRig(dt) {
   if (!cer) iris += (1 - iris) * (1 - Math.exp(-dt * 6)); if (slam) gl.toneMappingExposure = slam.exposure * iris
   let k = 1 - Math.exp(-dt * 5), fov = 46
@@ -451,9 +518,7 @@ function cameraRig(dt) {
   else if (cer) { k = cer.camera(wantP, wantL, cam.aspect < 1) || 1 - Math.exp(-dt * 3); fov = cam.aspect < 1 ? 48 : 34; const s = cer.subject, d = venue.sun?.[0].position; let up = 1; if (s && d) { const x = wantP.x - s.x, z = wantP.z - s.z, q = (x * d.x + z * d.z) / (Math.hypot(x, z) * Math.hypot(d.x, d.z) + 1e-6); up += 1.05 * THREE.MathUtils.smoothstep(-q, -.15, .8) } iris = k === 1 ? up : iris + (up - iris) * (1 - Math.exp(-dt * 2)) } // the iris opens for a face with the sun behind it
   else if (screen === 'player') { const o = cam.aspect > 1 ? .62 : 0; wantP.set(-o, 1.5, home() + 3.8); wantL.set(-o, 1.0, home()); fov = 36 }
   else if (screen === 'play' && rep && game.phase === 'replay') { const a = Math.min(1, game.rt / 3.2), s = Math.sign(rep.x) || 1; wantP.set(rep.x + s * (1.5 - a * .9), 1.5 - a * 1.0, rep.z + (rep.z > 0 ? -1 : 1) * -(1.7 - a * 1.15)); wantL.set(rep.x, .02, rep.z); fov = 36; k = game.rt < .1 ? 1 : 1 - Math.exp(-dt * 7) }
-  else if (screen === 'play' && game.phase === 'await' && game.server === 0) { // step in behind the server's shoulder and follow the bouncing ball
-    const m = me.m, y = game.ball.y; wantP.set(me.x - 1.25 * m, 1.72, me.z + 2.5); wantL.set(me.x - .05 * m, .72 + y * .3, me.z - 2.2); fov = cam.aspect < 1 ? 58 : 45; k = 1 - Math.exp(-dt * 3.2) }
-  else if (screen === 'play') { const f = framing.aim(dt, { me, ball: game.view, next: game.soon(.22), live: game.show && ['rally', 'toss'].includes(game.phase), aspect: cam.aspect, back: slam.hz - .4 }); wantP.copy(f.P); wantL.copy(f.L); fov = f.fov; k = 1 - Math.exp(-dt * (5 + 7 * f.quick)); $('#tm').classList.toggle('dim', f.quick > .5) }
+  else if (screen === 'play') { const f = behind(dt, game, me, framing, cam.aspect); fov = f.fov; k = f.k; if (f.quick !== undefined) $('#tm').classList.toggle('dim', f.quick > .5) }
   else if (screen === 'result') { const o = cam.aspect > 1 ? 1.25 : 0; wantP.set(o + .2, 1.5, 7.6); wantL.set(o, 1.05, 13); fov = 38 }
   else { lookBack(dt); const turned = screen === 'menu' ? look.x : 0, lift = screen === 'menu' ? look.y : 0 // your player waiting to receive, seen from inside the court, on the open side of the menu
     const low = slam?.session === 'evening', a = turned + (low ? Math.sin(T * .09) * .1 - .62 : Math.sin(T * .09) * .2 - .3), w = cam.aspect > 1 ? 1.05 : 0, d = (low ? (cam.aspect > 1 ? 4.7 : 6) : cam.aspect > 1 ? 5.6 : 7.4) + 4 * Math.max(0, lift); wantP.set(-Math.sin(a) * d, (low ? .82 : 1.35) + lift * 5.5 + Math.sin(T * .13) * (low ? .07 : .15), Math.cos(a) * d + home()); wantL.set(-w * Math.cos(a), cam.aspect > 1 ? (low ? 1.42 : 1.02) : low ? 1.2 : .7, home() - w * Math.sin(a)); fov = low ? 48 : 36; // in the evening the camera sits low over the player's shoulder, looking past them at the net, the opponent and the sun
@@ -461,6 +526,17 @@ function cameraRig(dt) {
       k = warm < 3 ? 1 : 1 - Math.exp(-dt * (look.t < 1.5 && screen === 'menu' ? 7 : 2.2)) }
   if (snap && !hl) { snap = false; k = 1 }
   cp.lerp(wantP, k); cl.lerp(wantL, k); cam.position.copy(cp); cam.lookAt(cl); if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * k; cam.updateProjectionMatrix() }
+}
+/** One picture for each player, from behind their own baseline. */
+function drawRoom(dt, on) {
+  iris += (1 - iris) * (1 - Math.exp(-dt * 6)); gl.toneMappingExposure = slam.exposure * iris; const w = innerWidth / 2, H = innerHeight, auto = gl.shadowMap.autoUpdate
+  gl.setScissorTest(true); for (const h of halves) {
+    const g = room.g[h.i], c = h.cam, f = behind(dt, g, g.A[0], h.framing, c.aspect), k = h.fresh ? 1 : f.k, s = h.i ? -1 : 1; h.fresh = false; h.P.lerp(wantP, k); h.L.lerp(wantL, k); c.fov += (f.fov - c.fov) * k; c.updateProjectionMatrix()
+    c.position.set(h.P.x * s, h.P.y, h.P.z * s); c.lookAt(h.L.x * s, h.L.y, h.L.z * s); c.updateMatrixWorld()
+    draw3(room.view(h.i), g, on && g.show, h.past, c, h.framing, h.i ? 0 : dt, h); showSpots(dt, g, h)
+    distant(me.h, !!h.i); distant(opp.h, !h.i); pass.camera = c; gl.setViewport(h.i * w, 0, w, H); gl.setScissor(h.i * w, 0, w, H); comp.render(); gl.shadowMap.autoUpdate = false // the shadows are the same from both ends
+  }
+  gl.shadowMap.autoUpdate = auto; distant(me.h, false); distant(opp.h, false)
 }
 // The day goes by four times faster than it should: the sun and its shadows creep round, and clouds pass in front of it.
 const SPEED = 4; let day = 0, drawn = 0, casters = null, sunN = 0
@@ -479,6 +555,19 @@ export function daylight(dt, still) {
   }
   venue.sun[0].intensity = slam.key * (1 - .38 * veil)
 }
+/** The ball, its shadow, its streak and the closing ring, as one camera sees them. h: which half of a shared screen. */
+function draw3(bp, g, on, tail, c, fr, dt, h) {
+  const s = h?.i ? -1 : 1
+  if (on) {
+    ball.position.set(bp.x, Math.max(R, bp.y), bp.z); { const px = R * 2 / Math.max(.2, c.position.distanceTo(ball.position)) / (2 * Math.tan(c.fov * Math.PI / 360)), w = hl ? 0 : 1; ball.turn(bp.wx * w, bp.wy * w, bp.wz * w, dt * (g?.scale ?? 1), px * innerHeight * dpr, rep || hl ? 1 : Math.min(2.7, Math.max(1, (.0135 + .006 * fr.high) / px))) }
+    const sd = venue.sun?.[1].userData.dir, by = Math.max(R, bp.y); if (sd) { blob.position.set(bp.x - sd.x / sd.y * by, .006, bp.z - sd.z / sd.y * by); blob.rotation.y = Math.atan2(sd.x, sd.z); blob.scale.set(.4 + by * .02, 1, (.4 + by * .02) / sd.y); blob.material.opacity = .5 / (1 + by * 1.3) } else { blob.position.set(bp.x, .005, bp.z); blob.material.opacity = .42 * Math.exp(-bp.y * .8); blob.scale.setScalar(1 + bp.y * .5) }
+    if (dt > 0 || h) { tail.pop(); tail.unshift(ball.position.clone()) }
+    trU.a.value.copy(tail[0]); trU.b.value.copy(tail[1]); trU.c.value.copy(tail[2])
+  }
+  const p = on && !hl && g.cue, left = p ? p.t - g.t - g.lead : 9
+  ring.visible = !!p && left < .95 && left > -.05 && store.ring
+  if (ring.visible) { ring.position.set(p.x * s, p.y, p.z * s); ring.quaternion.copy(c.quaternion); ring.scale.setScalar(.13 + Math.max(0, left) * .85); ring.material.opacity = Math.min(1, (.95 - left) * 3); ring.material.color.set(left < .16 ? '#ffffff' : '#d8f24a') }
+}
 export function frame(dt) {
   T += dt; warm++; wind.step(T)
   if (screen === 'play' || screen === 'menu') lit.style.transform = `scaleX(${sound.level(dt).toFixed(3)})`
@@ -490,32 +579,25 @@ export function frame(dt) {
   }
   if (!hl && game && screen === 'play') {
     syncLag()
-    if (useCam) { const l = tracker.live; if (l?.hop && l !== hopL) { hopL = l; game.hop() } tracker.reader.chip = game.returning && !game.second; tracker.reader.punch = !!game.plan?.[0]?.volley; tracker.reader.loft = game.atNet(1); game.step = l?.step || 0; game.lean = l ? THREE.MathUtils.clamp(l.lean, -.5, .5) * me.m : 0; if (l) game.side = l.pos; tracker.want = game.want(); tracker.reader.over = game.overhead; if (l?.under) game.under(); if (l?.air > .28) game.hopT = -9; if (l?.push && l !== pushL) { pushL = l; game.dribble(l.push) } if (l?.raised) game.raise(); hold = l?.bothUp ? hold + dt : 0; if (hold > .35) game.both() } else { game.aim = mouseX; game.step = keys.KeyF ? 1 : 0; game.side = ((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0)) * .7 }
+    if (room) halves.forEach((h, i) => obey(room.g[i], pair?.p[i], h, [me, opp][i]))
+    else if (useCam) { const l = tracker.live; if (l?.hop && l !== hopL) { hopL = l; game.hop() } tracker.reader.chip = game.returning && !game.second; tracker.reader.punch = !!game.plan?.[0]?.volley; tracker.reader.loft = game.atNet(1); game.step = l?.step || 0; game.lean = l ? THREE.MathUtils.clamp(l.lean, -.5, .5) * me.m : 0; if (l) game.side = l.pos; tracker.want = game.want(); tracker.reader.over = game.overhead; if (l?.under) game.under(); if (l?.air > .28) game.hopT = -9; if (l?.push && l !== pushL) { pushL = l; game.dribble(l.push) } if (l?.raised) game.raise(); hold = l?.bothUp ? hold + dt : 0; if (hold > .35) game.both() } else { game.aim = mouseX; game.step = keys.KeyF ? 1 : 0; game.side = ((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0)) * .7 }
     if (params.has('auto')) auto()
-    if (cer) { cer.step(dt); if (cer.t > .2) { clap = Math.max(clap, .75); cheer = Math.max(cheer, .22) } if (cer.done) results() } else game.update(dt)
+    if (cer) { cer.step(dt); if (cer.t > .2) { clap = Math.max(clap, .75); cheer = Math.max(cheer, .22) } if (cer.done) results() } else if (room) { room.update(dt); showRoom(dt) } else game.update(dt)
     bp = game.view
   }
-  const tr = useCam && screen === 'play' ? tracker.track : null
+  const two = !!room && screen === 'play' && !cer, tr = two ? pair?.p[0].track || null : useCam && screen === 'play' ? tracker.track : null
+  if (two !== split) { split = two; pass.camera = cam; comp.renderTarget2.samples = two ? 2 : 4; comp.renderTarget2.dispose(); if (two) lone = dpr; else dpr = Math.max(dpr, lone); size(); snap = true; if (two) for (const h of halves) h.fresh = true; else { gl.setScissorTest(false); gl.setViewport(0, 0, innerWidth, innerHeight) } }
   habits.update(dt, !!game && screen === 'play' && !cer && !hl && ['over', 'ready', 'await'].includes(game.phase), venue?.kids)
   if (venue) {
     me.spin = screen === 'player' ? spin : 0; me.rest = opp.rest = screen === 'result' || !!cer; me.calm = screen !== 'play' && screen !== 'result'; me.shadows = screen === 'menu'; if (me.shadows) me.shadow(dt); else if (me.calm) { me.serving = false; me.ready(dt, screen !== 'player') } else if (!(me.showT > 0)) me.h.pose.twirl = 0
-    if (hl) { me.h.billow(dt * hl.rate()); opp.h.billow(dt * hl.rate()) } else { me.update(dt, screen === 'player' ? { x: 0, y: 1.5, z: 5 } : bp, tr); opp.update(dt, bp, duo() && screen === 'play' ? theirs() : null); if (duo()) report(tr); if (film && game && screen === 'play' && !cer) film.take(game.t, bp) } suns()
+    if (hl) { me.h.billow(dt * hl.rate()); opp.h.billow(dt * hl.rate()) } else { me.update(dt, screen === 'player' ? { x: 0, y: 1.5, z: 5 } : bp, tr); opp.update(dt, two ? room.view(1) : bp, two ? pair?.p[1].track || null : duo() && screen === 'play' ? theirs() : null); if (duo()) report(tr); if (film && game && screen === 'play' && !cer) film.take(game.t, bp) } suns()
     const on = game && screen === 'play' && game.show && !cer; ball.visible = !!on && !hawk.visible; blob.visible = !!on && !rep; trail.visible = !!on && game.phase !== "replay" && Math.hypot(bp.vx, bp.vz) > 5
-    if (on) {
-      ball.position.set(bp.x, Math.max(R, bp.y), bp.z); { const px = R * 2 / Math.max(.2, cam.position.distanceTo(ball.position)) / (2 * Math.tan(cam.fov * Math.PI / 360)), w = hl ? 0 : 1; ball.turn(bp.wx * w, bp.wy * w, bp.wz * w, dt * (game.scale ?? 1), px * innerHeight * dpr, rep || hl ? 1 : Math.min(2.7, Math.max(1, (.0135 + .006 * framing.high) / px))) }
-      const sd = venue.sun?.[1].userData.dir, by = Math.max(R, bp.y); if (sd) { blob.position.set(bp.x - sd.x / sd.y * by, .006, bp.z - sd.z / sd.y * by); blob.rotation.y = Math.atan2(sd.x, sd.z); blob.scale.set(.4 + by * .02, 1, (.4 + by * .02) / sd.y); blob.material.opacity = .5 / (1 + by * 1.3) } else { blob.position.set(bp.x, .005, bp.z); blob.material.opacity = .42 * Math.exp(-bp.y * .8); blob.scale.setScalar(1 + bp.y * .5) }
-      if (dt > 0) { past.pop(); past.unshift(ball.position.clone()) }
-      trU.a.value.copy(past[0]); trU.b.value.copy(past[1]); trU.c.value.copy(past[2])
-    }
-    showWay(); showSpots(dt)
-    const p = on && !hl && game.cue, left = p ? p.t - game.t - game.lead : 9
-    ring.visible = !!p && left < .95 && left > -.05 && store.ring
-    if (ring.visible) { ring.position.set(p.x, p.y, p.z); ring.quaternion.copy(cam.quaternion); ring.scale.setScalar(.13 + Math.max(0, left) * .85); ring.material.opacity = Math.min(1, (.95 - left) * 3); ring.material.color.set(left < .16 ? '#ffffff' : '#d8f24a') }
+    if (!two) { draw3(bp, game, on, past, cam, framing, dt); showWay(); showSpots(dt) }
     pp.forEach((q, i) => { if (q.l > 0) { q.l -= dt * 1.7; q.v.y -= 2.4 * dt; q.v.multiplyScalar(1 - 2.5 * dt); q.v.x += wind.x * 1.1 * dt; q.v.z += wind.z * 1.1 * dt; q.p.addScaledVector(q.v, dt) } dust.setMatrixAt(i, M4.compose(q.p, Q0.identity(), S3.setScalar(q.l > 0 ? (.025 + (1 - q.l) * .13) * q.s : 0))) }); pp.forEach((q, i) => dustA.array[i * 2] = Math.max(0, q.l) ** 1.6 * .3); dustA.needsUpdate = dust.instanceMatrix.needsUpdate = true
     cheer = Math.max(0, cheer - dt * .24); clap = Math.max(0, clap - dt * .2); crowdU.time.value = T; crowdU.cheer.value = cheer; crowdU.clap.value = game?.phase === 'replay' ? .9 : clap; crowdStep(dt); crowdU.ball.value.set(on ? bp.x : 0, 1, on ? bp.z : Math.sin(T * .2) * 9)
     venue.updNet(T); venue.sky.material.uniforms.t.value = T; { const g = cer?.visitor; if (g) venue.umpire.pose.look.copy(venue.umpire.root.worldToLocal(V3.set(g.x, 1.6, g.z))); else venue.umpire.pose.look.set(-(on ? bp.z : 0), 0, -7) } venue.umpire.apply()
     if ((tapT -= dt) < 0) $('#tm').classList.remove('on'); if ((umpT -= dt) < 0) $('#ump').classList.remove('on'); if ((comT -= dt) < 0) $('#com').classList.remove('on'); crowdU.wave.value = (T * 1.15) % (Math.PI * 2); if ((banT -= dt) < 0) $('#banner').classList.remove('on'); if ((spdT -= dt) < 0) $('#speed').classList.remove('on')
-    cameraRig(dt); daylight(dt, !game || screen !== 'play' || cer || ['over', 'ready', 'await', 'query'].includes(game.phase)); grade.uniforms.t.value = T % 10; grade.uniforms.px.value.set(1 / comp.renderTarget1.width, 1 / comp.renderTarget1.height); comp.render()
+    if (!two) cameraRig(dt); daylight(dt, !game || screen !== 'play' || cer || ['over', 'ready', 'await', 'query'].includes(game.phase)); grade.uniforms.t.value = T % 10; grade.uniforms.px.value.set(1 / comp.renderTarget1.width, 1 / comp.renderTarget1.height); if (two) drawRoom(dt, on); else comp.render()
   }
 }
 // ?auto lets the game play itself for demos and checks
@@ -523,14 +605,14 @@ let autoE = 0, autoT = -1
 function auto() { if (game.phase === 'await') game.raise(); if (game.hitT !== autoT) { autoT = game.hitT; autoE = (Math.random() - .5) * .18; game.aim = Math.random() * 1.6 - .8 } else if (!params.has('hold')) mouseX = game.aim; const w = game.want(); if (w === 'serve' ? game.tossT > .96 : w && game.plan[0].t - game.t < .06 + autoE) game.swing({ type: w, power: .3 + Math.random() * .6, shot: ['drive', 'topspin', 'slice', 'drop', 'drive'][Math.random() * 5 | 0] }) }
 let oops
 function loop(now) {
-  if (useCam && tracker.on && now - last < 12.5) return requestAnimationFrame(loop) // on a fast screen, sixty pictures a second is plenty: the rest of the machine is busy reading your body
+  if (useCam && (tracker.on || room) && now - last < 12.5) return requestAnimationFrame(loop) // on a fast screen, sixty pictures a second is plenty: the rest of the machine is busy reading your body
   const dt = Math.min(.05, (now - last) / 1000); last = now
   // hold close to 60 fps by trading resolution. Resizing wipes the canvas, so it has to come before the frame is drawn, never after
-  if (venue && !dbg.freeze && document.visibilityState === 'visible' && !body.classList.contains('busy')) { fpsN++; fpsT += dt; if (fpsT > 1.5) { const f = fpsN / fpsT; dbg.fps = Math.round(f); fpsN = fpsT = 0; const least = useCam ? .9 : 1; if (f < (useCam ? 42 : 56) && f > (useCam ? 6 : 14) && dpr > least && warm > 200) { dpr = Math.max(least, dpr * .88); size() } } }
+  if (venue && !dbg.freeze && document.visibilityState === 'visible' && !body.classList.contains('busy')) { fpsN++; fpsT += dt; if (fpsT > 1.5) { const f = fpsN / fpsT; dbg.fps = Math.round(f); fpsN = fpsT = 0; const least = Math.min(useCam ? .9 : 1, Math.sqrt((split ? 1.7e6 : 1.8e6) / (innerWidth * innerHeight))); if (f < (useCam ? 42 : 56) && f > (useCam ? 6 : 14) && dpr > least && warm > 200) { dpr = Math.max(least, dpr * .88); size() } } }
   requestAnimationFrame(loop) // asked for first, so that one bad picture can never stop the match
   if (!dbg.freeze) try { frame(dt) } catch (e) { if (oops !== (oops = e.message)) console.error(e) }
 }
-export const dbg = window.centreStage = { habits, get venue() { return venue }, glow, grade, setTour, loadWomen, comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get cer() { return cer }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, get link() { return link }, get friend() { return friend }, get step() { return step }, arrive, leave, openDraw, get rival() { return rival }, get slam() { return slam }, loadSlam, wearFace, captureFace, cam, scene, gl, frame, daylight, draw: () => { suns(); comp.render() }, get screen() { return screen } }
+export const dbg = window.centreStage = { habits, get venue() { return venue }, glow, grade, setTour, loadWomen, comp, bloom, setDpr: v => { dpr = v; size() }, fps: 0, freeze: false, get game() { return game }, get room() { return room }, get pair() { return pair }, halves, beginRoom, get cer() { return cer }, get dpr() { return dpr }, me, opp, tracker, sound, store, startCam, begin, show, get link() { return link }, get friend() { return friend }, get step() { return step }, arrive, leave, openDraw, get rival() { return rival }, get slam() { return slam }, loadSlam, wearFace, captureFace, cam, scene, gl, frame, daylight, draw: () => { suns(); comp.render() }, get screen() { return screen } }
 ;(async () => { try {
   // the opening screen hands over once the tracker has a ball and a number to show, and the court has finished drawing
   const rest = ms => new Promise(r => setTimeout(r, ms)), ball = Promise.race([$('#load img').decode().catch(() => {}), rest(4000)]), drawn = rest(params.has('auto') ? 0 : Math.max(0, 1700 - performance.now()))
