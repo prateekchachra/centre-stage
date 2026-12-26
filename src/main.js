@@ -181,6 +181,10 @@ const tones = () => { sound.voices = [1, .95]; sound.sex = [store.look, foe()].m
 for (const k of ['name', 'title']) { const e = $('#o-' + k); e.value = store.opp[k]; e.oninput = () => { store.opp[k] = e.value; save(); board(); sup() } }
 const sup = () => { const v = store.support; sound.support = v / 100; $('#sup-o').textContent = store.opp.name || 'Opponent'; $('#sup-t').textContent = v > 88 ? 'All yours' : v > 60 ? 'Mostly you' : v > 40 ? 'Split' : v > 12 ? 'Mostly them' : 'All theirs' }
 $('#o-support').value = store.support; $('#o-support').oninput = e => { store.support = +e.target.value; sup(); save() }; sup()
+// Volume, with the sound itself lighting up the line
+const vol = $('#vol'), lit = $('#vol i'), loud = v => { store.loud = v; sound.loud(v); $('#loud').value = Math.round(v * 100); vol.style.setProperty('--v', v); vol.classList.toggle('mute', !v); $('#mute').setAttribute('aria-pressed', !v) }
+loud(store.loud ?? 1); $('#loud').oninput = e => loud(e.target.value / 100); $('#loud').onchange = e => { if (store.loud) store.was = store.loud; save(); e.target.blur() }
+$('#mute').onclick = e => { if (store.loud) { store.was = store.loud; loud(0) } else loud(store.was || 1); save(); e.currentTarget.blur() }; vol.addEventListener('pointerdown', e => e.stopPropagation())
 $('#o-voice').checked = store.voice; sound.voice = store.voice; $('#o-voice').onchange = e => { store.voice = sound.voice = e.target.checked; save() }; $('#o-win').checked = store.winners; $('#o-win').onchange = e => { store.winners = e.target.checked; save() }; $('#o-box').checked = sound.box = store.box; $('#o-box').onchange = e => { store.box = sound.box = e.target.checked; save() }
 $('#hear').onclick = () => { sound.init(); cheerTo(sound.point(0, .9)) }
 // drag to turn the player round
@@ -477,6 +481,7 @@ export function daylight(dt, still) {
 }
 export function frame(dt) {
   T += dt; warm++; wind.step(T)
+  if (screen === 'play' || screen === 'menu') lit.style.transform = `scaleX(${sound.level(dt).toFixed(3)})`
   if (screen === 'setup') setupTick(dt)
   let bp = idle
   if (hlNext && (hlNext.in -= dt) <= 0) roll()

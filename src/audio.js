@@ -4,11 +4,11 @@ import { pieces, slug } from './umpire.js'
 const FILES = { hit: 6, far: 41, bounce: 3, gruntm: 8, gruntf: 16, swish: 6, cloth: 6, clap: 8, cheer: 0, roar: 6, ooh: 1, bed: 0, bedhard: 0, 'shoe/scuff': 10, 'shoe/slideclay': 7, 'shoe/squeak': 14, 'ump/seats': 0, 'ump/out': 5, joy: 1, tap: 6, 'shoe/skid': 2, 'ump/fault': 7 }
 const any = a => a[Math.random() * a.length | 0]
 export class Sound {
-  constructor() { this.support = .7; this.voice = true }
+  constructor() { this.support = .7; this.voice = true; this.volume = 1 }
   init() {
     if (this.ctx) return this.ctx.resume()
     const c = this.ctx = new AudioContext(), sr = c.sampleRate
-    this.out = c.createDynamicsCompressor(); this.out.threshold.value = -12; this.out.connect(c.destination)
+    this.out = c.createDynamicsCompressor(); this.out.threshold.value = -12; this.main = c.createGain(); this.main.gain.value = this.volume; this.ear = c.createAnalyser(); this.ear.fftSize = 1024; this.out.connect(this.main); this.main.connect(this.ear).connect(c.destination)
     const buf = (s, f, ch = 2) => { const b = c.createBuffer(ch, s * sr | 0, sr); for (let k = 0; k < ch; k++) f(b.getChannelData(k), k); return b }
     const verb = c.createConvolver(); verb.buffer = buf(2.2, d => { for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / sr * 3.1) * (i < sr * .03 ? .2 : 1) })
     this.wet = c.createGain(); this.wet.gain.value = .3; this.wet.connect(verb).connect(this.out)
@@ -46,13 +46,20 @@ export class Sound {
       const m = c.createBufferSource(); m.buffer = b[0]; m.loop = true; m.loopStart = .05; m.loopEnd = b[0].duration - .05; m.connect(air); m.start()
     }).catch(() => {})
   }
+  /** How loud everything is, 0 to 1 on the slider; ears hear in steps, not in sums, so it is squared. A spoken line already under way keeps its volume, unless it has to stop. */
+  loud(v) { this.volume = v * v; this.main?.gain.setTargetAtTime(this.volume, this.ctx.currentTime, .02); if (!v) window.speechSynthesis?.cancel() }
+  /** How loud it is right now, 0 to 1, falling back slowly as a meter does. */
+  level(dt) {
+    let p = 0; if (this.ear) { const d = this.wave ??= new Float32Array(1024); this.ear.getFloatTimeDomainData(d); for (const x of d) p = Math.max(p, Math.abs(x)) }
+    const v = Math.max(0, Math.min(1, 1 + Math.log10(Math.max(1e-4, p)) / 2.2)); return this.shown = Math.max(v, (this.shown || 0) - dt * 1.6)
+  }
   /** Has the racquet hit for buttons ready before the first press, long before the match sounds are. */
   ready() { for (const i of [0, 2, 3]) fetch(`sound/hit${i}.mp3`).then(r => r.arrayBuffer()).then(b => new OfflineAudioContext(1, 1, 44100).decodeAudioData(b)).then(b => (this.taps ??= []).push(b)).catch(() => {}) }
   /** A clean hit for a pressed button. It has its own line out, so it never waits for the stadium to be set up. */
   click() {
     const now = performance.now(); if (!this.taps?.length || now - this.tapped < 80) return false; this.tapped = now // a label presses its box too: one hit, not two
     const c = this.ui ??= new AudioContext({ latencyHint: 'interactive' }), s = c.createBufferSource(), a = c.createGain(); if (c.state !== 'running') c.resume()
-    s.buffer = this.fresh(this.taps); s.playbackRate.value = .97 + Math.random() * .1; a.gain.value = .55; s.connect(a).connect(c.destination); s.start(); return true
+    s.buffer = this.fresh(this.taps); s.playbackRate.value = .97 + Math.random() * .1; a.gain.value = .55 * this.volume; s.connect(a).connect(c.destination); s.start(); return true
   }
   /** The air of the place: a big hard-court stadium has its own. kind: 0 hard, 1 clay, 2 grass. */
   court(kind = this.kind) { this.kind = kind; const A = this.airs || {}, own = kind === 0 && A.bedhard ? 'bedhard' : 'bed'; for (const k in A) A[k].gain.setTargetAtTime(k === own ? 1 : 0, this.ctx.currentTime, .8) }
@@ -171,7 +178,7 @@ export class Sound {
     // nothing recorded yet: an excitable reading by the best man's or woman's voice the umpire is not using
     const f = this.umpire !== 'f', u = new SpeechSynthesisUtterance(text), F = /female|kate|serena|stephanie|martha|sonia|libby|samantha|karen|moira|fiona|zira|hazel|jenny|ava|zoe/i, M = /\bmale|daniel|arthur|oliver|ryan|george|guy|tom|jamie|david|mark|alex/i
     const rate = v => !v.lang.startsWith('en') ? -99 : (/natural|premium|neural|siri/i.test(v.name) ? 9 : /enhanced/i.test(v.name) ? 7 : /google/i.test(v.name) ? 5 : 0) + (/GB|AU|IE/.test(v.lang) ? 3 : 0) + ((f ? F : M).test(v.name) ? 6 : 0)
-    u.lang = 'en-GB'; u.rate = 1.12; u.pitch = 1.15; u.volume = .9; this.utter(u, rate); return sec
+    u.lang = 'en-GB'; u.rate = 1.12; u.pitch = 1.15; u.volume = .9 * this.volume; this.utter(u, rate); return sec
   }
   /** Speaks with the best voice there is. The browser's nicest voices come over the internet and can fail without a word:
    *  if one has not started within a moment, the line is read by a voice on this computer, and so are all lines after it. */
@@ -197,6 +204,6 @@ export class Sound {
     // no recording of this line: the most natural voice this computer has, of the chosen kind
     const f = this.umpire === 'f', L = lang === 'fr' ? 'fr' : 'en', u = new SpeechSynthesisUtterance(text), F = /female|amelie|audrey|aurelie|marie|denise|kate|serena|stephanie|martha|sonia|libby|samantha|karen|moira|fiona|zira|hazel|jenny|aria|ava|zoe|allison|susan/i, M = /\bmale|thomas|nicolas|henri|daniel|arthur|oliver|ryan|george|guy|tom|jamie|david|mark|alex/i
     const rate = v => { const q = v.lang.replace('_', '-'), n = v.name.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); if (!q.startsWith(L)) return -99; return (/natural|premium|neural|siri/i.test(n) ? 9 : /enhanced/i.test(n) ? 7 : /google/i.test(n) ? 5 : 0) + (q === (L === 'fr' ? 'fr-FR' : 'en-GB') ? 4 : 0) + ((f ? F : M).test(n) && !(f ? /\bmale/i : /female/i).test(n) ? 6 : 0) - ((f ? M : F).test(n) && !(f && /female/i.test(n)) ? 8 : 0) }
-    u.lang = L === 'fr' ? 'fr-FR' : 'en-GB'; u.rate = .92; u.pitch = 1; u.volume = 1; this.utter(u, rate, end)
+    u.lang = L === 'fr' ? 'fr-FR' : 'en-GB'; u.rate = .92; u.pitch = 1; u.volume = this.volume; this.utter(u, rate, end)
   }
 }

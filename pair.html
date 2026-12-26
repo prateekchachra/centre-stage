@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Two players, one camera: test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;background:#0c1420;color:#f4f3ee;font:500 clamp(16px,1.5vw,64px)/1.35 "Avenir Next",system-ui,sans-serif;display:grid;grid-template-rows:1fr auto;overflow:hidden}
+#see{position:relative;min-height:0}canvas{width:100%;height:100%;object-fit:contain;display:block}
+#two{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#33415a}.one{background:#0c1420;padding:.8em 1.2em;border-top:.3em solid var(--c)}.one:first-child{--c:#d8f24a}.one:last-child{--c:#5ec8ff}
+.cue{font-size:3.2em;font-weight:700;line-height:1.1}.got{font-size:1.5em;min-height:1.4em}.num{opacity:.75;font-variant-numeric:tabular-nums}
+#hi{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;padding:2em;gap:1em}#hi h1{font-size:2.6em;margin:0}#hi p{margin:0;max-width:34em}
+button{font:inherit;font-weight:700;padding:.7em 1.6em;border:0;border-radius:.3em;background:#d8f24a;color:#0c1420;cursor:pointer}[hidden]{display:none!important}
+</style></head><body><div id="see"><canvas width="1280" height="720"></canvas><div id="hi"><h1>Two players, one camera</h1><p>Stand side by side, about 3 metres back and well apart, one on each side of the middle line. When your side says Forehand or Backhand, swing. When it says Wait, stay still.</p><button>Start the camera</button><p id="err" role="alert"></p></div></div>
+<div id="two"><div class="one"><div class="cue">Left player</div><div class="got"></div><div class="num"></div></div><div class="one"><div class="cue">Right player</div><div class="got"></div><div class="num"></div></div></div>
+<script type="module" src="/src/pairtest.js"></script></body></html>

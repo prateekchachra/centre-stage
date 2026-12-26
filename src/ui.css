@@ -161,3 +161,13 @@ body.stuck #load .again,body.slow[data-screen=load] #load .again{display:flex;ga
 /* The pointer is a racquet, and over anything you can press it has a ball to hit. The tip of the frame does the pointing. */
 html{cursor:url(./cursor/racquet.png) 5 5,auto;cursor:image-set(url(./cursor/racquet.png) 1x,url(./cursor/racquet@2x.png) 2x) 5 5,auto}
 button,select,a,summary,label.check,input:is([type=checkbox],[type=range],[type=color]){cursor:url(./cursor/hit.png) 5 5,pointer;cursor:image-set(url(./cursor/hit.png) 1x,url(./cursor/hit@2x.png) 2x) 5 5,pointer}
+
+/* Volume: the line fills as far as you have set it, and the sound itself lights it up. */
+#vol{position:fixed;right:28px;top:22px;z-index:5;display:none;align-items:center;gap:6px;height:36px;padding:0 14px 0 4px;border-radius:4px;background:rgba(9,14,20,.62)}body:is([data-screen=play],[data-screen=menu]) #vol{display:flex}
+#mute{width:34px;height:34px;padding:6px}#mute svg{display:block;width:22px;height:22px;fill:var(--pa);stroke:var(--pa);stroke-width:1.8;stroke-linecap:round}#mute :is(.on,.off){fill:none}#vol:not(.mute) .off,#vol.mute .on{display:none}
+#vol span{position:relative;width:112px;height:34px}#vol span:before,#vol i{content:"";position:absolute;left:0;top:15px;height:4px;border-radius:2px;width:100%;background:linear-gradient(90deg,#ffffff80 calc(var(--v)*100%),#ffffff2b 0)}#vol i{background:var(--ball);transform:scaleX(0);transform-origin:0 50%}
+#loud{position:absolute;inset:0;width:100%;height:34px;margin:0;background:none;appearance:none;-webkit-appearance:none}#loud::-webkit-slider-runnable-track{height:34px;background:none}#loud::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:10px;border-radius:50%;background:var(--pa)}#loud::-moz-range-track{background:none}#loud::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--pa)}
+.hl #hlSkip{top:70px}@media(min-width:761px){#speed{top:66px}#quit{top:176px}#aid{top:224px}#mic{top:272px}}
+@media(max-width:760px){#vol{right:12px;top:12px;padding-right:10px}#vol span{width:52px}.drill #vol{top:auto;bottom:12px}body[data-screen=menu] #vol{padding:0 2px}body[data-screen=menu] #vol span{display:none}#speed{top:56px}#quit{top:112px}#aid{top:158px}#mic{top:204px}}
+@media(max-width:760px){#menu{grid-template-columns:minmax(0,1fr)}#slams button{font-size:clamp(17px,5.4vw,40px)}}
+@media(max-width:760px){#slams button span{display:none!important}}

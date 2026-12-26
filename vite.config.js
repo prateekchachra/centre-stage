@@ -6,4 +6,4 @@ const inlineCss = {
     return html
   } },
 }
-export default { base: './', plugins: [inlineCss] }
+export default { base: './', plugins: [inlineCss], build: { rolldownOptions: { input: ['index.html', 'pair.html'] } } } // pair.html: a check that one camera can follow two people
