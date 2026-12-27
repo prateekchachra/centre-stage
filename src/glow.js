@@ -45,7 +45,7 @@ void main(){ vec4 c=texture2D(tScene,v); float ok=c.r+c.g+c.b; if(!(ok>0.&&ok<40
 void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); vec4 q=toSun*vec4(eye,1.); open=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++) open+=texture(tSun,vec3(q.xy+vec2(x,y)*.012,q.z-.0015)); open/=25.; } // can the lens itself see the sun?`, fragmentShader: `${COMMON} varying float open; float disc(vec2 q,float r,float soft){ return smoothstep(r,r*(1.-soft),length(q)); } uniform sampler2D tScene,tAir; uniform vec3 light,sunAt; uniform float dim,glare,seen,aspect,inView;
 void main(){ vec4 c=texture2D(tScene,v); float ok=c.r+c.g+c.b; if(!(ok>0.&&ok<4000.)) c=max(texture2D(tScene,v+px*vec2(1.,0.)),0.); // one impossible pixel takes its neighbour's colour
  vec3 P=spot(v,texture2D(tDepth,v).r), d=P-eye; float far=min(length(d),95.); d=normalize(d); ${GATHER}
- vec3 gold=light*vec3(1.,.97,.9); c.rgb=c.rgb*exp(-s*.55)+gold*s;
+ vec3 gold=light*vec3(1.,.97,.9); c.rgb=c.rgb*exp(-s*.55)+gold*s; vec3 clean=c.rgb; // the picture before the lens adds its glare
  float a=acos(clamp(dot(d,sun),-1.,1.)); vec3 pale=mix(light,vec3(dot(light,vec3(.3,.6,.1))),.45);
  float g=glare*seen*(.12+.88*open); c.rgb+=pale*g*(.05*exp(-a*2.2)+.1*exp(-a*6.)+.012/(.004+a*a));
  if(sunAt.z>0.){ // what a phone camera makes of it: a burst of needles, a smear of light, and small coloured reflections thrown across the picture
@@ -55,6 +55,7 @@ void main(){ vec4 c=texture2D(tScene,v); float ok=c.r+c.g+c.b; if(!(ok>0.&&ok<40
   vec3 bow=clamp(vec3(1.-abs(l-.47)*26.,1.-abs(l-.445)*26.,1.-abs(l-.42)*26.),0.,1.); c.rgb+=bow*V*.035*dot(light,vec3(.33)); // the faint ring
   vec2 m=(vec2(.5)-sunAt.xy)*A, o=(v-.5)*A; float B=dot(light,vec3(.33))*V;
   c.rgb+=B*(vec3(.12,1.,.55)*(disc(o-m*.86,.017,.5)*.34+disc(o-m*.86,.05,1.)*.07) + vec3(.2,.75,1.)*disc(o-m*.52,.034,.25)*.05 + vec3(1.,.5,.18)*disc(o-m*.3,.062,.2)*.035 + vec3(.6,.35,1.)*disc(o+m*.34,.022,.4)*.07 + vec3(.3,1.,.7)*(smoothstep(.115,.108,length(o-m*1.2))-smoothstep(.104,.094,length(o-m*1.2)))*.04); }
+ c.rgb=mix(c.rgb,clean,.62*smoothstep(9.,5.,far)); // whoever stands close keeps their arms and outline, with the light behind them
  gl_FragColor=c; }` }))
     this.S = new THREE.Vector3()
   }
