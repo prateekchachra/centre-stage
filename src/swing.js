@@ -62,21 +62,26 @@ export class SwingReader {
     for (const k of ['fh', 'bh']) { const p = this.prep[k]; p.turn = Math.max(turn, p.turn - fade * 0.7); p.free = Math.max(free[k], p.free - fade * 0.7); p.back = Math.max(back[k], p.back - fade * 0.9); s[k] = p.turn * 0.35 + p.free * 0.4 + p.back * 0.25 }
     this.live = s
     const thr = 2.1 / this.sensitivity
+    // How much this camera's depth trembles while the hand is quiet. Past a normal amount every judgement by depth has to clear that much more.
+    if (n >= 3) { const [a, b, c] = this.hist.slice(-3); if (s.speed < 0.8) this.zn = (this.zn ?? 0.03) + (Math.min(0.4, Math.abs(c.z - 2 * b.z + a.z)) - (this.zn ?? 0.03)) * 0.06 }
+    const slack = Math.min(0.25, Math.max(0, ((this.zn ?? 0) - 0.05) * 1.6))
+    this.recall(t, s, want)
     // Most of a stroke travels at the camera. on: how far the hand has come forward just now; flat: a camera that gives no depth at all.
-    const flat = this.hist.every(h => h.z === 0), past = this.hist.find(h => t - h.t < 0.17) || this.hist[0], on = s.hand.z - past.z, out = flat || on > 0.05, away = !flat && on < -0.045 && s.speed < thr * 1.9
-    const deep = Math.hypot(s.vx, s.vy, Math.max(0, s.vz)) * 0.85, pace = s.pace = Math.max(s.speed, deep), tilt = s.vy / Math.max(1e-6, s.speed > thr ? s.speed : pace), up3 = this.over && t - this.top < 0.3, push = !flat && !up3 && s.vz > thr * (this.chip || this.punch ? 1.3 : 1) && on > 0.18 && s.vy > -0.2 * pace && (s.vy < 0.55 * pace || pace > thr * 1.6), // a gentle carve down, or a lift, is read further below
+    const flat = this.hist.every(h => h.z === 0), past = this.hist.find(h => t - h.t < 0.17) || this.hist[0], on = s.hand.z - past.z, out = flat || on > 0.05, away = !flat && on < -0.045 - slack && s.speed < thr * 1.9
+    const deep = Math.hypot(s.vx, s.vy, Math.max(0, s.vz)) * 0.85, pace = s.pace = Math.max(s.speed, deep), tilt = s.vy / Math.max(1e-6, s.speed > thr ? s.speed : pace), up3 = this.over && t - this.top < 0.3, push = !flat && !up3 && s.vz > thr * (this.chip || this.punch ? 1.3 : 1) + slack * 14 && on > 0.18 + slack * 1.5 && s.vy > -0.2 * pace && (s.vy < 0.55 * pace || pace > thr * 1.6), // a gentle carve down, or a lift, is read further below
       right = s.hand.x > 0.02
     // Preparation or shot? Across the picture a forehand take-back looks just like a backhand, so depth alone cannot be trusted to tell.
     // A shot starts where a take-back ends: the hand must just have been out on that side, and be on its way back in.
-    const short = this.chip || this.punch, xs = this.hist.map(h => h.x), drawn = { fh: Math.max(...xs) > (short ? 0.17 : 0.2), bh: Math.min(...xs) < (short ? -0.04 : -0.08) }, bare = flat || on > 0.12 // no take-back at all: only a hand that is clearly coming forward
+    const short = this.chip || this.punch, xs = this.hist.map(h => h.x), drawn = { fh: Math.max(...xs) > (short ? 0.17 : 0.2), bh: Math.min(...xs) < (short ? -0.04 : -0.08) }, bare = flat || on > 0.12 + slack // no take-back at all: only a hand that is clearly coming forward
     // A take-back loops: up, behind you and down, and part of that runs inward too. What it never does is come forward.
     // So the hand has to have left its furthest point back behind by a good part of the depth this camera has seen it use, or be right across the body.
     const zs = this.hist.map(h => h.z), rise = s.hand.z - Math.min(...zs); this.deepest = Math.min(this.deepest ?? 0, s.hand.z); this.nearest = Math.max(this.nearest ?? 0.2, s.hand.z); const mid = (this.deepest + this.nearest) / 2; this.deepest += (mid - this.deepest) * 0.0006; this.nearest += (mid - this.nearest) * 0.0006
-    const need = Math.min(0.2, Math.max(0.06, (this.nearest - this.deepest) * 0.26)) * (short ? 0.85 : 1), coming = flat || rise > need
+    const need = Math.min(0.2, Math.max(0.06, (this.nearest - this.deepest) * 0.26)) * (short ? 0.85 : 1), inward = this.hist.some(h => t - h.t < 0.3 && (want === 'bh' ? s.hand.x - h.x : h.x - s.hand.x) > 0.24), coming = flat || rise > need + slack || slack > 0.03 && inward
+    const taken = side => Math.max(...this.hist.map(h => side === 'fh' ? Math.hypot(Math.max(0, h.x - 0.08), Math.max(0, 0.3 - h.z)) : Math.hypot(Math.max(0, 0.08 - h.x), Math.max(0, 0.3 - h.z)) * 1.2)) // how far from the waiting position the racquet was taken back
     const over = { fh: Math.max(...xs) > 0.2 && s.hand.x < -0.04, bh: Math.min(...xs) < -0.12 && s.hand.x > 0.16 }
     // A swing is reported the moment it starts, then read again as it speeds up: what counts is the path and pace at its fastest.
     if (this.cur && (t > this.cur.until || pace < this.cur.peak * 0.6)) this.cur = null
-    if (this.cur && pace > this.cur.peak) { const c = this.cur, e = c.ev; c.peak = pace; e.power = powerOf(pace * this.sensitivity); if (e.type !== 'serve' && e.shot !== 'smash') { e.rise = tilt; e.shot = this.shape(e.rise, e.power); brush(e) } }
+    if (this.cur && pace > this.cur.peak) { const c = this.cur, e = c.ev; c.peak = pace; e.power = powerOf(pace * this.sensitivity); if (e.type !== 'serve' && e.shot !== 'smash') { e.rise = tilt; e.shot = this.shape(e.rise, e.power, e.back); brush(e) } }
     // Chopped down and stopped short: a drop shot, however briskly it began. Swung on through, it stays a slice.
     if (this.chop) { const c = this.chop, dy = s.hand.y - c.y, far = Math.hypot(s.hand.x - c.x, dy); c.peak = Math.max(c.peak, pace); if (t > c.until || far > 0.6 || c.peak > 4.6) this.chop = null; else if (pace < c.peak * 0.6 && dy < -0.06 && (c.ev.rise < -0.2 || dy < -0.22 * Math.hypot(far, s.hand.z - c.z))) { c.ev.shot = c.chip ? 'chip' : 'drop'; this.chop = this.cur = null } }
     // Lifted from low to high without hurry, more up than forward: a lob.
@@ -110,15 +115,15 @@ export class SwingReader {
       if (ok && travel > (want === 'serve' ? 0.13 : 0.2)) {
         this.cool = t + 0.55
         const rise = want === 'serve' ? (s.hand.y - old.y) / travel : tilt, pw = powerOf((want === 'serve' ? s.speed : pace) * this.sensitivity)
-        ev = { type: want, prep: want === 'serve' ? 1 : s[want], power: pw, rise, hands: s.off.v > 0.6 ? Math.hypot(s.hand.x - s.off.x, s.hand.y - s.off.y) : 0, shot: want === 'serve' ? 'serve' : this.shape(rise, pw) }; if (rise < -0.3 && want !== 'serve') ev.ago = 0.08; // a cut is met high, before the hand is at its fastest
-         this.cur = { ev, until: t + 0.2, peak: want === 'serve' ? s.speed : pace }; if (want === 'serve') this.overhead(ev, t); else { this.follow(ev, t, 0.24); this.chop = { ev, x: old.x, y: old.y, z: old.z, peak: pace, chip: this.chip, until: t + 0.3 }; this.scoop = this.chip || this.punch || !this.loft ? null : { ev, low: this.hist.reduce((a, h) => h.y < a.y ? h : a), until: t + 0.3 } }
+        ev = { type: want, prep: want === 'serve' ? 1 : s[want], power: pw, rise, hands: s.off.v > 0.6 ? Math.hypot(s.hand.x - s.off.x, s.hand.y - s.off.y) : 0, back: want === 'serve' ? 9 : taken(want), shot: want === 'serve' ? 'serve' : this.shape(rise, pw, want === 'serve' ? 9 : taken(want)) }; if (rise < -0.3 && want !== 'serve') ev.ago = 0.08; // a cut is met high, before the hand is at its fastest
+         this.cur = { ev, until: t + 0.2, peak: want === 'serve' ? s.speed : pace }; if (want === 'serve') this.overhead(ev, t); else { if (!short) this.doubt = { ev, t, x: s.hand.x, in: 0, z: s.hand.z, on: 0 }; this.follow(ev, t, 0.24); this.chop = { ev, x: old.x, y: old.y, z: old.z, peak: pace, chip: this.chip, until: t + 0.3 }; this.scoop = this.chip || this.punch || !this.loft ? null : { ev, low: this.hist.reduce((a, h) => h.y < a.y ? h : a), until: t + 0.3 } }
       }
     } else if ((want === 'fh' || want === 'bh') && t > this.cool && n >= 5) {
       // The drop shot: a gentle, short carve down the back of the ball. Judged as soon as the hand starts to slow, so the start of a full swing never reads as one.
       const near = this.hist.filter(h => t - h.t < 0.32), old = near[0], top = near.reduce((a, h) => h.v > a.v ? h : a), peak = top.v, fwd = (top.vx || 0) * (want === 'fh' ? -1 : 1), dx = (s.hand.x - old.x) * (want === 'fh' ? -1 : 1), dy = s.hand.y - old.y, dz = s.hand.z - old.z, ago = t - top.t + 0.03 // how long ago the racquet met the ball
       // returning a first serve: a short block with almost no take-back
       if (this.chip && coming && out && peak > 0.7 && s.speed < peak * 0.85 && Math.hypot(Math.max(0, dx), Math.max(0, dz)) > 0.12 && dx > -0.03 && Math.abs(dy) < 0.6 * Math.hypot(dx, dz)) { this.cool = t + 0.5; ev = { type: want, power: 0.3, ago: 0.09, rise: dy / Math.hypot(dx, dy), shot: 'chip' }; this.follow(ev, t, 0.4); return ev }
-      if (drawn[want] && coming && out && peak > 0.75 && peak < thr * 1.02 && (fwd > peak * 0.45 || dz > 0.1 && fwd > 0) && s.speed < peak * 0.82 && dx > 0.04 && Math.hypot(dx, Math.max(0, dz)) > 0.11 && dy < -0.05 && -dy < 1.3 * Math.hypot(dx, Math.max(0, dz))) { this.cool = t + 0.55; ev = { type: want, prep: s[want], power: 0.12, ago, rise: dy / Math.hypot(dx, dy), shot: this.chip ? 'chip' : 'drop' }; this.follow(ev, t, 0.4) }
+      if (drawn[want] && coming && out && peak > 0.6 && peak < thr * 1.02 && (fwd > peak * 0.45 || dz > 0.1 && fwd > 0) && s.speed < peak * 0.82 && dx > 0.04 && Math.hypot(dx, Math.max(0, dz)) > (dy < -0.05 ? 0.11 : 0.13) && (dy < -0.05 || taken(want) < SHORT && dy < 0.35 * Math.hypot(dx, Math.max(0, dz))) && -dy < 1.3 * Math.hypot(dx, Math.max(0, dz))) { this.cool = t + 0.55; ev = { type: want, prep: s[want], power: 0.12, ago, rise: dy / Math.hypot(dx, dy), shot: this.chip ? 'chip' : 'drop' }; this.follow(ev, t, 0.4) }
       // The lob: from low to above the shoulder, unhurried, more up than forward.
       const slow = this.hist.filter(h => t - h.t < 0.45), low = slow.reduce((a, h) => h.y < a.y ? h : a), up = s.hand.y - low.y, fast = slow.reduce((a, h) => h.vy > a.vy ? h : a), on2 = s.hand.z - low.z
       if (!ev && coming && !this.chip && !this.punch && low.y < -0.22 && s.hand.y > -0.02 && up > 0.36 && (flat || on2 > 0.05) && fast.vy > 1 && s.hand.z > 0.3 && up > 0.6 * Math.hypot(s.hand.x - low.x, up, on2)) { this.cool = t + 0.55; ev = { type: want, prep: s[want], power: Math.min(0.45, powerOf(fast.vy * 1.2)), ago: Math.min(0.2, t - fast.t), rise: 0.9, hands: s.off.v > 0.6 ? Math.hypot(s.hand.x - s.off.x, s.hand.y - s.off.y) : 0, shot: this.loft ? 'lob' : 'topspin' }; this.follow(ev, t, 0.45) }
@@ -127,7 +132,7 @@ export class SwingReader {
     return ev
   }
   /** Returning a first serve, anything short of a full swing is a block. */
-  shape(rise, power) { return this.chip && power < 0.48 ? 'chip' : rise > 0.55 && power < 0.6 && this.loft && this.hist.some(h => h.y < -0.35) ? 'lob' : !this.loft && rise > 0.3 ? 'topspin' : shotOf(rise, power) }
+  shape(rise, power, back = 9) { return this.chip && power < 0.48 ? 'chip' : !this.punch && back < SHORT && power < 0.6 && rise < 0.6 ? 'drop' : rise > 0.55 && power < 0.6 && this.loft && this.hist.some(h => h.y < -0.35) ? 'lob' : !this.loft && rise > 0.3 ? 'topspin' : shotOf(rise, power) }
   /** How much closer to the camera you have walked: 0.15 is about a good step. Leaning in makes only the shoulders bigger, and the back looks shorter, so shoulders, hips and back all have to grow, and stay that way for a moment. */
   closer(t, L, cx, cy) {
     const hl = L(23), hr = L(24); if (hl.v < 0.5 || hr.v < 0.5) { this.near = []; return 0 }
@@ -136,6 +141,14 @@ export class SwingReader {
     this.far = this.far ? this.far.map((v, i) => v + (now[i] - v) * 0.002) : now
     const g = now.map((v, i) => v / this.far[i] - 1), lo = Math.min(...g), hi = Math.max(...g), a = this.near ??= []; a.push({ t, v: lo > 0 ? lo : hi < 0 ? hi : 0 }); while (t - a[0].t > 0.35) a.shift()
     return a.reduce((m, o) => Math.abs(o.v) < Math.abs(m) ? o.v : m, a[0].v)
+  }
+  /** Second thoughts. A stroke carries the hand in across the body or out at the camera. If it is still out on its own side a moment later, that was the take-back:
+      the stroke is called off, and the real one, which is about to come, is not kept waiting. */
+  recall(t, s, want) {
+    const d = this.doubt; if (!d) return
+    const m = d.ev.type === 'fh' ? -1 : 1; d.in = Math.max(d.in, (s.hand.x - d.x) * m); d.on = Math.max(d.on, s.hand.z - d.z)
+    if (d.in > 0.16 || want !== d.ev.type || t - d.t > 0.34) { this.doubt = null; return }
+    if (t - d.t > 0.09 && (s.hand.x - d.x) * m < -0.03 && s.hand.x * m < -0.16 && s.vx * m < 0.3) { d.ev.off = true; this.doubt = this.cur = this.chop = this.scoop = this.line = null; this.cool = t }
   }
   /** Starts reading a stroke's direction from where the hand was furthest back within the last moments. */
   follow(ev, t, back) {
@@ -170,6 +183,7 @@ const brush = e => {
   const u = Math.min(1, Math.max(0, (e.steep - 0.3) / 0.5)); e.spin = u * u * (3 - 2 * u)
   e.shot = e.steep > 0.74 && e.lift > 0.5 && e.power > 0.42 ? 'heavy' : e.steep > 0.5 ? 'topspin' : 'drive'
 }
+const SHORT = 0.46 // metres: a racquet barely taken back is asking for a drop shot
 const MIDDLE = 0.13, SPREAD = 0.25 // a serve hit straight still finishes a little across the body
 /** Three ways to hit: 1 across the body, 0 the middle, -1 out to the racquet's side. null when the camera could not tell. */
 export const lane = aim => aim == null ? null : aim > 0.4 ? 1 : aim < -0.4 ? -1 : 0

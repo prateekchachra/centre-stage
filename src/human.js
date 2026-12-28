@@ -7,6 +7,7 @@ import { spring, roll } from './gait.js'
 import { makeRacquet } from './racquet.js'
 import { RIG, BONES } from './rig.js'
 import { people } from './people.js'
+import { Neck } from './neck.js'
 import { surf } from './surface.js'
 import { smiling, following } from './face.js'
 import { Cloth, FLOWS, flowing } from './cloth.js'
@@ -424,7 +425,9 @@ export class Human {
     const p = this.pose, Q = (y, x, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(-x, -y, -z, 'YXZ'))
     // A trunk is one solid piece: it folds at the hips, and the back between them and the shoulders gives only a little.
     const py = p.yaw - within(p.yaw - (p.pelvisYaw ?? p.yaw * .5), .72), lean = p.pitch + p.lead, pit = within(lean, lean > 0 ? .74 : .34), rol = within(p.roll + (p.side || 0), .46), arch = within(pit * .3, .15), tip = within(rol * .5, .17)
+    const nod = (this.mem ??= {}).neck ??= new Neck(), give = nod.chest(this.dt, p.glance)
     const f = p.flex, u = f ? { yaw: f.yaw * .7, pitch: f.pitch * .5, roll: f.roll * .5 } : { yaw: 0, pitch: 0, roll: 0 } // the spine bending under the weight of the chest
+    u.yaw += give.y.x; u.pitch += give.p.x; u.roll += give.r.x // turning to look, the back above the hips gives a little
     const qp = Q(py, pit - arch, rol - tip), qs = Q((py + p.yaw) / 2 + u.yaw * .5, pit - arch * .5 + u.pitch * .5, rol - tip * .5 + u.roll * .5), qc = Q(p.yaw + u.yaw, pit + u.pitch, rol + u.roll)
     const at = (o, q, v) => V().copy(v).applyQuaternion(q).add(o)
     const pel = V(p.hipX, p.hipY + .03, p.hipZ), sp = at(pel, qp, V(0, .07, 0)), ch = at(sp, qs, V(0, .23, 0)), nk = at(ch, qc, o3.nk)
@@ -434,10 +437,10 @@ export class Human {
     // The eyes hold the head level and steady while the body moves under it.
     const l = V().copy(p.look).sub(nk).normalize(), H = (this.mem ??= {}).hd ??= { y: null, x: null, far: 0 }, TAU = Math.PI * 2
     let rel = Math.atan2(l.x, -l.z) - p.yaw; rel -= Math.round((rel - H.far) / TAU) * TAU; if (abs(rel) > 4) rel -= Math.sign(rel) * TAU; H.far = rel // something passing behind never flips the head from one shoulder to the other
-    const hy = p.yaw + 1.25 * Math.tanh(rel / 1.25), ey = Math.asin(clamp(l.y, -1, 1)), hx = ey < 0 ? -.4 * Math.tanh(-ey / .5) : clamp(ey, 0, .85 - pit * .4), dt = this.dt
-    if (dt && H.y) { spring(H.y, hy, 11, dt); spring(H.x, hx, 10, dt) } else { H.y = { x: hy, v: 0 }; H.x = { x: hx, v: 0 } }
-    const neck = clamp(H.y.x - p.yaw, -1.3, 1.3)
-    this.head.position.copy(nk); this.head.quaternion.copy(Q(p.yaw + neck, -H.x.x, rol * .3 - neck * .06 * min(0, H.x.x) * 4))
+    const ey = Math.asin(clamp(l.y, -1, 1)), F = nod.look(this.dt, p.yaw + u.yaw, rel - u.yaw, ey < 0 ? -.4 * Math.tanh(-ey / .5) : ey, rol, pit, p.glance)
+    // two joints: the neck leans and turns on the chest, and the skull turns on the neck
+    const up = V().subVectors(J.skull, J.neck).multiplyScalar(.75); this.head.quaternion.copy(Q(F.head.yaw, -F.head.pitch, F.head.roll))
+    this.head.position.copy(nk).add(V().copy(up).applyQuaternion(Q(F.neck.yaw, -F.neck.pitch, F.neck.roll))).sub(up.applyQuaternion(this.head.quaternion))
     // near impact the strings are drawn onto the ball
     const pull = grip => {
       const to = V().subVectors(p.ballAt, grip), d = to.length() || 1; to.divideScalar(d)

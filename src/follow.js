@@ -1,6 +1,6 @@
 // From noisy pictures to smooth movement: what your player's body does with what the camera sees.
 import * as THREE from 'three'
-const { exp, hypot, max, min } = Math, V = (x, y, z) => new THREE.Vector3(x, y, z), ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
+const { abs, exp, hypot, max, min } = Math, V = (x, y, z) => new THREE.Vector3(x, y, z), ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 
 /** Cleans up the joints. Heavy smoothing while you are still, almost none in a full swing (a One Euro filter), and it does not believe everything:
  *  a joint that leaps somewhere for a single picture stays where it was, and one the camera cannot see well moves carefully. */
@@ -45,8 +45,17 @@ export class Glide {
     const b = q[i], a = q[i - 1]; if (!a) return b.k
     const u = min(1.6, max(0, (at - a.t) / (b.t - a.t))), w = u > 1 ? 1 + (u - 1) * (1 - (u - 1) * .55) : u, n = {} // past the newest picture it carries on a little, ever more slowly
     for (const k of LIMBS) n[k] = a.k[k].clone().lerp(b.k[k], w).normalize(); for (const k of TURNS) n[k] = a.k[k] + (b.k[k] - a.k[k]) * w
+    n.look = a.k.look && b.k.look ? Object.fromEntries(Object.keys(b.k.look).map(k => [k, a.k.look[k] + (b.k.look[k] - a.k.look[k]) * w])) : b.k.look || null
     return n
   }
+}
+/** Which way your face points, from the nose and the two ears: yaw to your right, pitch up, roll toward your right shoulder. null when they cannot be seen. */
+export function facing(w, lefty) {
+  const m = lefty ? 1 : -1, p = i => V(w[i].x * m, -w[i].y, w[i].z), [r, l] = lefty ? [7, 8] : [8, 7], vis = i => w[i].visibility ?? 1
+  if (vis(0) < .5 || Math.max(vis(7), vis(8)) < .4) return null
+  const e = p(r).sub(p(l)), f = p(0).sub(p(r).add(p(l)).multiplyScalar(.5)); if (e.length() < .05 || e.length() > .4 || f.length() < .03) return null
+  const flat = Math.hypot(f.x, f.z), cl = (v, a) => Math.max(-a, Math.min(a, v)), nose = Math.atan2(f.x, -f.z), ears = Math.atan2(e.z, e.x); if (abs(nose) > 2) return null
+  return { yaw: cl(nose * .65 + cl(ears, 1.5) * .35, 1.4), pitch: cl(Math.atan2(f.y, flat), 1), roll: cl(-Math.atan2(e.y, Math.hypot(e.x, e.z)), .7) }
 }
 /** World landmarks -> limb directions in the avatar's space (right +x, up +y, forward -z). */
 export function retarget(w, lefty) {
@@ -61,7 +70,7 @@ export function retarget(w, lefty) {
   return {
     uaR: dir('shR', 'elR'), faR: dir('elR', 'wrR'), uaL: dir('shL', 'elL'), faL: dir('elL', 'wrL'),
     thR: dir('hiR', 'knR'), snR: dir('knR', 'anR'), thL: dir('hiL', 'knL'), snL: dir('knL', 'anL'),
-    yaw: cl(Math.atan2(sh.z, sh.x), 1.5), hipYaw: cl(Math.atan2(hp.z, hp.x), 1.2), pitch: cl(Math.atan2(-up.z, up.y) * .6 + .04, .5), roll: cl(Math.atan2(up.x, up.y), .5), legs, grip: sure ? grip.normalize() : null, hands: J.wrR.distanceTo(J.wrL),
+    yaw: cl(Math.atan2(sh.z, sh.x), 1.5), hipYaw: cl(Math.atan2(hp.z, hp.x), 1.2), pitch: cl(Math.atan2(-up.z, up.y) * .6 + .04, .5), roll: cl(Math.atan2(up.x, up.y), .5), legs, look: facing(w, lefty), grip: sure ? grip.normalize() : null, hands: J.wrR.distanceTo(J.wrL),
   }
 }
 

@@ -13,7 +13,8 @@ export class Framing {
     // how far above the usual picture the ball is, with room to spare
     const need = max(0, top + 5 - (pitch + base / 2)), hips = rise({ x: me.x, y: .75, z: me.z }), knees = rise({ x: me.x, y: .1, z: me.z })
     const ease = (k, v, up, down) => this[k] += (v - this[k]) * (1 - exp(-dt * (v > this[k] ? up : down)))
-    ease('up', need, 11, 2.6); ease('high', clamp(need / 16, 0, 1), 5, 1.8)
+    const was = this.up; ease('up', need, 11, 2.6); this.up = min(this.up, was + 85 * dt); // a ball bouncing past you at the lens never makes the camera whip up after it
+    ease('high', clamp(need / 16, 0, 1), 5, 1.8)
     // first tilt while the legs stay in, then open out, and only then let the legs go: the ball matters most
     const tilt = clamp(knees - 1 - (pitch - base / 2), 0, this.up), left = this.up - tilt, wide = min(left, tall ? 12 : 17), rest = left - wide, fov = base + wide, look = clamp(pitch + tilt + wide / 2 + rest, -30, 62)
     // and sideways, the same with less of it

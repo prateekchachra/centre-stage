@@ -3,6 +3,7 @@ import { Human, arc } from './human.js'
 import { Weight } from './weight.js'
 import { Gait, Mover, spring, HOP, LAND, hopLift, hopSink } from './gait.js'
 import { Aim, Glide, LIMBS, TURNS } from './follow.js'
+import { Glance, chase, ease } from './neck.js'
 const V = (x, y, z) => new THREE.Vector3(x, y, z), { exp, min, max, abs, hypot } = Math
 const ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 // Keyframes around contact at t=0. hand, racquet axis, torso yaw, left arm ('on' = both hands).
@@ -262,10 +263,13 @@ export class Actor extends Mover {
     const low = spring(this.lowS ??= { x: 0, v: 0 }, act, 15, dt); p.elbowL = elL // your height gives way to the stroke's gradually, never in one frame
     // the webcam body takes over whenever it is visible
     this.tw = spring(this.twS ??= { x: this.tw, v: 0 }, track ? 1 : 0, 13, dt); if (!track && this.tw < .01) this.flow = this.racT = null
+    let face3 = null
     if (track) {
       const T = this.T ??= { w: 0, ...Object.fromEntries(Object.entries(track).map(([k, v]) => [k, v?.clone ? v.clone() : v])) }, S = this.Ts ??= {}, now = (this.flow ??= new Glide()).to(track, this.t)
       for (const k of LIMBS) (S[k] ??= new Aim(T[k])).to(T[k].copy(now[k]), k[0] === 't' || k[0] === 's' ? 13 : 30, dt).normalize()
-      for (const k of TURNS) T[k] = spring(S[k] ??= { x: now[k], v: 0 }, now[k], 16, dt)
+      // hips as before. The shoulders are heavier than they look: quick to turn, slower to fold, slowest to tip, each with a soft end stop
+      for (const k of TURNS) { const [w, top, end] = { hipYaw: [16, 99, 9], yaw: [15, 11, 1.28], pitch: [11, 4, .46], roll: [9, 3, .38] }[k]; T[k] = chase(S[k] ??= { x: now[k], v: 0 }, ease(now[k], end, .7), w, top, dt) }
+      face3 = now.look
       T.legs = track.legs; T.hands = track.hands; if (track.grip) (this.gripD ??= track.grip.clone()).lerp(track.grip, 1 - exp(-dt * 16)).normalize(); this.gripW = this.ease('grip', track.grip ? 1 : 0, 13, dt) // lost for a picture or two, it does not snap back
     }
     // through the ball your swing is given a professional's shape; everything before and after it is yours. A one-hander is also carried all the way to its finish: at home, few arms swing that far
@@ -306,6 +310,8 @@ export class Actor extends Mover {
     else this.look.lerp(V(ballPos.x, ballPos.y, ballPos.z), 1 - exp(-dt * 13))
     h.smile(spring(this.grin ??= { x: 0, v: 0 }, this.smile || 0, 5, dt)) // a face changes slower than a hand
     if (this.gaze) this.look.lerp(this.gaze, 1 - exp(-dt * 7))
+    // turn your head and your player's head goes with it, on top of watching the ball; through a stroke the eyes belong to the ball
+    p.glance = (this.glance ??= new Glance()).to(dt, face3, (1 - wk) * (st ? .25 : 1) * (this.serving || this.holding ? .7 : 1))
     p.look.copy(loc(this.look)); this.habit?.(p, loc); this.extra?.(p, loc, dt)
     h.apply(); h.billow(dt)
     if (dt > 0) this.soles(dt)

@@ -50,3 +50,7 @@ test('walking closer to the camera takes you in; leaning in, crouching or turnin
   assert.ok(walk({ low: .25 }).most < .06); assert.ok(walk({ turn: 1.2 }).most < .06); assert.ok(walk({ lean: .3, low: .2, turn: .6 }).most < .06); assert.ok(walk({ closer: -.5 }).end < -.1, 'a step back')
 })
 test('whole matches still finish, with net play in them', () => { for (const level of ['easy', 'hard']) { const r = play(SLAMS[2], level, .3); assert.ok(r.done !== null) } })
+test('nobody goes to the net on their own: only a real step in, held for a moment, takes you there', () => {
+  const at = (step, sec) => { const g = new Practice({ slam: SLAMS[1], me: actor(1), opp: actor(-1), names: [{ say: 'A', call: 'A' }, { say: 'B', call: 'B' }], level: 'easy', mode: 'short', sound: new Proxy({}, { get: () => no }), hooks: new Proxy({}, { get: () => no }), camera: true, drill: 'volley', pace: 0, learn: false }); for (let t = 0; t < sec; t += 1 / 60) { g.step = step; g.walkIn(1 / 60) } g.ball.x = 0; g.ball.y = 1; g.ball.z = 7.5; g.ball.vx = 0; g.ball.vy = 3; g.ball.vz = -18; g.struck(0, false, .5); return g.up[0] }
+  assert.equal(at(0, 2), false, 'a ball met inside the court'); assert.equal(at(.3, .2), false, 'a wobble'); assert.equal(at(.12, 3), false, 'a small shift'); assert.equal(at(.25, 1), true, 'walked in')
+})

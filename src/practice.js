@@ -65,7 +65,7 @@ export class Practice extends Game {
   struck(who, serve, pow) {
     if (this.drill === 'rally') this.heat = 0 // nobody is trying to hit winners
     super.struck(who, serve, pow); if (this.drill !== 'rally') return
-    if (who === 0) { this.up[0] = this.step > .14; return } // you stay back unless you walk in yourself
+    if (who === 0) { this.up[0] = !!this.came; return } // you stay back unless you walk in yourself
     const c = this.count, back = this.rally > 3; this.verdict = null; this.up[1] = false; if (back) this.kept(); c.balls++; this.hooks.drill?.({ kind: 'count' })
     if (back && this.pace === 'auto' && c.streak % 4 === 0 && this.gear < PACE.length - 1) { this.gear++; this.hooks.drill?.({ kind: 'gear', up: true }) }
     if (back && c.streak % 10 === 0) this.cheer = this.sound.point(0, .4)

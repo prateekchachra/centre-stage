@@ -200,10 +200,10 @@ export class Game {
       if (this.L.assist < .3 && begun < w + .14 && ev.power > .3) { this.plan[0] = null; this.shot = null; this.hooks.timed?.(begun * 1000); this.hooks.call(this.tr('Too early', 'Trop tôt'), 'soft'); this.note(p.side, 1); a.swing(p.side, 0, null, null, ev.power) }
       return
     }
-    const wait = clamp(left, cam ? .08 : 0, .3) // the camera gets a last look at where the swing is going before contact
+    const wait = left < -.02 ? 0 : clamp(left, cam ? .08 : 0, .3) // a late one is met at once, before the ball is gone; the camera gets a last look at where the swing is going before contact
     if (left < -.02) { // late: only if the ball is still in reach
       const dz = (b.z - a.z) * a.s, dx = abs(b.x - a.x)
-      if (dz > .55 + this.L.assist + (ev.ago ? .8 : 0) || dx > this.L.reach + .3 || b.y > 2.6) { if (cam && !ev.wrong && this.toldAt !== this.hitT) { this.toldAt = this.hitT; this.hooks.timed?.((seen + lat - .06) * 1000); this.hooks.call(this.tr('Too late', 'Trop tard'), 'soft') } return }
+      if (dz > .55 + this.L.assist + (ev.ago ? .8 : cam ? .6 : 0) || dx > this.L.reach + .3 || b.y > 2.6) { if (cam && !ev.wrong && this.toldAt !== this.hitT) { this.toldAt = this.hitT; this.hooks.timed?.((seen + lat - .06) * 1000); this.hooks.call(this.tr('Too late', 'Trop tard'), 'soft') } return }
     }
     const e = clamp((seen + lat - .06) / (w * .75), -1, 1)
     if (!ev.wrong) this.hooks.timed?.((seen + lat - .06) * 1000)
@@ -334,11 +334,13 @@ export class Game {
     const kmh = Math.round(speedOf(this.ball) * 3.6); this.lastKmh = kmh; this.lastShot = serve ? 'serve' : who === 0 ? this.shot : this.oppShot; this.hooks.speed(who, kmh, serve, who === 0 && !serve ? this.shot : null, this.line); if (serve) this.serveKmh = kmh; this.stats[who].fast = max(this.stats[who].fast, kmh)
     this.sound.hit(pow, who === 1, clamp(this.ball.x / 6, -1, 1))
     this.sound.grunt(who, serve ? .55 + pow * .45 : pow * (1 + (this.A[who].lunge || 0) * .5) + this.rally * .015, clamp(this.ball.x / 6, -1, 1)); if (who === 1) { this.oppT = this.t; this.splitSaid = false } if (who === 0 || !this.camera) this.A[1 - who].split?.()
-    // A short ball takes you to the net, and walking closer to the camera follows any ball in. Stepping back sends you home.
-    const h = this.A[who], deep = this.ball.z * h.s; this.up[who] = who ? !serve && (deep < 7 || !!this.charge) : this.step > .14 || !serve && deep < 8.6 && this.step > -.1; this.charge = false
+    // On camera only you decide to go in: after any ball, short or not, you go back unless you have walked closer. With a mouse a truly short ball takes you in.
+    const h = this.A[who], deep = this.ball.z * h.s; this.up[who] = who ? !serve && (deep < 7 || !!this.charge) : this.camera ? this.came : !serve && deep < 6.4; this.charge = false
     this.recover = this.t + (serve ? .55 : .3); this.rec = () => this.home(who); h.go(h.x + (h.vx || 0) * .16, h.z + (serve ? -.42 * h.s : (h.vz || 0) * .16)); this.planFor(1 - who)
     if (this.rally > 9 && this.rally % 5 === 0) this.sound.ooh(.25)
   }
+  /** Have you really walked in? A clear step closer that you stay with, not a wobble of the picture; and until you step back again, you are in. */
+  walkIn(dt) { this.inFor = this.step > (this.came ? .08 : .19) ? (this.inFor || 0) + dt : 0; this.came = this.inFor > (this.came ? 0 : .5) }
   /** Back to where the next ball is best met from: behind the baseline, or up at the net. */
   home(i) { const h = this.A[i]; if (this.up[i]) h.go(clamp(this.ball.x * .3, -1.3, 1.3), 3.5 * h.s); else h.go(i ? h.x * .3 + this.habit * this.L.iq * .9 : h.x * .35, 12.7 * h.s) }
   planFor(i) {
@@ -483,7 +485,7 @@ export class Game {
   }
   // ---- frame -------------------------------------------------------------------------------
   update(dt) {
-    dt *= this.scale; this.t += dt; this.feet(); this.loiter(dt)
+    dt *= this.scale; this.t += dt; this.walkIn(dt); this.feet(); this.loiter(dt)
     { const p = this.plan?.[0], tg = this.target, k = p && this.last === 1 && tg ? this.leadAt(tg.t - this.t) : 0; this.lead = this.last === 1 ? max(k, (this.lead || 0) - dt * 1.3) : 0 }
     for (const q of this.timers.filter(q => q.t <= this.t)) { this.timers.splice(this.timers.indexOf(q), 1); if (!this.dead) q.f() }
     const b = this.ball
@@ -508,8 +510,9 @@ export class Game {
     }
     if (this.phase === 'challenge' || !this.show) return
     if (this.rec && this.t > this.recover) { this.rec(); this.rec = null }
-    if (this.phase === 'rally' && this.last === 0 && !this.rec && !this.up[0] && this.step > .14 && !this.serveLive) { this.up[0] = true; this.home(0) } // you came forward after your shot
+    if (this.phase === 'rally' && this.last === 0 && !this.rec && !this.up[0] && this.came && !this.serveLive) { this.up[0] = true; this.home(0) } // you came forward after your shot
     if (this.pending?.ev.shot === 'drop' && !this.pending.volley) this.A[0].soften?.('d')
+    if (this.pending?.ev.off) { this.pending = null; this.A[0].stroke = null } // that was only the take-back: the real swing is still to come
     if (this.pending && this.t >= this.pending.t) this.playerHit()
     if (this.turning) this.settle()
     const o = this.plan[1]; if (o?.ok && !o.P && !o.volley && this.last === 0 && this.rally > 1 && o.t - this.t < .3) { const v = this.A[1]; o.P = this.pick(clamp(hypot(v.vx, v.vz) / v.max, 0, 1), this.ball); if (o.P.kind === 'drop' || o.P.kind === 'lob') v.soften?.(o.P.kind === 'lob' ? 'o' : 'd') } // decided late, so the take-back gives nothing away

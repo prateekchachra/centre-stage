@@ -25,14 +25,14 @@ export const roll = toe => toe < 0 ? [.13 - .13 * cos(toe) - .083 * sin(toe), .0
 export class Gait {
   constructor() { this.turn = { x: 0, v: 0 }; this.body = { x: 0, v: 0 }; this.hip = { x: .88, v: 0 }; this.sway = { x: 0, v: 0 }; this.c = 0; this.f = {}; this.place(0, 0) }
   place(x, z) {
-    this.go = false; this.hop = -1; this.g = 0; this.T = .5; this.duty = .55; this.run = this.walk = 0; this.turn.x = this.turn.v = this.body.x = this.body.v = 0
+    this.go = false; this.hop = -1; this.g = 0; this.T = .5; this.duty = .55; this.run = this.walk = this.ahead = 0; this.turn.x = this.turn.v = this.body.x = this.body.v = 0
     for (const [n, m] of [['R', 1], ['L', -1]]) this.f[n] = { n, m, x: x + m * .2, z, y: 0, yaw: m * .22, toe: 0, sw: null }
   }
   lift(f, dur, to, yaw, h) { f.sw = { k: 0, dur: max(.09, dur), x: f.x, z: f.z, y: f.y, yaw: f.yaw, toe: f.toe, to, yawTo: yaw, h, v: f.sw ? [f.vx || 0, f.vz || 0, f.vy || 0] : null } }
   /** s: { x, z, vx, vz, left: metres still to go, walk, stance: {R:[x,z,yaw],L}, plan: {t, R:[[t0,t1,x,z,yaw,lift,slide]], L}, split, low } */
   step(dt, now) {
     const s = Object.assign(this.s ??= {}, now) // steps in flight keep aiming at the live position
-    const sp = hypot(s.vx, s.vz), F = this.f, ang = atan2(s.vx, -s.vz), wk = this.walk += ((s.walk ? 1 : 0) - this.walk) * (1 - exp(-dt * 6)), rn = this.run = ss(s.back ? 3 : 2.5, s.back ? 4.3 : 4, sp) * (1 - wk) // pulled wide you turn and run back, and only the last couple of steps are side steps
+    const sp = hypot(s.vx, s.vz), F = this.f, ang = atan2(s.vx, -s.vz), wk = this.walk += ((s.walk ? 1 : 0) - this.walk) * (1 - exp(-dt * 6)), ahead = this.ahead = (this.ahead || 0) + (ss(.55, .85, -s.vz / max(.01, sp)) * ss(.7, 2, sp) - (this.ahead || 0)) * (1 - exp(-dt * 14)), rn = this.run = max(ss(s.back ? 3 : 2.5, s.back ? 4.3 : 4, sp), .8 * ahead) * (1 - wk) /* going forward is a jog, one foot in front of the other, however slow: the wide low steps are for going sideways */ // pulled wide you turn and run back, and only the last couple of steps are side steps
     // where the hips point: along the path when walking or sprinting, at the net when shuffling
     let to = wk > .5 ? (sp > .3 && s.left > .22 ? ang : s.left > .22 && this.go ? this.turn.x : s.face || 0) : clamp(ang, -1.4, 1.4) * (s.back ? .6 : 1) * rn * (s.plan && s.plan.t > -.6 ? 0 : 1); to += Math.round((this.turn.x - to) / (2 * PI)) * 2 * PI
     const T0 = spring(this.turn, to, wk > .5 ? 5.5 : s.back ? 12 : 10, dt); spring(this.body, wk > .5 ? T0 : T0 * .5, 11, dt)
