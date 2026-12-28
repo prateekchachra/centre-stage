@@ -2,7 +2,7 @@
 const inlineCss = {
   name: 'inline-css', enforce: 'post',
   transformIndexHtml: { order: 'post', handler(html, { bundle }) {
-    for (const [name, f] of Object.entries(bundle || {})) if (name.endsWith('.css')) html = html.replace(new RegExp(`<link rel="stylesheet"[^>]*${f.fileName}"[^>]*>`), () => `<style>${f.source}</style>`)
+    for (const [name, f] of Object.entries(bundle || {})) if (name.endsWith('.css')) html = html.replace(new RegExp(`<link rel="stylesheet"[^>]*${f.fileName}"[^>]*>`), () => `<style>${String(f.source).replace(/url\((['"]?)\.\//g, 'url($1./assets/')}</style>`) // its pictures sit in assets/, the page does not
     return html
   } },
 }
