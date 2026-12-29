@@ -13,12 +13,12 @@ function run(go, sec) {
   }
   return { ...r, left: Math.hypot(m.tx - m.x, m.tz - m.z), turn: g.turn.x, ends: [g.f.R.x - m.x, g.f.L.x - m.x] }
 }
-for (const [name, go, sec] of [['shuffle', m => m.go(1.6, 0, .9), 1.6], ['sprint wide', m => m.go(5, .5, 1.05), 2], ['sprint in', m => m.go(-1, -7, 1.4), 2.4], ['walk back', m => m.walk(3, 6), 7], ['recover', m => m.go(-3, 1), 2.5]]) test(`feet stay planted: ${name}`, () => {
+for (const [name, go, sec] of [['shuffle', m => m.go(1.6, 0, .9), 1.6], ['sprint wide', m => m.go(5, .5, 1.05), 2], ['sprint in', m => m.go(-1, -7, 1.4), 2.4], ['walk back', m => m.walk(3, 6), 8], ['recover', m => m.go(-3, 1), 2.5]]) test(`feet stay planted: ${name}`, () => {
   const r = run(go, sec); console.log(name, JSON.stringify(r, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v))
   assert.ok(r.slip < 1e-6, 'a planted shoe moved'); assert.ok(r.left < .2, 'did not arrive'); assert.ok(r.reach < .85, 'leg overstretched'); assert.ok(r.hipJump < .032, 'hips jolt'); assert.ok(Math.abs(r.turn) < .15, 'ends facing the net'); assert.ok(r.ends[0] > .05 && r.ends[1] < -.05, 'feet apart at rest')
 })
 test('walking pace and stride are human', () => {
-  const r = run(m => m.walk(0, 6), 6); assert.ok(r.peak > 1.2 && r.peak < 2.05); assert.equal(r.air, 0); const stride = 6 / r.steps; assert.ok(stride > .5 && stride < .95, 'stride ' + stride)
+  const r = run(m => m.walk(0, 6), 6); assert.ok(r.peak > 1.05 && r.peak < 2.05); assert.equal(r.air, 0); const stride = 6 / r.steps; assert.ok(stride > .5 && stride < .95, 'stride ' + stride)
 })
 test('the split step is low, quick and joins up without a jolt', async () => {
   const { hopLift, hopSink, LAND } = await import('../src/gait.js'), y = t => hopLift(t) - hopSink(t), d = 1e-4

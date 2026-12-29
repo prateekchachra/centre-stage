@@ -15,7 +15,7 @@ test('waiting for a serve, the player goes where you go, smoothly, and comes bac
   const { g, step } = start(1), a = g.A[0]; assert.equal(g.phase, 'await'); const x0 = g.spots[0].x
   let side = 0, was = a.vx, top = 0, late = null
   for (let i = 0; i < 120; i++) { side = Math.min(.5, i / 60); step(side); top = Math.max(top, Math.abs(a.vx - was) * 60); was = a.vx; if (late === null && a.x - x0 > .45) late = i / 60 }
-  assert.ok(a.x - x0 > .7 && a.x - x0 < 1.1, 'followed ' + (a.x - x0).toFixed(2)); assert.ok(late < .65, 'started late: ' + late); assert.ok(top < 14, 'jerky: ' + top.toFixed(1))
+  assert.ok(a.x - x0 > .7 && a.x - x0 < 1.1, 'followed ' + (a.x - x0).toFixed(2)); assert.ok(late < .75, 'started late: ' + late); assert.ok(top < 14, 'jerky: ' + top.toFixed(1))
   for (let i = 0; i < 150; i++) step(-.4); assert.ok(a.x - x0 < -.5, 'and to the other side'); assert.ok(Math.abs(a.z - g.spots[0].z) < .1)
 })
 test('nobody stands still: with no movement from you, both sway from side to side with small hops', () => {

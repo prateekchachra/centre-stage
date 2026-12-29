@@ -109,9 +109,9 @@ export class Actor extends Mover {
   /** You swung: up and through the ball, which is met in `at` seconds. */
   hitServe(at, ball) { const st = this.stroke; if (!st?.serve) return this.swing('sv', at, ball); st.hold = false; if (st.t < 0) st.rush = { s: 0, at: max(.05, at), from: st.t, v: st.v ?? 1 }; /* the racquet still drops behind the back and comes up through the ball, only quicker */ st.ball = V(ball.x, ball.y, ball.z) }
   /** The little hop every player makes as the other one strikes. */
-  split() { if (this.tw > .5) return; if (!this.stroke || this.stroke.t > .35) this.hop = 0 }
+  split() { if (this.tw > .5 || this.stroke || hypot(this.vx, this.vz) > 1.6) return; this.hop = 0 }
   /** A jump for the fun of it: down into the knees, up, and a heavy landing. */
-  jumpUp() { if ((this.jp ?? 9) > JUMP.load + JUMP.air + .15) this.jp = 0 }
+  jumpUp() { if (!this.stroke && (this.jp ?? 9) > JUMP.load + JUMP.air + .15) this.jp = 0 }
   /** A little hop to the side while waiting, whoever is in charge of the body. */
   skip() { if (this.stroke || this.air > .03 || this.hop < .4) return; this.hop = 0; this.skips = true }
   dribble() { this.dr = 0 }
@@ -133,10 +133,12 @@ export class Actor extends Mover {
   }
   /** Where the feet go for this stroke, timed against contact. */
   steps(st, f) {
-    const X = this.tx * f, Z = this.tz * this.s, side = st.type === 'bh' ? -1 : 1, lg = st.lg || 0, back = side > 0 ? 'R' : 'L', front = side > 0 ? 'L' : 'R', c = this.plan = { t: -9 }
+    // the feet go down where the body will be, not where it was once heading: a swing that begins late finds it still on the way
+    const far = hypot(this.tx - this.x, this.tz - this.z), can = hypot(this.vx, this.vz) * (max(0, -st.t) + .16) + (st.t > -.45 ? .04 : 9), part = min(1, can / max(.01, far)), X = (this.x + (this.tx - this.x) * part) * f, Z = (this.z + (this.tz - this.z) * part) * this.s, side = st.type === 'bh' ? -1 : 1, lg = st.lg || 0, back = side > 0 ? 'R' : 'L', front = side > 0 ? 'L' : 'R', c = this.plan = { t: -9 }
     if (st.serve) { // up off the front foot, land inside the court, back leg kicking through
       c.R = [[-.12, .8, X + .3, Z - .4, .3, .72, null, [-.1, .8]]]; c.L = [[-.12, .19, X - .06, Z - .58, .2, .05, null, [.03, .12]]]; return c
     }
+    if (st.t > -.45 && hypot(this.vx, this.vz) > 1.8) return c // met on the run: the legs keep running, there is no time to stop and set the feet
     if (st.type === 'sv') { c.R = [[-.55, -.2, X + .16, Z + .3, 1.1]]; c.L = [[-.4, -.12, X - .12, Z - .22, .5]]; return c } // smash: scissor behind the ball
     const cross = st.f === 'bh1' || /^bh[scd]$/.test(st.k) || /v$/.test(st.f), sp = hypot(this.vx, this.vz), sl = this.slides && lg > .25 ? [this.vx * f * .12, this.vz * this.s * .12] : null
     const e = st.t < -.64 ? st.t : -.62, wide = cross ? 0 : .17 * (1 - lg); // time to set up means the outside foot goes down early, and wider
@@ -155,22 +157,23 @@ export class Actor extends Mover {
   }
   update(dt, ballPos, track) {
     this.t += dt
-    const left = this.travel(dt), h = this.h, p = h.pose, st = this.stroke, f = this.s * this.m, sp = hypot(this.vx, this.vz), walking = this.stroll > 0 && !st
+    const left = this.travel(dt), h = this.h, p = h.pose, st = this.stroke, f = this.s * this.m, sp = hypot(this.vx, this.vz), walking = !st && (this.stroll > 0 || (this.amble = !!this.glide && left > (this.amble ? .18 : .6))) // a step or two is a side step, anything longer is a walk
     if (st) { if (st.rush && st.t < 0) { const q = st.rush, u = min(1, (q.s += dt) / q.at), v = u * u; st.t = u >= 1 ? q.s - q.at : min(-1e-5, q.from * (1 + 2 * u) * (1 - u) ** 2 + q.v * q.at * u * (1 - u) ** 2 + q.at * v * (u - 1)); st.v = 1 } else { st.v = st.hold ? min(1 - .55 * ss(-.56, -.34, st.t), max(0, (-.14 - st.t) * 5)) : (st.v ?? 1) + (1 - (st.v ?? 1)) * (1 - exp(-dt * 14)); st.t += dt * st.v } // the wait slows it down and the swing picks it up again, never a jolt in between
       if (st.t > (st.type === 'sv' ? 1.1 : 1.05)) { this.stroke = null; this.plan = null } }
     const was = this.hop; this.hop += dt; const splitNow = was <= HOP.load && this.hop > HOP.load
     const raw = st ? st.t : -9, sv = st?.type === 'sv', t = sv ? calmSv(raw) : calm(raw), late = st ? .016 * ss(-.2, -.07, t) * ss(.14, .04, t) : 0, kf = key(st?.k || 'fh', st ? t + late : -.8) /* the springs arrive a moment late: ask a moment early */, lead = key(st?.k || 'fh', st ? t + .075 : -.8)
-    const heavy = st && !sv && !/[vo]$/.test(st.f) ? max(0, this.power - .45) * bump(-.16, .02, .06, .26, t) * .13 : 0 // big swings leave the ground
-    // Your own jumps, small or big, lift your player. Without a camera the hops are part of each stroke.
-    if (track && track !== this.airT) { const n = track.air || 0, v = this.airT ? (n - this.airV) * 30 : 0; this.airTo = max(0, n + min(.12, max(-.12, v * .06))); if (track.landed) this.hop = LAND; this.airV = n; this.airT = track }
+    // Jumping is for resting: never while hitting, never on the run. The ground takes over smoothly, so a hop cut short is a landing and not a snap.
+    const idle = this.idle = (this.idle ?? 1) + ((!st && sp < 1.6 ? 1 : 0) - (this.idle ?? 1)) * (1 - exp(-dt * (st || sp >= 1.6 ? 22 : 8)))
+    // Your own jumps, small or big, lift your player while they wait.
+    if (track && track !== this.airT) { const n = track.air || 0, v = this.airT ? (n - this.airV) * 30 : 0; this.airTo = max(0, n + min(.12, max(-.12, v * .06))); if (track.landed && !st && idle > .5) this.hop = LAND; this.airV = n; this.airT = track }
     if (!track) this.airTo = 0
     this.air = (this.air || 0) + ((this.airTo || 0) - (this.air || 0)) * (1 - exp(-dt * 38)); const own = this.tw > .5 && !st?.serve
-    // Shown about twice as high as you really went, so that a small hop reads as a leap from the back of the stand. Not through a stroke: there the racquet has to meet the ball.
-    this.jp = (this.jp ?? 9) + dt; const mine = own ? min(.95, this.air * (1 + 1.15 * ss(.015, .07, this.air) * (st ? 1 - bump(-.35, -.12, .1, .35, st.t) : 1))) : 0, lj = this.jp - JUMP.load, leapt = lj > 0 && lj < JUMP.air ? 4.905 * lj * (JUMP.air - lj) : 0
+    // Shown about twice as high as you really went, so that a small hop reads as a leap from the back of the stand. Not through a stroke: there the feet stay on the court.
+    this.jp = (this.jp ?? 9) + dt; const mine = own ? min(.95, this.air * (1 + 1.15 * ss(.015, .07, this.air))) * idle : 0, lj = this.jp - JUMP.load, leapt = lj > 0 && lj < JUMP.air ? 4.905 * lj * (JUMP.air - lj) : 0
     if (mine > .05) this.topAir = max(this.topAir || 0, mine); else if (this.topAir && mine < .012) { this.thud = 0; this.thudBy = min(1, this.topAir / .4); this.topAir = 0 } if (leapt) this.flew = true; else if (this.flew) { this.flew = false; this.thud = 0; this.thudBy = 1 }
     this.thud = (this.thud ?? 9) + dt; const crouch = sink(this.jp) + .2 * (this.thudBy || 0) * bump(0, .09, .13, .5, this.thud) + (own && !st ? .3 * min(.2, (this.dipS = (this.dipS || 0) + ((track?.dip || 0) - (this.dipS || 0)) * (1 - exp(-dt * 18)))) * (1 - this.gait.walk) * ss(1.4, .4, sp) : 0) // the ready stance is low already: your own bend only deepens it a touch, and never while the feet are moving
     if (this.hop > .6) this.skips = false
-    const jmp = leapt + (own ? mine + (this.skips ? 1.3 * hopLift(this.hop) : 0) : (sv ? st.serve ? leap(raw) : bump(-.2, -.01, .05, .3, t) * .2 : 0) + heavy + hopLift(this.hop))
+    const jmp = leapt * idle + (own ? mine + (this.skips ? 1.3 * hopLift(this.hop) * idle : 0) : (st?.serve ? leap(raw) : 0) + hopLift(this.hop) * idle)
     if (st && !sv && st.ball && raw < -.3) { const off = abs(st.ball.x - this.tx), far = max(0, off - (st.f === 'fhv' ? .8 : st.f === 'bhv' ? .7 : st.f[0] === 'f' ? 1.12 : .92)) / .6; st.lg = min(1, max(far, ss(.72, .4, st.ball.y) * (/v$/.test(st.f) ? .4 : .75), ss(3.4, 6, sp) * .55)) }
     if (st && !st.go && (raw > -.62 || raw > -.86 && !sv && sp < 1 && hypot(this.tx - this.x, this.tz - this.z) < .3)) { st.go = true; this.steps(st, f) }
     const side = st?.type === 'bh' ? -1 : 1, act = !st || sv ? 0 : bump(-.5, -.16, .16, .6, t), lg = this.lunge = (st?.lg || 0) * act, sw = !sv && st ? bump(-.55, -.24, -.12, .02, t) : 0, svl = sv ? (st.serve ? bump(-1.02, -.62, -.4, -.2, t) * 1.12 : bump(-.95, -.45, -.27, -.04, t)) : 0
@@ -182,7 +185,7 @@ export class Actor extends Mover {
     const cut = st && /^bh[scd]$/.test(st.f), thru = st && !sv ? ss(-.24, .04, t) * ss(.72, .4, t) : 0 // the weight goes from the back foot on to the front one, and the legs straighten
     p.hipX = (sv && st.serve ? .1 * svl : 0) + side * (.05 * act * (1 - thru) - .07 * thru * (1 - lg) + .24 * lg); p.hipZ = (st?.f === 'bh1' ? -.25 * deep : st?.f === 'bh' ? -.1 * deep : .1 * sw) * (1 - thru) - (st?.f === 'bh1' ? .29 : st?.f === 'bh' || cut ? .27 : .17) * thru - .1 * lg - .15 * svl - (sv ? .2 * bump(-.1, .1, .4, .85, t) : 0)
     if (this.plan) this.plan.t = raw
-    const G = this.gait.step(dt, { x: this.x * f, z: this.z * this.s, vx: this.vx * f, vz: this.vz * this.s, left, walk: walking, face: this.face, stance: post, calm: this.calm, back: this.by == null && !walking, busy: !st && !this.rest && !this.holding && !walking && !this.calm && this.hop > .6, plan: st ? this.plan : null, split: splitNow, tall: sv && st.serve ? ss(-.54, -.34, t) * ss(.7, .4, t) : st && !sv ? act * (1 - lg) * (1 - deep * (st.f === 'bh1' ? .45 : 1)) : 0, low: (st?.f === 'bh1' ? .05 : st?.f === 'bh' ? .07 : .11) * deep + (st && !sv ? (.02 * sw - .015 * act - .012 * thru) * (1 - lg) : 0) + .08 * sw * lg + .2 * lg + (st?.ball && /v$/.test(st.f) ? .2 * ss(1.05, .4, st.ball.y) * act * (1 - lg) : 0) + .03 * act * (sv ? 1 : lg) + .17 * svl - (sv && st.serve ? .085 * ss(-.5, -.3, t) * ss(.62, .3, t) : 0) - .085 * this.hw - (this.rest ? .07 : 0) + .1 * this.rdy - (!sv && st ? .035 * bump(-.04, .05, .1, .3, t) * (1 - lg) : 0), hx: p.hipX, hz: p.hipZ })
+    const G = this.gait.step(dt, { x: this.x * f, z: this.z * this.s, vx: this.vx * f, vz: this.vz * this.s, left, walk: walking, face: this.face, stance: post, calm: this.calm, back: this.by == null && !walking, busy: !st && !this.rest && !this.holding && !walking && !this.calm && this.hop > .6, plan: st ? this.plan : null, split: splitNow, leap: !!st?.serve, tall: sv && st.serve ? ss(-.54, -.34, t) * ss(.7, .4, t) : st && !sv ? act * (1 - lg) * (1 - deep * (st.f === 'bh1' ? .45 : 1)) : 0, low: (st?.f === 'bh1' ? .05 : st?.f === 'bh' ? .07 : .11) * deep + (st && !sv ? (.02 * sw - .015 * act - .012 * thru) * (1 - lg) : 0) + .08 * sw * lg + .2 * lg + (st?.ball && /v$/.test(st.f) ? .2 * ss(1.05, .4, st.ball.y) * act * (1 - lg) : 0) + .03 * act * (sv ? 1 : lg) + .17 * svl - (sv && st.serve ? .085 * ss(-.5, -.3, t) * ss(.62, .3, t) : 0) - .085 * this.hw - (this.rest ? .07 : 0) + .1 * this.rdy - (!sv && st ? .035 * bump(-.04, .05, .1, .3, t) * (1 - lg) : 0), hx: p.hipX, hz: p.hipZ })
     const W = this.wt ??= new Weight(); if (dt > 0) { // every shoe that comes down is felt all the way up
       for (const n of ['R', 'L']) { const air = !!G.f[n].sw; if (W['up' + n] && !air) W.land((.1 + .055 * sp) * (walking ? .75 : 1) + .55 * lg, n === 'R' ? 1 : -1); W['up' + n] = air }
       const fell = ((W.high || 0) - jmp) / dt; if (jmp < .004 && W.high >= .004) W.land(min(1, fell * .5)); W.high = jmp
