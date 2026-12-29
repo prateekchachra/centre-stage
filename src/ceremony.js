@@ -121,7 +121,7 @@ export class Ceremony {
   get visitor() { const t = this.t, T = TIMES; return t > T.first - 1.1 && t < T.bye ? t < T.first + 1.2 ? this.lost : this.won : null }
   /** Both hands on the handles: a moment to look at it, then up above the head, and a turn to every side. */
   hoist(a, p, t) {
-    const T = TIMES, g = this.cup.trophy, up = ss(T.lift - .35, T.lift + .55, t), w = g.userData.grip, sway = sin((t - T.lift) * 1.5) * up, y = 1.16 + .86 * up + .02 * sin(t * 3.1) * up, z = -.42 + .24 * up
+    const T = TIMES, g = this.cup.trophy, up = ss(T.lift - .35, T.lift + .55, t), w = g.userData.grip, sway = sin((t - T.lift) * 1.5) * up, y = 1.16 + .99 * up + .02 * sin(t * 3.1) * up, z = -.42 + .24 * up
     p.leftOn = 0; p.leftW = 0; p.other = 0; p.twirl = 0; p.handR.set(w, y, z); p.handL.set(-w, y, z); p.rac.set(0, 1, 0); p.leftAxis = V(0, 1, 0); p.shapeR = p.shapeL = 'grip'; p.elbowR = V(.5, 1.05 + .5 * up, .05); p.elbowL = V(-.5, 1.05 + .5 * up, .05); p.yaw += .3 * sway; p.roll += .04 * sway; p.pitch += .1 * (1 - up) - .1 * up
     const c = Math.cos(.3 * sway), s = Math.sin(.3 * sway); for (const h of [p.handR, p.handL]) { const x = h.x, q = h.z; h.x = x * c + q * s; h.z = q * c - x * s }
     a.gaze = up < .5 ? a.h.root.localToWorld(V(0, 1.2, -.5)) : a.h.root.localToWorld(V(.8 * sway, 2.1, -3)); g.position.copy(a.h.root.localToWorld(V(z * s, y - g.userData.gripY, z * c))); g.rotation.set(0, a.group.rotation.y + .3 * sway, 0)
@@ -133,7 +133,7 @@ export class Ceremony {
     if (t < T.chair) { const q = ss(T.net + 1.2, T.shake + .6, t); pos.set(-6.6 + 3.7 * q, 1.62, 1.9 - .8 * q).multiplyScalar(s); pos.y = 1.62; look.set(.05, 1.12 + .06 * q, 0); return cut(T.net) }
     if (t < T.bye) { const d = t - T.chair, l = this.lost.s, k = ss(T.first + 1.2, T.second - .5, t); pos.set(6.1 - .1 * d, 1.5 + .02 * d, (3.5 - 7 * k) * l).multiplyScalar(1); pos.x -= 1.5 * sin(PI * k); if (tall) { pos.z *= 1.4 } look.set(7.05, 1.78, 0); return cut(T.chair) }
     if (t < T.clap) { const a = this.lost, z = a.s, d = t - T.bye; pos.set(a.x - (1.3 - .1 * d), 1.5, a.z - z * (3.9 - .08 * d) * s); look.set(a.x + .1, 1.32, a.z); return cut(T.bye) }
-    if (this.cup && t > T.cup) { const d = t - T.cup, m = this.me; pos.set(m.x + .9 - .13 * d, 1.25 + .02 * d, m.z - (2.5 + .13 * d) * s); look.set(m.x, 1.42 + .12 * ss(T.lift - .3, T.lift + .8, t), m.z); return cut(T.cup) }
+    if (this.cup && t > T.cup) { const d = t - T.cup, m = this.me; pos.set(m.x + .9 - .13 * d, 1.25 + .02 * d, m.z - (2.5 + .13 * d) * s); look.set(m.x, 1.42 + .18 * ss(T.lift - .3, T.lift + .8, t), m.z); return cut(T.cup) }
     const a = this.won, d = (t - T.clap) * .05, z = a.s; pos.set(a.x - (1.5 - d * 2) * s, 1.35, a.z - z * (4.5 - d) * s); look.set(a.x + .1, 1.4, a.z); return cut(T.clap)
   }
 }

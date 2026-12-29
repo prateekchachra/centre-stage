@@ -162,7 +162,7 @@ void limbs(){ vec3 q=vec3(abs(vR.x),vR.yz), dx=dFdx(vR), dy=dFdy(vR); float m=vR
 const LOGO = `float logo(vec2 c,float s){ vec2 u=(vec2(-vR.x,vR.y)-c)/s+.5; return all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))?texture2D(uMark,u).a:0.; }`
 // Surface detail in rest-pose space, so pores, weave and seams travel with the body.
 const SURF = {
-  skin: `if(vR.y<SOCK) discard; if(HERS==0&&vR.y>.685&&vR.y<1.02&&abs(vR.x)<.28) discard; if(HERS==0&&vR.y>1.&&vR.y<NECKY+.012-.075*smoothstep(-.02,-.06,vR.z-NECKZ)&&abs(vR.x)<.19&&length(vec2(vR.x/.071,(vR.z-NECKZ)/.083))>1.) discard; { vec3 a=vec3(abs(vR.x),vR.yz)-ARM0; float t=dot(a,ARMD); if(HERS==0&&vR.y>.98&&a.x>-.05&&t<.585) discard; } // hidden under the kit
+  skin: `if(vR.y<SOCK) discard; if(HERS==0&&vR.y>.685&&vR.y<1.02&&abs(vR.x)<.28) discard; if(HERS==0&&vR.y>1.&&vR.y<NECKY+.012-.075*smoothstep(-.02,-.06,vR.z-NECKZ)&&abs(vR.x)<.19&&length(vec2(vR.x/.071,(vR.z-NECKZ)/.083))>1.) discard; { vec3 a=vec3(abs(vR.x),vR.yz)-ARM0; float t=dot(a,ARMD); if(HERS==0&&vR.y>.98&&a.x>-.05&&t<.585-.5*(vR.x>0.?uUp.x:uUp.y)) discard; } // hidden under the kit, but an arm held high leaves its sleeve behind and has to show inside it
  if(uHat>0.){ float a9=atan(abs(vR.x),uHatS-vR.z), e9=vR.y-uHat-hairline(a9); if(e9>-.02&&!(abs(vR.x)>.0775&&vR.y<uHat+.012&&vR.z>-.08&&vR.z<0.)){ vec2 sc=normalize(vec2(vR.x,vR.z-uHatS)); float s1=n3(vec3(sc*120.,vR.y*60.)), s2=n3(vR*900.); diffuseColor.rgb=mix(diffuseColor.rgb,uCol*(.6+.7*s1),smoothstep(-.005,.011,e9+(s2-.5)*.009+(s1-.5)*.006)*.96); } } // the scalp showing dark between the roots
  float m=n3(vR*30.)*.6+n3(vR*70.)*.4, fine2=n3(vR*420.); gB=0.; fab(.024,.6+.4*fine2,1.); diffuseColor.rgb*=.95+.1*m; limbs(); diffuseColor.rgb*=limbC;
  float wet=smoothstep(.40,.72,n3(vR*vec3(47.,39.,47.)+9.)*.6+n3(vR*105.)*.4); gR=.54+.12*m-.12*wet-.05*smoothstep(1.7,1.76,vR.y); gW=.35+.65*wet; if(uSuit.x>=0.){ float leg=step(vR.y,1.)*step(abs(vR.x),.3), arm=step(1.05,vR.y)*step(.25,abs(vR.x))*step(dot(vec3(abs(vR.x),vR.yz)-ARM0,ARMD),1.75); if(leg+arm>.5){ float wv=n3(vR*vec3(700.,240.,700.)), cr=n3(vR*vec3(26.,11.,26.)); diffuseColor.rgb=(leg>.5?uSuit:uInk)*(.8+.25*wv+.2*cr); gR=.92; gW=0.; gB=cr*.004+wv*.0002; } } `,
@@ -204,12 +204,12 @@ const HAIRLIT = CLOTHLIT.replace('edge * edge * .55', 'edge * edge * .12').repla
 if (!SKINLIT.includes('softNL * softNL')) console.warn('skin light patch missed')
 SURF.face = 'diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(uFace,vF.xy).rgb,vF.z);' + SURF.skin
 // How much of the sky the player's own arms, trunk, head and legs hide from each point, worked out for the pose of the moment.
-const NOCAP = Array.from({ length: 20 }, () => new THREE.Vector4(0, -99, 0, .001)), CAPS = 10, NEAR = `uniform vec4 uCap[${CAPS * 2}]; varying vec3 vW9;
+const NOCAP = Array.from({ length: 20 }, () => new THREE.Vector4(0, -99, 0, .001)), CAPS = 10, NOUP = new THREE.Vector2(), NEAR = `uniform vec2 uUp; uniform vec4 uCap[${CAPS * 2}]; varying vec3 vW9;
 float shade9(vec3 n){ float o=1.; for(int i=0;i<${CAPS};i++){ vec4 a=uCap[i*2]; vec3 b=uCap[i*2+1].xyz-a.xyz, p=vW9-a.xyz; vec3 d=b*clamp(dot(p,b)/max(dot(b,b),1e-5),0.,1.)-p; float l=length(d)+1e-4, c=dot(n,d)/l, s=min(a.w/l,1.); o*=1.-.85*s*s*smoothstep(-.15,1.,c); } return o; }
 `
 function detail(m, kind, extra = {}, hers = false) {
-  const u = { uFab: surf({ skin: 'skin_n', face: 'skin_n', shorts: 'weave_n', skirt: 'weave_n', hat: 'terry_n', shoe: 'knit_n' }[kind] || 'knit_n'), uWeave: { value: .026 }, uMark: { value: markTex() }, uTrim: { value: new THREE.Color() }, uInk: { value: new THREE.Color() }, uCol: { value: new THREE.Color() }, uHat: { value: -1 }, uHatS: { value: .04 }, uDirt: { value: new THREE.Color('#a5502c') }, uDirtK: { value: 0 }, uSuit: { value: new THREE.Vector3(-1, 0, 0) }, uCap: { value: NOCAP }, ...(kind === 'skin' || kind === 'face' ? { uLimbN: surf('limb_n'), uLimbC: surf('limb_c') } : {}), ...extra }
-  m.near = u.uCap; m.onBeforeCompile = sh => {
+  const u = { uFab: surf({ skin: 'skin_n', face: 'skin_n', shorts: 'weave_n', skirt: 'weave_n', hat: 'terry_n', shoe: 'knit_n' }[kind] || 'knit_n'), uWeave: { value: .026 }, uMark: { value: markTex() }, uTrim: { value: new THREE.Color() }, uInk: { value: new THREE.Color() }, uCol: { value: new THREE.Color() }, uHat: { value: -1 }, uHatS: { value: .04 }, uDirt: { value: new THREE.Color('#a5502c') }, uDirtK: { value: 0 }, uSuit: { value: new THREE.Vector3(-1, 0, 0) }, uCap: { value: NOCAP }, uUp: { value: NOUP }, ...(kind === 'skin' || kind === 'face' ? { uLimbN: surf('limb_n'), uLimbC: surf('limb_c') } : {}), ...extra }
+  m.near = u.uCap; m.up = u.uUp; m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u); if (extra.uNet) carried(sh, {}, kind); else if (extra.uRing) flowing(sh, hers && kind === 'shirt' ? 'tank' : kind, extra)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float sky; varying float vSky; varying vec3 vR,vN0,vW9; varying vec2 vU;').replace('#include <project_vertex>', '#include <project_vertex>\nvW9=(modelMatrix*vec4(transformed,1.)).xyz;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=position; vN0=normal; vU=uv; vSky=sky;')
     if (hers && (kind === 'skin' || kind === 'briefs')) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + behind(kind === 'skin' ? '.05*smoothstep(.68,.74,position.y)*smoothstep(1.0,.96,position.y)*step(abs(position.x),.24)' : '.045'))
@@ -352,7 +352,7 @@ export class Human {
     }
     if (l.hair !== 'none' && !(this.cloth && grows(l.hair) && !ties(l.hair))) { const m = add(hairGeo(l.hair === 'short' && (l.top === 'cap' || l.top === 'panama') ? 'crop' : l.hair, n, l.top || 'none'), null, 3), k = l.hair === 'short' && (l.top === 'cap' || l.top === 'panama') ? 'crop' : l.hair; m.material = detail(new THREE.MeshPhysicalMaterial({ map: T['hair_' + k], alphaTest: .38, side: THREE.DoubleSide, roughness: .6, sheen: .25, sheenRoughness: .35, sheenColor: hc.clone().lerp(C('#fff'), .3) }), 'hair', { uCol: val(hc), uHat: val(k === 'curly' ? 1 : 0), uHatS: val(fit(n).z), ...(this.cloth && ['long', 'ponytail', 'bob', 'braid'].includes(k) ? { ...this.cloth.u, uHairY: val(k === 'bob' ? 1.7 : 1.62) } : {}) }); if (this.cloth && ties(k)) { const g = strands(this.headMesh.geometry, k, n, l.top || 'none'), o = m.geometry; m.geometry = g.userData.bare ??= (() => { const c = new THREE.BufferGeometry(); for (const a in o.attributes) c.setAttribute(a, o.attributes[a]); c.setIndex(g.userData.tail); return c })() } }
     if (hat) { const f = fit(n), c = cloth(l.topColor, 'hat', { uInk: val(against(l.topColor)), uHat: val(l.top === 'panama' ? -1 : f.y + (l.top === 'cap' ? 1.818 : 1.777)), uHatS: val(l.top === 'cap' ? .042 : .03), ...(l.top === 'band' ? {} : { uFab: surf('weave_n'), uWeave: val(.02) }) }); add(placedHat(l.top, n), c, 5, this.head).position.copy(nk) }
-    this.meshes.filter(m => m.material.near).forEach(m => m.material.near.value = this.caps ??= Array.from({ length: CAPS * 2 }, () => new THREE.Vector4(0, -99, 0, .001))); if (this.caps) this.headMesh.onBeforeRender = () => this.shades()
+    this.meshes.filter(m => m.material.up).forEach(m => m.material.up.value = this.up ??= new THREE.Vector2()); this.meshes.filter(m => m.material.near).forEach(m => m.material.near.value = this.caps ??= Array.from({ length: CAPS * 2 }, () => new THREE.Vector4(0, -99, 0, .001))); if (this.caps) this.headMesh.onBeforeRender = () => this.shades()
     if (l.cuff !== false) add(bandGeo(W ? G.bodyF : G.body), cloth(l.topColor, 'hat'), 5, this.bone.twR)
   }
   /** 0: calm, 1: a broad smile. */
@@ -478,6 +478,7 @@ export class Human {
       if (turnBy) pv.applyAxisAngle(V().subVectors(wr, sh).normalize(), turnBy)
       const end = V()
       ;(M['el' + s] ??= V()).copy(this.limb('ua' + s, 'fa' + s, sh, wr, L.ua, L.fa, pv, end)); (M['wr' + s] ??= V()).copy(end)
+      if (this.up) this.up[s === 'R' ? 'x' : 'y'] = ss(.1, .6, V().subVectors(M['el' + s], sh).normalize().applyQuaternion(qc.clone().invert()).y) // how high this arm is held
       hand.position.add(end.sub(wr)) // keep the hand on the arm when the target is out of reach
       }
       // skin along the forearm turns with the hand, most of it near the wrist
